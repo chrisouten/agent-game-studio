@@ -266,7 +266,9 @@ the skills, and a run when there is work. It is not a whole harness.
   Without them, you keep track of your games, and the voice quota is not
   counted across games.
 - **Only the Coder, QA and Producer have been run through the runner,** and
-  only with a stand-in agent in the tests. The Playtester, Art and Audio and
+  almost only with a stand-in agent in the tests. One real run has been
+  made: the Coder on Claude Code, one small task, on Windows. Codex has not
+  had a real run. The Playtester, Art and Audio and
   the Design Partner get a workspace and can be started with `--message`,
   but nobody has tried them that way yet.
 - **Some settings in `routines.json` are OpenBot's:** `computerUse`,
@@ -289,6 +291,9 @@ every handoff, and Task Scheduler can call it on a timer.
 
 **1. Install the agent's command line and sign in to it.** Run it once by
 hand so you know it answers. The kit never sees a key or a login.
+A sign-in can run out, and a run nobody watches then fails without a
+word to you: the role's log under `.runner\logs` is where it shows. Claude
+Code has `claude setup-token`, a long-lived sign-in for unattended runs.
 
 **2. Tell the kit how to start it.** In `kit.local.json`:
 
