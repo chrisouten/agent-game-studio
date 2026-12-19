@@ -20,8 +20,8 @@ checks that, and nothing is committed or pushed without it.
 
 2. **Never skip it.** Do not use `git commit --no-verify`, `git push
    --no-verify`, `-n`, `core.hooksPath` tricks or anything else that gets
-   around the hooks. If the scan cannot run, fix that first. A scan that did
-   not run is a failed scan.
+   around the hooks. If the scan cannot run, fix that first, because a scan
+   that did not run counts as failed.
 
 3. **When it stops you, take the value out.** Do not reword a key or an
    address so the pattern no longer matches. If a real key was ever written
@@ -52,6 +52,22 @@ checks that, and nothing is committed or pushed without it.
 In examples and tests use made-up values that cannot be mistaken for real
 ones: `someone@example.com`, `C:\Users\you`, and keys put together at run
 time the way `tests/test_security_scan.py` does.
+
+## Writing docs
+
+`README.md`, this file and the files under `scaffold/common/docs/` are
+written for people. Edit them against the `no-ai-slop` skill before you commit:
+https://github.com/petergyang/no-ai-slop
+
+- Say the thing in plain words, and stop when it is said.
+- Put a fact, a number or an example where a general claim would go.
+- Make a person or a named program the subject of the sentence.
+- Cut the line that announces a point and the line that repeats it.
+- Leave out the stock vocabulary the skill lists.
+- Fix what is unclear and leave the rest. The writer's voice stays.
+
+The files in `roles/` and `skills/` are instructions to agents. Rewording
+one changes what an agent does, so do not restyle them in a docs pass.
 
 ## Before a change is done
 

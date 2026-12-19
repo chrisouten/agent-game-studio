@@ -7,9 +7,8 @@ a task gate that every change has to pass through, the rules for each agent,
 their skills and their schedules. A team can be rebuilt from this repo, and a
 change to how a role works is a reviewable diff.
 
-The idea behind it is simple. Agents do the work. You make every design call.
-Rules that must never be skipped are code in the gate, not instructions an
-agent can forget.
+Agents do the work and you make every design call. A rule that must never be
+skipped is code in the gate, because an agent can forget an instruction.
 
     you            pitch a game, answer questions on one local page
     Producer       turns your decisions into briefs and queues them
@@ -17,11 +16,11 @@ agent can forget.
     QA             reviews each task against its brief before it merges
     Playtester     runs a bot or an AI through the game and reports
     Art and Audio  makes candidates for you to choose from
-    the gate       tests, review, merge, record. In that order, every time.
+    the gate       runs tests, review, merge and record, in that order, every time
 
 ## Is this for you?
 
-Read this part first. The kit is opinionated and it expects a certain setup.
+The kit was built on one setup and expects it:
 
 - **Windows.** The launchers are `.cmd` files and the paths use backslashes.
   The gate itself is plain Python and may run elsewhere, but nothing else has
@@ -30,8 +29,8 @@ Read this part first. The kit is opinionated and it expects a certain setup.
   kit has two. `godot` is a Godot 4.7 project in GDScript, and is the template
   the kit was first built for. `python` is a headless game in plain Python,
   and needs nothing installed beyond the Python the kit already uses. The gate
-  runs whatever commands a template names, so another engine is one more
-  template. See [Engine templates](#engine-templates).
+  only runs the two commands named in its config, so another engine is one
+  more template. See [Engine templates](#engine-templates).
 - **Python 3.11 or newer** (the `py` launcher) and **git**. `gh` is optional.
   Godot 4.7 only if you make Godot games.
 - **Something to run the agents.** The kit was built on
@@ -39,11 +38,11 @@ Read this part first. The kit is opinionated and it expects a certain setup.
   running your own command when a role should wake up, and a setting for no
   harness at all. See [Harnesses](#harnesses) for what each one gives you.
 - **A model subscription or API key.** Any provider your harness supports.
-  The kit names model tiers, not models. See
-  [Models and providers](#models-and-providers).
+  The kit names three model tiers and you say which model each one means.
+  See [Models and providers](#models-and-providers).
 
-It costs real usage to run. Please read [What it costs](#what-it-costs) before
-you start a team.
+A team uses your model allowance every hour, with or without work to do.
+Please read [What it costs](#what-it-costs) before you start one.
 
 ## What is here
 
@@ -89,7 +88,7 @@ you start a team.
    provider's column in `models.json` and name the provider in
    `kit.local.json`.
 
-5. **Run the dry run.** It needs none of the above except Python and git:
+5. **Run the dry runs.** They need none of the above except Python and git:
 
        py -3 tests\test_gate.py
        py -3 tests\test_engines.py
@@ -111,7 +110,7 @@ you start a team.
 ## Starting a game
 
 With OpenBot, hand a pitch to the Game Manager and it follows the skill
-`spin-up-game`. By hand, or with another harness, it is three commands and
+`spin-up-game`. By hand, or with another harness, it is two commands and
 then creating the agents `team.json` lists:
 
     py -3 new_game.py lantern-shift --name "Lantern Shift" --pitch pitch.md
@@ -303,8 +302,7 @@ and that is the `harness` setting (`kit.local.json` for new games,
 Set `"wake": false` in a game's `studio.config.json` to turn waking off for
 that game whatever the harness.
 
-**Where the kit still assumes OpenBot.** Being upfront about this, so nothing
-surprises you:
+**Where the kit still assumes OpenBot.** Four parts do:
 
 - `skills/spin-up-game` and `skills/install-kit-skills-on-agents` use
   OpenBot's tools to create agents, channels, routines and skills. On another
@@ -315,7 +313,7 @@ surprises you:
   quota in OpenBot's shared data tables.
 - `computerUse` in `routines.json` is an OpenBot setting.
 
-Adapters for other harnesses are very welcome.
+Adapters for other harnesses are welcome.
 
 ## Models and providers
 
@@ -338,7 +336,8 @@ To mix providers, set single tiers in `kit.local.json`:
     "models": {"standard": "your-cheaper-model-id"}
 
 QA is on the same tier as the Coder on purpose. Its independence comes from
-its role and from coming to the task fresh, not from being a different model.
+its role and from coming to the task fresh, so it does not need a different
+model.
 
 **The AI playtester** is separate from the agents. It is a script,
 `tools/ai_player/ask_model.py`, that asks a model for one decision at a time.
@@ -386,8 +385,6 @@ Art and Audio role is idle until you hand it a brief.
 
 ## What it costs
 
-Please do not skip this one.
-
 - A team is six agents, and three of them (Coder, QA, Producer) run on a
   schedule. The default is hourly as a safety net, plus a run on every
   handoff. Most scheduled runs find nothing to do and end at once, but they
@@ -418,8 +415,8 @@ finishes. **Resume** removes the file and starts the Coder if a task is ready.
 
 ## Changing the kit
 
-Read `AGENTS.md` first. It has the one rule that is not optional: the
-security scan runs before every commit and every push.
+Read `AGENTS.md` first. Its first rule is that the security scan runs before
+every commit and every push.
 
 Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
 `ask_model.py`, `new_game.py`, `render_roles.py`, the scan or anything under
