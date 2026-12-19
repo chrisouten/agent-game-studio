@@ -1,0 +1,10 @@
+# Godot
+.godot/
+*.translation
+export_presets.cfg
+# Godot writes .import files beside question media when a test run imports the
+# project. They must never be committed: a task may not change tasks/.
+tasks/**/*.import
+
+# Screenshots from run.cmd shot
+captures/

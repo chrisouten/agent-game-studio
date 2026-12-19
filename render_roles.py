@@ -2,12 +2,14 @@
 """Fill in the role files for one game, ready to copy into each agent's workspace.
 
     py -3 render_roles.py --name "Game Name" --slug game-slug --repo <repo path> --out <folder>
-                          [--studio] [--provider <name>]
+                          [--studio] [--provider <name>] [--engine <name>]
     py -3 render_roles.py --studio-only --out <folder> [--provider <name>]
 
 Writes <out>/<role>/AGENTS.md for each per-game role: the role file from roles/,
-then roles/_common.md, with {{GAME_NAME}}, {{GAME_SLUG}}, {{REPO}}, {{WORKTREES}},
-{{SHARED}}, {{SHARED_ROOT}}, {{KIT}} and {{PROJECTS}} filled in. Also writes
+then roles/_common.md, then the notes the game's engine template has for that
+role, with {{GAME_NAME}}, {{GAME_SLUG}}, {{REPO}}, {{WORKTREES}}, {{SHARED}},
+{{SHARED_ROOT}}, {{KIT}}, {{PROJECTS}}, {{ENGINE}}, {{ENGINE_TITLE}} and
+{{ENGINES}} filled in. Also writes
 <out>/team.json: the roles, their models, Computer Use, skills (with the folder
 to install each from), workspace files and routines, for whoever builds the
 team to work through (the Game Manager agent, or you).
@@ -16,8 +18,15 @@ Models: routines.json gives each role a tier. The tier becomes a model id from
 models.json for the provider in kit.local.json (or --provider), with any
 per-machine overrides from kit.local.json on top. See kit_config.py.
 
+The role files in roles/ name no engine. What a role needs to know about one
+engine is in scaffold/engines/<engine>/roles/: _common.md there goes to every
+per-game role and <role>.md to that role, after the common block. The engine
+is the one the game was made with ("engine" in the repo's
+tools/studio/studio.config.json); --engine overrides it. A repo with no engine
+recorded was made before there were templates, so it is a godot one.
+
 A game's own additions live in games/<slug>/ (see game.json there):
-roles/<role>.md is appended after the common block, skills_extra are added to
+roles/<role>.md is appended after the engine notes, skills_extra are added to
 the role's skills from games/<slug>/skills/, and files under
 workspace/<role>/ are listed for copying into that agent's workspace.
 
@@ -30,6 +39,7 @@ import json
 import sys
 from pathlib import Path
 
+import engines
 import kit_config
 
 KIT = Path(__file__).resolve().parent
@@ -43,6 +53,25 @@ def skill_path(name, game_dir):
         if (base / name / "SKILL.md").exists():
             return base / name
     return None
+
+
+def engine_of(repo):
+    """The engine template a game repo was made from, or "" if it does not say."""
+    try:
+        cfg = json.loads((repo / "tools" / "studio" / "studio.config.json").read_text(encoding="utf-8-sig"))
+        return str(cfg.get("engine") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def engine_notes(engine, role):
+    """The engine template's text for one role: its _common.md, then <role>.md."""
+    parts = []
+    for name in ("_common", role):
+        f = engine["dir"] / "roles" / f"{name}.md"
+        if f.is_file():
+            parts.append(f.read_text(encoding="utf-8").strip())
+    return "\n\n".join(parts)
 
 
 def stop(message):
@@ -59,6 +88,7 @@ def main():
     ap.add_argument("--studio", action="store_true")
     ap.add_argument("--studio-only", action="store_true")
     ap.add_argument("--provider", default="")
+    ap.add_argument("--engine", default="")
     a = ap.parse_args()
     if not a.studio_only and not (a.name and a.slug and a.repo):
         return stop("Give --name, --slug and --repo for a game's team, or --studio-only for the studio roles alone.")
@@ -70,10 +100,15 @@ def main():
         return stop(str(e))
 
     fills = {"{{KIT}}": str(KIT), "{{PROJECTS}}": str(cfg["projects_dir"]),
-             "{{SHARED_ROOT}}": str(cfg["shared_dir"])}
-    game_dir, game = None, {}
+             "{{SHARED_ROOT}}": str(cfg["shared_dir"]), "{{ENGINES}}": engines.listing()}
+    game_dir, game, engine = None, {}, None
     if not a.studio_only:
         repo = Path(a.repo).resolve()
+        try:
+            engine = engines.load(a.engine or engine_of(repo) or engines.DEFAULT)
+        except ValueError as e:
+            return stop(str(e))
+        fills.update({"{{ENGINE}}": engine["name"], "{{ENGINE_TITLE}}": engine["title"]})
         fills.update({
             "{{GAME_NAME}}": a.name,
             "{{GAME_SLUG}}": a.slug,
@@ -104,6 +139,9 @@ def main():
         text = (KIT / "roles" / f"{role}.md").read_text(encoding="utf-8")
         if role in GAME_ROLES:
             text = text.rstrip() + "\n\n" + common
+            notes = engine_notes(engine, role)
+            if notes:
+                text = text.rstrip() + "\n\n" + notes + "\n"
             extra = game_dir / "roles" / f"{role}.md" if game_dir else None
             if extra and extra.exists():
                 text = text.rstrip() + "\n\n" + extra.read_text(encoding="utf-8")
@@ -116,7 +154,8 @@ def main():
         dest.write_text(text, encoding="utf-8", newline="\n")
         written.append(str(dest))
 
-    team = {"game": a.name, "slug": a.slug, "repo": fills.get("{{REPO}}"),
+    team = {"game": a.name, "slug": a.slug, "engine": engine["name"] if engine else None,
+            "repo": fills.get("{{REPO}}"),
             "worktrees": fills.get("{{WORKTREES}}"), "shared": fills.get("{{SHARED}}"),
             "kit": str(KIT), "harness": cfg["harness"], "provider": provider,
             "game_additions": str(game_dir) if game_dir else None, "roles": [], "studio_roles": []}
@@ -156,7 +195,7 @@ def main():
         return stop(str(e))
     (out / "team.json").write_text(json.dumps(team, indent=2), encoding="utf-8")
     print(json.dumps({"ok": True, "written": written, "team": str(out / "team.json"),
-                      "provider": provider}, indent=2))
+                      "provider": provider, "engine": engine["name"] if engine else None}, indent=2))
     return 0
 
 

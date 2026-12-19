@@ -55,8 +55,8 @@ time the way `tests/test_security_scan.py` does.
 
 ## Writing docs
 
-`README.md`, this file and the files under `scaffold/docs/` are written for
-people. Edit them against the `no-ai-slop` skill before you commit:
+`README.md`, this file and the files under `scaffold/common/docs/` are
+written for people. Edit them against the `no-ai-slop` skill before you commit:
 https://github.com/petergyang/no-ai-slop
 
 - Say the thing in plain words, and stop when it is said.
@@ -74,6 +74,7 @@ one changes what an agent does, so do not restyle them in a docs pass.
 Run the dry runs. They need no Godot, no harness and no network:
 
     py -3 tests\test_gate.py
+    py -3 tests\test_engines.py
     py -3 tests\test_ask_model.py
     py -3 tests\test_runner.py
     py -3 tests\test_security_scan.py

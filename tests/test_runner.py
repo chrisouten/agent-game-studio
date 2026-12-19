@@ -140,6 +140,8 @@ def main():
     os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-runner")
     settings = root / "kit.local.json"
     os.environ["STUDIOKIT_CONFIG"] = str(settings)
+    # The plain Python template's launcher starts this Python, as tests/test_engines.py has it.
+    os.environ["STUDIO_PYTHON"] = PY
     for name in [k for k in os.environ if k.startswith("STUDIO_WAKE_")] + ["STUDIO_REPO", "STUDIO_TASK"]:
         os.environ.pop(name, None)
     shared = root / "shared"
@@ -192,7 +194,7 @@ def main():
         tiers = run_json([PY, KIT / "kit_config.py"])["models"]
 
         print("== a game, and its team set up for the runner")
-        made = run_json([PY, KIT / "new_game.py", "dry-run", "--name", "Dry Run", "--dest", root, "--no-godot-check"])
+        made = run_json([PY, KIT / "new_game.py", "dry-run", "--name", "Dry Run", "--dest", root, "--no-check"])
         repo = Path(made.get("repo", root / "missing"))
         check(made.get("ok") and made.get("harness") == "command", "new_game.py makes the game with the command harness")
         cfg_path = repo / "tools" / "studio" / "studio.config.json"
@@ -444,6 +446,45 @@ def main():
         check((repo / "100-first.txt").exists() and (repo / "105-second.txt").exists()
               and run(["git", "status", "--porcelain"], repo).stdout.strip() == "",
               "both tasks are on main, and main is clean")
+
+        if sys.platform == "win32":  # the template's check is run.cmd
+            print("== a game from another engine template: plain Python")
+            record.unlink()
+            made2 = run_json([PY, KIT / "new_game.py", "plain-game", "--name", "Plain Game", "--engine", "python",
+                              "--dest", root, "--no-check"])
+            repo2 = Path(made2.get("repo", root / "missing"))
+            cfg2_path = repo2 / "tools" / "studio" / "studio.config.json"
+
+            def set_config2(**changes):
+                cfg2 = json.loads(cfg2_path.read_text(encoding="utf-8"))
+                cfg2.update(changes)
+                cfg2_path.write_text(json.dumps(cfg2, indent=2), encoding="utf-8")
+                run(["git", "add", "-A"], repo2, gate_env)
+                run(["git", "commit", "-m", "test: config"], repo2, gate_env)
+
+            def gate2(*args):
+                return run_json([PY, repo2 / "tools" / "studio" / "studio_task.py", *args], cwd=repo2)
+
+            set_config2(push=False, lock_path=str(root / "plain.lock"))  # the check stays the template's own
+            out = run_json([PY, SETUP, "--name", "Plain Game", "--slug", "plain-game", "--repo", repo2])
+            team2 = shared / "plain-game" / "team" / "team.json"
+            cfg2 = json.loads(cfg2_path.read_text(encoding="utf-8"))
+            check(made2.get("ok") and made2.get("engine") == "python" and out.get("ok")
+                  and json.loads(team2.read_text(encoding="utf-8")).get("engine") == "python"
+                  and cfg2["engine"] == "python" and "--game plain-game" in cfg2["wake_command"]
+                  and "run.cmd test" in cfg2["verify_cmd"],
+                  "setup_team.py sets up a game made with --engine python, and leaves its engine and its check alone")
+            notes = (KIT / "scaffold" / "engines" / "python" / "roles" / "coder.md").read_text(encoding="utf-8")
+            rules = (shared / "plain-game" / "workspaces" / "coder" / "AGENTS.md").read_text(encoding="utf-8")
+            check(notes.strip().splitlines()[1] in rules, "the Coder's workspace has that engine's notes for the Coder")
+            set_config2(wake_command=f'"{WAKE_PY}" "{RUNNER}" --game plain-game')
+            out = gate2("queue", brief("100-plain.md"))
+            check(out.get("woke") == [{"role": "coder", "ok": True}], "queueing a brief in it wakes the Coder")
+            check(wait_for(lambda: gate2("status").get("completed") == 1, 180) and (repo2 / "100-plain.txt").exists(),
+                  "the task is built, passes the template's own tests at the gate, is reviewed and merged")
+            check(wait_for(lambda: bool(records("producer")) and no_runs_going(), 60)
+                  and all(str(shared / "plain-game") in r["cwd"] for r in records()),
+                  "every run was in that game's own workspaces, and every run ends")
 
         print("== no harness: timers only")
         write_settings(harness="none")

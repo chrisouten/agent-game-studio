@@ -1,21 +1,32 @@
 #!/usr/bin/env python3
 """Create a new game repo from the StudioKit scaffold.
 
-    py -3 new_game.py <slug> --name "Game Name" [--description "..."] [--dest <folder>]
-                      [--pitch <pitch.md>] [--no-godot-check]
+    py -3 new_game.py <slug> --name "Game Name" [--engine <name>] [--description "..."]
+                      [--dest <folder>] [--pitch <pitch.md>] [--no-check]
 
-  slug    lowercase words joined by hyphens, e.g. lantern-shift. Used for the
-          team's channel, routine names and the shared folder.
-  --name  the game's display name. The repo folder is the name in PascalCase
-          (Lantern Shift -> LanternShift), created under --dest (default:
-          projects_dir from kit.local.json, else the folder that holds the kit).
+  slug      lowercase words joined by hyphens, e.g. lantern-shift. Used for the
+            team's channel, routine names and the shared folder.
+  --name    the game's display name. The repo folder is the name in PascalCase
+            (Lantern Shift -> LanternShift), created under --dest (default:
+            projects_dir from kit.local.json, else the folder that holds the kit).
+  --engine  which engine template the game is built on: a folder under
+            scaffold/engines/ (default: godot). `py -3 engines.py` lists them.
 
-Godot: the scaffold's run.cmd finds Godot 4.7 through the GODOT_DIR environment
-variable (or GODOT and GODOT_CONSOLE). Set it before the first game; see README.
+A game repo is scaffold/common/ (the task gate, tasks/, design/, the shared
+rules) plus scaffold/engines/<engine>/files/ (the project, its launcher and
+its test runner). The template's engine.json names the commands the gate
+runs, and its sections.md fills the {{ENGINE:<name>}} places in the shared
+files. scaffold/engines/README.md has the details.
 
-Copies scaffold/, fills in the {{PLACEHOLDERS}}, runs `git init -b main`, points
-git at the versioned hooks, and makes the first commit. It does not create a
-GitHub remote: that is the designer's approval, in the spin-up conversation.
+Godot: that template's run.cmd finds Godot 4.7 through the GODOT_DIR
+environment variable (or GODOT and GODOT_CONSOLE). Set it before the first
+Godot game; see README.
+
+Copies the two folders, fills in the {{PLACEHOLDERS}}, runs `git init -b main`,
+points git at the versioned hooks, and makes the first commit. Then it runs the
+template's own check in a throwaway worktree, to prove the new repo runs its
+tests (--no-check skips this). It does not create a GitHub remote: that is the
+designer's approval, in the spin-up conversation.
 
 Prints one JSON object describing what was made. Exit code 1 on any refusal.
 """
@@ -28,11 +39,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import engines
 import kit_config
 
 KIT = Path(__file__).resolve().parent
-SCAFFOLD = KIT / "scaffold"
-TEXT_SUFFIXES = {".md", ".json", ".godot", ".gd", ".cmd", ".py", ".tscn", ".txt", ".svg", ""}
+TEXT_SUFFIXES = {".md", ".json", ".cmd", ".py", ".txt", ""}
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
@@ -50,19 +61,38 @@ def git(args, cwd, env=None):
     return r.stdout.strip()
 
 
+def append_rules(target, extra):
+    """Add a template's ignore or attribute rules under the shared ones, in the
+    shared file's own line endings."""
+    if not extra.is_file():
+        return
+    raw = target.read_bytes().decode("utf-8")
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    body = extra.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n")
+    text = raw.replace("\r\n", "\n").rstrip("\n") + "\n\n" + body + "\n"
+    target.write_bytes(text.replace("\n", newline).encode("utf-8"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("slug")
     ap.add_argument("--name", required=True)
+    ap.add_argument("--engine", default=engines.DEFAULT)
     ap.add_argument("--description", default="")
     ap.add_argument("--dest", default="")
     ap.add_argument("--pitch", default="")
-    ap.add_argument("--no-godot-check", action="store_true")
+    # --no-godot-check is the older name, kept so existing commands still work.
+    ap.add_argument("--no-check", "--no-godot-check", dest="no_check", action="store_true")
     a = ap.parse_args()
     try:
         kit = kit_config.load()
+        engine = engines.load(a.engine)
+        parts = engines.sections(engine)
     except ValueError as e:
         fail(str(e))
+    wrong = engines.problems(a.engine)
+    if wrong:
+        fail(f'The engine template "{a.engine}" is not ready: ' + " ".join(wrong))
 
     if not SLUG_RE.match(a.slug):
         fail("The slug is lowercase words joined by hyphens, e.g. lantern-shift.")
@@ -85,11 +115,21 @@ def main():
 
     description = a.description.strip().replace('"', "'") or f"{name}: a new game. See design/pitch.md."
     fills = {"{{GAME_NAME}}": name, "{{GAME_SLUG}}": a.slug, "{{REPO_DIR}}": repo_dir,
-             "{{GAME_DESCRIPTION}}": description, "{{HARNESS}}": kit["harness"]}
+             "{{GAME_DESCRIPTION}}": description, "{{HARNESS}}": kit["harness"],
+             "{{ENGINE}}": engine["name"], "{{ENGINE_STACK}}": engine["stack"],
+             "{{PLAYTEST_CMD}}": engine["playtest_cmd"],
+             # These two land inside JSON strings (studio.config.json), so they are escaped for one.
+             "{{WORKTREE_INIT_CMD}}": json.dumps(engine["worktree_init_cmd"])[1:-1],
+             "{{VERIFY_CMD}}": json.dumps(engine["verify_cmd"])[1:-1]}
 
-    shutil.copytree(SCAFFOLD, repo, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".godot"))
+    skip = shutil.ignore_patterns("__pycache__", "*.pyc", *engine["copy_ignore"])
+    shutil.copytree(engines.COMMON, repo, ignore=skip)
+    shutil.copytree(engine["files"], repo, ignore=skip, dirs_exist_ok=True)
+    append_rules(repo / ".gitignore", engine["dir"] / "gitignore")
+    append_rules(repo / ".gitattributes", engine["dir"] / "gitattributes")
+    suffixes = TEXT_SUFFIXES | set(engine["text_suffixes"])
     for f in repo.rglob("*"):
-        if not f.is_file() or f.suffix.lower() not in TEXT_SUFFIXES:
+        if not f.is_file() or f.suffix.lower() not in suffixes:
             continue
         try:
             raw = f.read_bytes()
@@ -97,6 +137,11 @@ def main():
         except UnicodeDecodeError:
             continue
         new = text
+        if "{{ENGINE:" in new:
+            # The template's own text for this place, in this file's line endings.
+            newline = "\r\n" if "\r\n" in new else "\n"
+            new = engines.SLOT_RE.sub(
+                lambda m: parts.get(m.group(1), m.group(0)).replace("\n", newline), new)
         for k, v in fills.items():
             new = new.replace(k, v)
         if new != text:
@@ -123,45 +168,50 @@ def main():
     git(["commit", "-m", f"Scaffold {name} from StudioKit"], repo, env=env)
     sha = git(["rev-parse", "--short", "HEAD"], repo)
 
-    godot = "skipped"
-    if not a.no_godot_check:
-        # Prove the scaffold is a working Godot project, in a throwaway worktree:
-        # Godot never runs in the main checkout.
+    checked = "skipped"
+    if not a.no_check:
+        # Prove the scaffold runs its tests, in a throwaway worktree: nothing
+        # but the gate works in the main checkout.
         check = worktrees / "_scaffold_check"
         worktrees.mkdir(parents=True, exist_ok=True)
         git(["worktree", "add", "--detach", str(check), "main"], repo)
         try:
-            r = subprocess.run(".\\run.cmd test", shell=True, cwd=str(check), capture_output=True,
-                               text=True, encoding="utf-8", errors="replace", timeout=900,
-                               creationflags=NO_WINDOW)
-            godot = "tests passed" if r.returncode == 0 else (
+            r = subprocess.run(engine["check_cmd"], shell=True, cwd=str(check), capture_output=True,
+                               text=True, encoding="utf-8", errors="replace",
+                               timeout=engine["check_timeout_minutes"] * 60, creationflags=NO_WINDOW)
+            checked = "tests passed" if r.returncode == 0 else (
                 "TESTS FAILED: " + ((r.stdout or "") + (r.stderr or ""))[-600:])
-            if r.returncode == 0:
-                # The first import writes .uid and .import files beside the sources.
-                # Commit them now, so no later worktree starts with untracked files.
+            if r.returncode == 0 and engine["check_commit_new_files"]:
+                # Some engines write files beside the sources on their first run
+                # (Godot's .uid and .import files). Commit them now, so no later
+                # worktree starts with untracked files.
                 made = git(["ls-files", "--others", "--exclude-standard"], check).splitlines()
                 for rel in made:
                     (repo / rel).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy(str(check / rel), repo / rel)
                 if made:
                     git(["add", "--"] + made, repo)
-                    git(["commit", "-m", "Godot import metadata"], repo, env=env)
+                    git(["commit", "-m", engine["check_commit_new_files"]], repo, env=env)
                     sha = git(["rev-parse", "--short", "HEAD"], repo)
         except Exception as e:
-            godot = f"could not run the tests: {e}"
+            checked = f"could not run the tests: {e}"
         finally:
             git(["worktree", "remove", "--force", str(check)], repo)
 
-    print(json.dumps({
-        "ok": godot in ("skipped", "tests passed"),
-        "game": name, "slug": a.slug, "repo": str(repo), "worktrees": str(worktrees),
-        "head_commit": sha, "godot_check": godot,
+    made = {
+        "ok": checked in ("skipped", "tests passed"),
+        "game": name, "slug": a.slug, "engine": engine["name"],
+        "repo": str(repo), "worktrees": str(worktrees),
+        "head_commit": sha, "check": checked, "check_cmd": engine["check_cmd"],
         "gate": str(repo / "tools" / "studio" / "studio_task.py"),
         "shared_folder": str(kit["shared_dir"] / a.slug), "harness": kit["harness"],
         "next": "Ask the designer to approve a private GitHub remote "
                 f"(gh repo create {repo_dir} --private --source \"{repo}\" --remote origin), "
                 f"then `git -C \"{repo}\" push -u origin main`. After that, create the team.",
-    }, indent=2))
+    }
+    if engine["name"] == "godot":
+        made["godot_check"] = checked  # the name this result had before there were templates
+    print(json.dumps(made, indent=2))
 
 
 if __name__ == "__main__":

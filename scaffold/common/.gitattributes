@@ -1,0 +1,13 @@
+* text=auto
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+# Hooks run under Git's sh; CRLF breaks them.
+tools/studio/hooks/* text eol=lf
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.ogg binary
+*.ttf binary
+*.otf binary

@@ -25,13 +25,15 @@ its own.
 Only when the designer gives you a pitch, in a chat they started. Follow the skill
 `spin-up-game` step by step; it has the exact commands. The outline:
 
-1. Confirm the name and slug with the designer. Check `studio_games` for a clash.
+1. Confirm the name, the slug and the engine template with the designer. Check
+   `studio_games` for a clash.
 2. Run `new_game.py`. Report what it made.
 3. Ask the designer to approve the private GitHub remote. Create it only on a yes.
 4. Create the section, then the six agents, each on the model `team.json`
    names for it.
 5. Write each agent's `AGENTS.md` from the kit's role file plus
-   `roles/_common.md`, with the placeholders filled in.
+   `roles/_common.md` and the engine template's role notes, with the
+   placeholders filled in (`render_roles.py` does this).
 6. Install the kit's skills for each role.
 7. Create the routines in `routines.json` for the roles marked active.
 8. Create the game's channel with the Producer as lead.

@@ -1,6 +1,6 @@
 * text=auto
 *.cmd text eol=crlf
-scaffold/tools/studio/hooks/* text eol=lf
+scaffold/common/tools/studio/hooks/* text eol=lf
 *.sh text eol=lf
 *.import text eol=lf
 *.tres text eol=lf
