@@ -57,7 +57,7 @@ you start a team.
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
 | `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_evals.py` checks the eval runner on a tiny benchmark. |
-| `evals/` | Checks a role change before teams get it: runs a role on a fixed set of small tasks and says better, same or worse than a saved run. See [Changing the kit](#changing-the-kit). |
+| `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). |
 
 ## Setting up
 
@@ -341,19 +341,21 @@ to that team's agents again. A change to `scaffold/tools/studio/` reaches an
 existing game only when it is copied into that repo and committed by hand
 (`STUDIO_TASK=1`). A task cannot change that folder.
 
-Before a change to a role file, a skill or a role's model tier goes out to
-teams, evaluate it. This runs the Coder, as your working folder's kit makes it,
-on five small tasks in a made-up game, and compares the result with a saved
-run of an earlier commit:
+Evaluate a change to a role file, a skill or a role's model tier before it
+goes out to teams:
 
     py -3 evals\run_eval.py coder
 
-The answer is `better`, `same` or `worse`, with the cases that moved and a
+This runs the Coder, as your working folder's kit makes it, on five small
+tasks in a made-up game. It compares the result with a saved run of an earlier
+commit and answers `better`, `same` or `worse`, with the cases that moved and a
 report to read. It needs an agent command in `kit.local.json`, Godot, and a
-baseline (`--kit main --save-baseline`), and it spends real model usage.
+baseline (`--kit main --save-baseline`), and it uses your model plan.
 [`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
-how to add a case. Only the Coder has cases so far, and five cases are too few
-to show "better": read which cases moved.
+how to add a case.
+
+Only the Coder has cases so far. Five cases are too few to show `better`, so
+read which cases moved.
 
 After a change to anything under `evals/`, run `py -3 tests\test_evals.py`.
 
