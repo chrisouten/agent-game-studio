@@ -29,5 +29,38 @@ jobs:
         run: python tests/test_ask_model.py
       - name: The runner for command-line agents
         run: python tests/test_runner.py
+      - name: The security scan and its git hooks
+        run: python tests/test_security_scan.py
       - name: Role files render for every provider that is filled in
         run: python render_roles.py --name "Example Game" --slug example-game --repo example-repo --out "${{ runner.temp }}/team" --studio
+
+  scan:
+    # The same scan the git hooks run before every commit and push, run again
+    # here so a skipped hook or a pull request from a fork is still checked.
+    # A finding prints the rule and the place, never the value.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Private terms, if the repo keeps a list as a secret
+        env:
+          TERMS: ${{ secrets.SCAN_PRIVATE_TERMS }}
+        run: |
+          if [ -n "$TERMS" ]; then
+            printf '%s\n' "$TERMS" > "$RUNNER_TEMP/scan-terms.txt"
+            echo "STUDIO_SCAN_PRIVATE_TERMS=$RUNNER_TEMP/scan-terms.txt" >> "$GITHUB_ENV"
+          fi
+      - name: Every tracked file
+        run: python tools/security/scan.py --all
+      - name: Every commit, or the commits a pull request brings
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python tools/security/scan.py --history "HEAD^1..HEAD^2"
+          else
+            python tools/security/scan.py --history
+          fi
