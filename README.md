@@ -239,23 +239,23 @@ and that is the `harness` setting (`kit.local.json` for new games,
 | `harness` | What the gate does on a handoff | What you need |
 |---|---|---|
 | `openbot` | Starts the next role's routine through OpenBot's Local scripts API. The inbox page messages the Producer the same way. | OpenBot running, with **Local scripts** turned on for the Coder, QA and Producer (the agent's settings, Permissions). |
-| `command` | Runs `wake_command` from `studio.config.json` and does not wait for it. The role, the reason and the repo arrive as environment variables (`STUDIO_WAKE_ROLE`, `STUDIO_WAKE_REASON`, `STUDIO_REPO` and others, listed in `studio_task.py`). | The kit's runner, `tools/runner/run_role.py`, which starts that role on a command-line coding agent. `setup_team.py` sets it as the wake command. Or a command of your own. |
+| `command` | Runs `wake_command` from `studio.config.json` and does not wait for it. The role, the reason and the repo arrive as environment variables (`STUDIO_WAKE_ROLE`, `STUDIO_WAKE_REASON`, `STUDIO_REPO` and others, listed in `studio_task.py`). | The kit's runner, `tools/runner/run_role.py`, which starts that role on a command-line coding agent. `setup_team.py` sets it as the wake command. A command of your own works too. |
 | `none` | Nothing. Each role finds its work on its own schedule. | Something that runs each role on a timer. `setup_team.py` writes the Task Scheduler commands that call the runner. Handoffs then take as long as the timer. |
 
 Set `"wake": false` in a game's `studio.config.json` to turn waking off for
 that game whatever the harness.
 
-**What only works with OpenBot.** Being upfront about this, so nothing
-surprises you. The runner covers what the gate needs: a workspace, the rules,
-the skills, and a run when there is work. It is not a whole harness.
+**What only works with OpenBot.** The runner covers what the gate needs: a
+workspace, the rules, the skills, and a run when there is work. The rest of
+what OpenBot does is missing.
 
 - **No channel and no chat.** In OpenBot a team has a channel, and you can
   talk to any role, also from your phone. With the runner a role's reply goes
   to its run log and nowhere else. You read it with `run_role.py --last`.
   Where a role file says to post in the game's channel, nothing carries that
-  post. Work is not lost by this: tasks, questions and answers all travel
-  through the gate and the inbox page. But the Producer's digest does not
-  come to you. You go and read it.
+  post. No work is lost, because tasks, questions and answers all travel
+  through the gate and the inbox page. You have to go and read the
+  Producer's digest yourself.
 - **No Game Manager.** `skills/spin-up-game` and
   `skills/install-kit-skills-on-agents` use OpenBot's tools to create agents,
   channels, routines and skills. `setup_team.py` does the same job for
@@ -266,11 +266,11 @@ the skills, and a run when there is work. It is not a whole harness.
   Without them, you keep track of your games, and the voice quota is not
   counted across games.
 - **Only the Coder, QA and Producer have been run through the runner,** and
-  almost only with a stand-in agent in the tests. One real run has been
-  made: the Coder on Claude Code, one small task, on Windows. Codex has not
-  had a real run. The Playtester, Art and Audio and
-  the Design Partner get a workspace and can be started with `--message`,
-  but nobody has tried them that way yet.
+  almost always with a stand-in agent in the tests. The one real run so far
+  was the Coder on Claude Code, with one small task, on Windows. Codex has
+  had no real run. The Playtester, Art and Audio and the Design Partner get
+  a workspace and can be started with `--message`, but nobody has tried them
+  that way yet.
 - **Some settings in `routines.json` are OpenBot's:** `computerUse`,
   `runIn`, `limitPolicy` and `missedPolicy`. The runner ignores them. A
   `linked` schedule ("run when that other routine ends") needs no timer: the
@@ -290,10 +290,10 @@ starts the agent there with the routine's instruction. The gate calls it at
 every handoff, and Task Scheduler can call it on a timer.
 
 **1. Install the agent's command line and sign in to it.** Run it once by
-hand so you know it answers. The kit never sees a key or a login.
-A sign-in can run out, and a run nobody watches then fails without a
-word to you: the role's log under `.runner\logs` is where it shows. Claude
-Code has `claude setup-token`, a long-lived sign-in for unattended runs.
+hand so you know it answers. The kit never sees a key or a login. A sign-in
+can run out. A run that nobody watches then fails, and you only see it in
+the role's log under `.runner\logs`. Claude Code has `claude setup-token`, a
+long-lived sign-in for unattended runs.
 
 **2. Tell the kit how to start it.** In `kit.local.json`:
 
@@ -327,15 +327,15 @@ different providers can share one team. To put one role on another agent:
 
 Any other agent works the same way, if it can take a prompt and run with
 nobody watching. The two examples were checked against Claude Code 2.1 and
-Codex CLI 0.154. Flags change: if a run does not start, check
+Codex CLI 0.154. Flags change, so if a run does not start, check
 `claude --help` or `codex exec --help`.
 
 **Both examples let the agent run commands and change files without
 asking.** Nobody is there to ask, and a role has to run the gate, git and the
 game's tests. So the agent can do whatever your user account can. The role
 files say where it may write, and the gate guards `main`, but those are
-rules, not walls. Both tools have tighter settings (permission rules in
-Claude Code, a sandbox in Codex). If you use them, the agent still has to
+rules the agent can break. Both tools have tighter settings (permission rules
+in Claude Code, a sandbox in Codex). If you use them, the agent still has to
 write to the game's repo, its worktrees folder, the game's shared folder and
 the gate's lock file in your home folder (`lock_path` in
 `studio.config.json`), and it needs the network to push.
@@ -368,18 +368,20 @@ your model: with an empty queue the Coder should reply `[[no-update]]`.
 
     py -3 tools\runner\run_role.py --game lantern-shift --role producer --message "Write the first briefs from design/pitch.md and queue them."
 
-From there the gate drives. Queueing a brief starts the Coder. Its `submit`
-starts QA. The merge starts the Producer, and the Coder again if another task
-is ready. Questions come to you on the inbox page as before, and "Send to the
-team" starts the Producer through the same command.
+From there the gate starts each role in turn. Queueing a brief starts the
+Coder, and its `submit` starts QA. The merge starts the Producer, and the
+Coder again if another task is ready. Questions come to you on the inbox page
+as before, and "Send to the team" starts the Producer through the same
+command.
 
 **6. Add the timers.** Run `timers.cmd` from the team folder. It creates one
 Task Scheduler task per routine, on the schedules in `routines.json`:
 hourly for the Coder, QA and the Producer, and the Producer's daily digest.
 With `"harness": "command"` they are the safety net: if a run dies, the next
 timed run picks the task up. With `"harness": "none"` they are the only
-thing that starts a role. `remove-timers.cmd` takes them away. Read
-[What it costs](#what-it-costs) first.
+thing that starts a role. `remove-timers.cmd` takes them away. Each timed
+run uses your model even when it finds nothing to do, so read
+[What it costs](#what-it-costs) before you add them.
 
 **Where things are**
 
@@ -392,8 +394,9 @@ thing that starts a role. `remove-timers.cmd` takes them away. Read
 **Two runs of one role never overlap.** Each role has a lock in its
 workspace. If the gate wakes a role that is already running, the runner
 leaves a note, and the run that is going does one more run when it finishes.
-A timed run that finds the role busy just ends. A run is stopped after 180
-minutes (`timeout_minutes` on the agent's entry changes that).
+A timed run that finds the role busy ends and leaves no note. The runner
+stops a run after 180 minutes (`timeout_minutes` on the agent's entry changes
+that).
 
 **To talk to a role yourself,** open a terminal in its workspace folder and
 start your agent there the usual way. Its rules and skills are already in
@@ -464,8 +467,8 @@ Please do not skip this one.
   put a cheaper model on the `standard` tier, or pause a game (below).
 - With command-line agents the same holds. Every timer in `timers.cmd` is a
   run, also when it finds nothing to do. With `"harness": "command"` you can
-  leave the timers out and pay only for handoffs, at the price of no safety
-  net.
+  leave the timers out and pay only for handoffs. No timed run then picks
+  up a task whose run died.
 - An AI playtest is one model call per decision. The default batch is three
   seeds, and anything larger needs your approval by the Playtester's rules.
 - Paid image generation is counted. `gen_image.py` refuses past 25 paid
