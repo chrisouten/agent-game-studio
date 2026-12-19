@@ -61,8 +61,10 @@ you start a team.
 | `kit_config.py`, `kit.local.example.json` | This computer's own settings: where games live, which harness, which provider. |
 | `games/<slug>/` | One game's own additions, so its team can be rebuilt exactly. `games/example-game/` shows the shape. |
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
+| `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
+| `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
-| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. |
+| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_security_scan.py` checks the scan and its hooks with made-up keys. |
 
 ## Setting up
 
@@ -92,6 +94,11 @@ you start a team.
        py -3 tests\test_gate.py
        py -3 tests\test_engines.py
        py -3 tests\test_ask_model.py
+       py -3 tests\test_security_scan.py
+
+   If you will commit to the kit itself, turn on the security scan now:
+
+       py -3 tools/security/install_hooks.py
 
 6. **Create the two studio agents** in your harness: the Game Manager, who
    builds teams, and the studio Design Partner, who helps you get an idea to
@@ -349,9 +356,30 @@ Art and Audio role is idle until you hand it a brief.
   names). OpenBot's local token is read from OpenBot's own folder at run time.
 - **Machine paths stay out of the repo.** They live in `kit.local.json`
   (gitignored) and in the `GODOT_DIR` environment variable.
+- **A security scan runs before every commit and every push** to this repo.
+  It looks for keys, email addresses, home folder paths, files such as
+  `.env`, and commits that carry a personal email address. Turn it on once
+  per clone:
+
+      py -3 tools/security/install_hooks.py
+
+  Git then stops any commit or push that fails it. The same scan runs on
+  GitHub for every push and pull request. The rule is in `AGENTS.md`.
+- **Tell the scan your own private words.** The installer makes an empty
+  list at `.git/info/security-scan-private.txt`. Put your user name, real
+  name, email addresses and private project names in it, one per line. It is
+  inside `.git`, so it can never be committed.
+- **A finding never prints the value.** You get the rule, the file and line,
+  and a masked excerpt. A false alarm is silenced with a line in
+  `.security-scan-allow`, where it can be reviewed.
+- **Know what the hooks cannot do.** They run on your computer, and git
+  lets anyone skip them with `--no-verify`. Do not skip them. The scan on
+  GitHub catches a skipped hook, but only after the push has arrived.
 - **If you publish a fork,** turn on secret scanning and push protection for
   it in GitHub (Settings, Code security). They are repo settings, so they
-  cannot ship in these files.
+  cannot ship in these files. In your own GitHub account, under Settings,
+  Emails, turn on "Keep my email addresses private" and "Block command line
+  pushes that expose my email".
 - **Your games are your own repos.** `new_game.py` never creates a remote.
   The spin-up skill asks before creating a private one.
 
@@ -389,14 +417,20 @@ finishes. **Resume** removes the file and starts the Coder if a task is ready.
 
 ## Changing the kit
 
+Read `AGENTS.md` first. It has the one rule that is not optional: the
+security scan runs before every commit and every push.
+
 Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
-`ask_model.py`, `new_game.py`, `render_roles.py` or anything under `scaffold/`:
+`ask_model.py`, `new_game.py`, `render_roles.py`, the scan or anything under
+`scaffold/`:
 
     py -3 tests\test_gate.py
     py -3 tests\test_engines.py
     py -3 tests\test_ask_model.py
+    py -3 tests\test_security_scan.py
 
-They also run on every push and pull request (`.github/workflows/tests.yml`).
+They also run on every push and pull request (`.github/workflows/tests.yml`),
+together with the scan itself.
 
 A change to a role file reaches an existing team only when it is copied out
 to that team's agents again. A change to `scaffold/common/tools/studio/`

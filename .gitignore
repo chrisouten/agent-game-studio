@@ -10,3 +10,5 @@ kit.local.json
 # Never commit keys. The kit reads them from environment variables only.
 .env
 .env.*
+# An agent's own local folder (settings, worktrees). The security scan refuses it too.
+.claude/
