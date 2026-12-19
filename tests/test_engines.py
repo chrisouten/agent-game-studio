@@ -27,6 +27,11 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent.parent
 PY = sys.executable
 WINDOWS = sys.platform == "win32"
+# No test here opens a console window of its own.
+NO_WINDOW = 0x08000000 if WINDOWS else 0
+# The plain Python game's launcher uses this Python when it is set, so every
+# test below runs the Python that runs this file, whatever "python" is on PATH.
+os.environ["STUDIO_PYTHON"] = PY
 sys.path.insert(0, str(KIT))
 import engines  # noqa: E402
 
@@ -51,7 +56,7 @@ def check(cond, msg):
 
 def run(cmd, cwd, env=None, shell=False):
     return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", env=env, shell=shell)
+                          errors="replace", env=env, shell=shell, creationflags=NO_WINDOW)
 
 
 def git(repo, args, gate=False):
@@ -250,6 +255,21 @@ def python_repo(root):
         check(r.returncode == 0 and "Python Game" in r.stdout, "the launcher starts the placeholder game")
         r = run(".\\run.cmd playtest --seeds 1-3 --player bot", wt, shell=True)
         check(r.returncode == 2 and "not built yet" in r.stdout, "the launcher says the playtest harness is not built, with exit code 2")
+        env = dict(os.environ, STUDIO_PYTHON=str(root / "no such folder" / "python.exe"))
+        r = run(".\\run.cmd test", wt, env=env, shell=True)
+        check(r.returncode == 1 and "check STUDIO_PYTHON" in r.stdout,
+              "a STUDIO_PYTHON that is not there stops the launcher, and it does not fall back to another Python")
+        commands = [ln for ln in text_of(wt / "run.cmd").splitlines()
+                    if not ln.strip().lower().startswith(("rem", "echo"))]
+        check(not any(re.search(r"\bpython(\.exe)?\b", ln, re.I) for ln in commands),
+              "the launcher never starts a bare python from PATH")
+        if shutil.which("py"):
+            env = dict(os.environ)
+            del env["STUDIO_PYTHON"]
+            r = run(".\\run.cmd test test_smoke", wt, env=env, shell=True)
+            check(r.returncode == 0 and "TEST SUITE PASSED" in r.stdout, "with STUDIO_PYTHON unset the launcher uses py -3")
+        else:
+            print("  (no py launcher on this computer: the launcher's default is not run here)")
     (wt / "game/core/score.py").write_text('"""Adding up a score."""\n\n\ndef total(points):\n    return sum(points) + 1\n', encoding="utf-8")
     (wt / "tests/test_score.py").write_text(
         "import unittest\n\nfrom game.core.score import total\n\n\nclass ScoreTest(unittest.TestCase):\n"

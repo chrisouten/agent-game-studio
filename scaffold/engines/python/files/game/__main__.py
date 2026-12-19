@@ -1,4 +1,4 @@
-"""`python -m game` (what run.cmd starts)."""
+"""`py -3 -m game` (what run.cmd starts)."""
 import sys
 
 from game.main import main

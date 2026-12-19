@@ -158,7 +158,7 @@ A `python` game gets instead, from `scaffold/engines/python/files/`:
 |---|---|
 | `game/core/` | Where the rules go. `seeded_rng.py` is the one source of randomness. `policy.py` is the one place a player decision goes through, with a bot that picks any legal option by seed. |
 | `game/main.py` | A placeholder front end. |
-| `run.cmd` | The launcher: play, test, playtest. It needs only Python. |
+| `run.cmd` | The launcher: play, test, playtest. It needs only Python, which it starts through the `py` launcher. Set `STUDIO_PYTHON` to a `python.exe` on a computer with no launcher. |
 | `tools/test_runner.py`, `tests/test_smoke.py` | Runs every `tests/test_*.py` with `unittest`, each file in its own process with a timeout. |
 
 ## Engine templates

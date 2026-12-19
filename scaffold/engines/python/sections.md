@@ -6,13 +6,15 @@ lists the sections and where each one lands.
 Call the launcher with a path: `./run.cmd test` (Bash) or `.\run.cmd test`
 (PowerShell).
 
-    run.cmd [args]               play (`python -m game`)
+    run.cmd [args]               play (`py -3 -m game`)
     run.cmd test [name ...]      every tests/test_*.py. Must pass before you finish.
     run.cmd playtest [args]      headless playtest harness, once it is built
                                  (docs/playtest_hooks.md).
 
-The game needs Python 3 and nothing else. `run.cmd` uses the `py` launcher
-when it works, otherwise `python` from PATH.
+The game needs Python 3 and nothing else. `run.cmd` starts it through the
+`py` launcher (`py -3`). On a computer with no launcher, set `STUDIO_PYTHON`
+to the full path of the `python.exe` to use. Never call a bare `python`: on
+some computers it is another program's own Python.
 
 <!-- section: main_checkout -->
 - **Do not work in the main checkout.** Run the game and its tests only in a
