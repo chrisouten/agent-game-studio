@@ -34,9 +34,10 @@ against the commit, so the kit's history shows which changes were checked:
 The run prints that line filled in, as `record`.
 
 A run starts the agent once per case, on the model of the role's tier, and
-sends the judge about 30 short questions. That takes time and uses your plan.
-Run it once to see what it costs you. When the agent reports its cost, the run
-prints it.
+sends the judge 30 short questions. That takes time and uses your plan. The
+first baseline, on Claude Opus through Claude Code in December 2026, took about
+eight minutes of agent time and cost $3.34 for the agent and $1.65 for the
+judge. When the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
 
@@ -103,7 +104,9 @@ takes the majority. Run the unchanged kit twice to see how much your agent
 varies before you trust one moved case.
 
 A benchmark the baseline passes completely can only show `worse`, so write
-cases a good agent sometimes fails.
+cases a good agent sometimes fails. The tracked baseline passed all five
+cases, so today's benchmark can catch a role change that breaks the Coder and
+cannot show one that improves it.
 
 Cost and time are printed beside the verdict and never decide it.
 
@@ -187,6 +190,11 @@ It has no paths, so it can be committed. Commit one when it is the baseline
 other people should compare with, and say in the commit which agent command
 made it.
 
+The tracked `paddle-rally-coder-anthropic.json` was made with the example
+command under [The agent command](#the-agent-command), on Claude Opus at high
+effort, with the judge. If your command or your judge differs, the runner
+refuses the comparison and you save your own.
+
 A baseline stops being usable when the cases, the judge or the agent command
 change. The run's message says so when that has happened.
 
@@ -258,6 +266,9 @@ no engine and no model. It runs on every push and pull request.
 ## Limits
 
 - There is one role and five cases, and five cases cannot show `better`.
+- Claude Opus passed all five cases on the first try. The cases are easy for a
+  strong model, so the benchmark needs harder ones before it can rank two good
+  versions of a role.
 - The benchmark's game is a Godot project, so real runs and `--prove` need
   Godot. CI has none, so it checks the runner on the tiny benchmark only.
 - The agent is run once per case, from a clean start. Behaviour that only
