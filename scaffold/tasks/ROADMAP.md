@@ -1,7 +1,7 @@
 # {{GAME_NAME}} roadmap
 
-Maintained by the Producer. The designer sets the order; the Producer keeps
-this file true to it. Committed with `studio_task.py commit`.
+Maintained by the Producer. The designer sets the order and the Producer
+keeps this file true to it. Committed with `studio_task.py commit`.
 
 ## 0. Standing rules
 
