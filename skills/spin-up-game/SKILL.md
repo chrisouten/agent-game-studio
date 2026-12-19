@@ -20,16 +20,21 @@ hyphens). Confirm both with the designer. Check the shared table
 `studio_games` for a clash on either. Check the pitch states the decision
 shape (turn-based, real-time, or real-time with slow decisions); if not, ask.
 
+Also the **engine template** the game is built on. `py -3 "KIT\engines.py"`
+lists the ones the kit has, with what each needs installed. If the pitch does
+not name one, ask the designer; do not pick for them.
+
 ## 2. Create the repo
 
 Save the pitch text to a file in your workspace, then:
 
-    py -3 "KIT\new_game.py" <slug> --name "<Name>" --description "<one line from the pitch>" --pitch "<pitch file>"
+    py -3 "KIT\new_game.py" <slug> --name "<Name>" --engine <engine> --description "<one line from the pitch>" --pitch "<pitch file>"
 
-It prints JSON: `repo`, `worktrees`, `shared_folder`, `head_commit`,
-`godot_check`. If `godot_check` is not `tests passed`, stop and report it. (If
-it says Godot is not set up, the designer has to set `GODOT_DIR`: README,
-"Setting up".)
+It prints JSON: `repo`, `worktrees`, `shared_folder`, `head_commit`, `engine`
+and `check`. `check` is the result of running the new repo's own tests. If it
+is not `tests passed`, stop and report it: its text says what is missing, and
+setting up an engine on this computer is the designer's job (README,
+"Setting up").
 
 ## 3. The GitHub remote (needs the designer's yes)
 
@@ -47,7 +52,8 @@ remote and pushes once one exists.
 
     py -3 "KIT\render_roles.py" --name "<Name>" --slug <slug> --repo "<repo>" --out "<shared_folder>\team"
 
-This writes one `AGENTS.md` per role and `team.json`. Read `team.json`: it
+This writes one `AGENTS.md` per role and `team.json`. It reads the game's
+engine from the repo and adds that engine's notes to each role. Read `team.json`: it
 lists each role's agent name, model, effort, Computer Use, skills (with the
 folder to install each from), workspace files and routines. The model is
 already the right id for the studio's provider; use it as given. If the

@@ -10,7 +10,7 @@ See `AGENTS.md`. Nothing here overrides it.
 ## 1. Foundations (the order every new game follows)
 
 1. Core rules, headless and seeded, with tests.
-2. `run.cmd playtest` with a scripted bot and run records. This already gives
+2. `{{PLAYTEST_CMD}}` with a scripted bot and run records. This already gives
    balance numbers.
 3. The AI player on top: briefing, decision prompts, schemas, fallback
    counting, the fun debrief (docs/playtest_hooks.md).

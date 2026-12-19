@@ -1,10 +1,11 @@
 {
   "project_name": "{{GAME_NAME}}",
+  "engine": "{{ENGINE}}",
   "base_branch": "main",
   "worktree_root": "../{{REPO_DIR}}-worktrees",
-  "worktree_init_cmd": ".\\run.cmd import",
+  "worktree_init_cmd": "{{WORKTREE_INIT_CMD}}",
   "worktree_init_timeout_minutes": 10,
-  "verify_cmd": ".\\run.cmd test",
+  "verify_cmd": "{{VERIFY_CMD}}",
   "verify_timeout_minutes": 20,
   "verify_fix_attempts": 2,
   "timeout_minutes": 120,

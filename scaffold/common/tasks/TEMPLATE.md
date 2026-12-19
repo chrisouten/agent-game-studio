@@ -26,8 +26,7 @@ Name the designer decision this task carries out (the inbox card or the
 What the Coder should NOT touch.
 
 ## Verification
-Tests to add, what to measure, screenshots to capture with `run.cmd shot`.
-UI tasks must list the screens to capture; the report links the PNGs.
+{{ENGINE:brief_verification}}
 
 ## Designer checks
 What the designer should try by hand, if anything (copied into the report).

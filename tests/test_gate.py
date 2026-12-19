@@ -6,7 +6,8 @@
 Builds a game repo from the scaffold in a temp folder (with the test command
 swapped for a trivial script and the lock moved into the temp folder), then
 plays the parts of Producer, Coder and QA through studio_task.py and checks
-every rule the gate is there to enforce.
+every rule the gate is there to enforce. The gate is the same for every engine
+template, so the default one is used; tests/test_engines.py covers the templates.
 """
 import json
 import os
@@ -44,7 +45,7 @@ class Game:
     def __init__(self, root):
         self.root = root
         r = run([PY, str(KIT / "new_game.py"), "dry-run", "--name", "Dry Run", "--dest", str(root),
-                 "--no-godot-check"], KIT)
+                 "--no-check"], KIT)
         self.made = json.loads(r.stdout)
         self.repo = Path(self.made["repo"])
         self.gate_path = self.repo / "tools" / "studio" / "studio_task.py"
@@ -749,7 +750,7 @@ def main():
 
 
 def pid_alive(pid):
-    sys.path.insert(0, str(KIT / "scaffold" / "tools" / "studio"))
+    sys.path.insert(0, str(KIT / "scaffold" / "common" / "tools" / "studio"))
     import studio_task
     return studio_task.pid_alive(pid)
 

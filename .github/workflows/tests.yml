@@ -25,7 +25,11 @@ jobs:
           git config --global user.email "tests@example.invalid"
       - name: The task gate and the inbox
         run: python tests/test_gate.py
+      - name: The engine templates, and a task through the gate in the plain Python one
+        run: python tests/test_engines.py
       - name: The playtest AI bridge
         run: python tests/test_ask_model.py
       - name: Role files render for every provider that is filled in
         run: python render_roles.py --name "Example Game" --slug example-game --repo example-repo --out "${{ runner.temp }}/team" --studio
+      - name: A plain Python game is made and runs its own tests, with no engine installed
+        run: python new_game.py ci-demo --name "CI Demo" --engine python --dest "${{ runner.temp }}/games"

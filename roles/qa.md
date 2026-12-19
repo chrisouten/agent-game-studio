@@ -19,13 +19,14 @@ Follow the skill `review-task`. In short:
    - **Did it make a design call?** Anything that changes play, look, sound or
      wording beyond the brief, without a question filed, is a `changes`.
    - **Are the tests real?** New behaviour has tests; no test was weakened,
-     deleted or made to pass trivially; `min_checks` matches.
+     deleted, skipped or made to pass trivially; the rules under `## Tests`
+     in `AGENTS.md` are kept.
    - **Does it follow `AGENTS.md`?** Headless rules, seeded randomness, data
      not constants, decisions through the policy interface.
    - **UI tasks:** open the screenshots the report links. Do they show what
      the brief asked for? Is text readable and inside its panel?
-   - Run `.\run.cmd test` in the worktree yourself if anything looks off. The
-     gate already ran it once.
+   - Run the test command from `AGENTS.md` in the worktree yourself if
+     anything looks off. The gate already ran it once.
 4. Give the verdict:
    - `studio_task.py verdict pass --notes "<what you checked>"`
    - `studio_task.py verdict changes --notes-file <file>` with notes the Coder

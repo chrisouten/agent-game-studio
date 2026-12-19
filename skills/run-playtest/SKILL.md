@@ -7,10 +7,13 @@ description: The Playtester's procedure for running a bot or AI playtest batch a
 
 `GATE` means `py -3 "<repo>\tools\studio\studio_task.py"`. Paths are in your
 AGENTS.md. The harness contract is `docs/playtest_hooks.md` in the repo.
+`PLAYTEST` means the game's playtest command, from the Commands section of
+the repo's `AGENTS.md`.
 
 ## 0. Can it run?
 
-- No `tools\playtest\Playtest.tscn` in the repo: the harness is not built.
+- The harness file that section 3 of `docs/playtest_hooks.md` names is not
+  in the repo: the harness is not built.
   In a scheduled run, end quietly (call the `routine_no_update` tool, or
   reply with exactly `[[no-update]]`). If the designer asked in chat, say so in
   one line.
@@ -33,7 +36,7 @@ Default: three seeds, the AI player, with the fun debrief. The AI player's
 backend, model and effort are the ones in `tools\ai_player\ai_player.json`;
 do not pass others. From inside `_playtest`:
 
-    GATE lock-run --label playtest -- .\run.cmd playtest --seeds 1-3 --player ai --ai-feedback fun --out "<shared>\playtest\<yyyy-mm-dd>_<label>"
+    GATE lock-run --label playtest -- PLAYTEST --seeds 1-3 --player ai --ai-feedback fun --out "<shared>\playtest\<yyyy-mm-dd>_<label>"
 
 A bot-only batch (`--player bot`) costs no model usage and can be larger.
 When the lock is free, run it under `lock-run` like any other batch.
@@ -49,10 +52,10 @@ this, without the lock:
 - At below-normal CPU priority, so the Coder's test run is not slowed. From
   inside `_playtest`, in cmd:
 
-      start "" /belownormal /wait /b .\run.cmd playtest --seeds 1-20 --player bot --out "<shared>\playtest\<yyyy-mm-dd>_<label>"
+      start "" /belownormal /wait /b PLAYTEST --seeds 1-20 --player bot --out "<shared>\playtest\<yyyy-mm-dd>_<label>"
 
-  (From PowerShell, wrap it: `cmd /c start "" /belownormal /wait /b .\run.cmd playtest ...`.)
-  The Godot processes it starts inherit the low priority.
+  (From PowerShell, wrap it: `cmd /c start "" /belownormal /wait /b PLAYTEST ...`.)
+  The processes it starts inherit the low priority.
 - Note in `findings.md` that it ran beside a coding task, and which one.
 
 Anything bigger than three AI seeds, or a different model, needs the

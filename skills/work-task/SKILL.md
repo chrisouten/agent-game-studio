@@ -36,10 +36,11 @@ forward, finished or failed.
    `tasks/completed/INDEX.md` for earlier tasks it builds on; those reports
    are historical, so verify against the current code.
 4. Do the task. Add or update tests for what you changed.
-5. Run the tests you added or changed, by name, until they pass:
-   `.\run.cmd test <Name> <Name>`. Do not run the whole suite yourself: it can
-   take longer than one tool call is allowed, and `submit` runs all of it. For
-   anything visual, capture it with `.\run.cmd shot ...` and look at the PNG.
+5. Run the tests you added or changed, by name, until they pass. The test
+   command is in `AGENTS.md`, under Commands. Do not run the whole suite
+   yourself: it can take longer than one tool call is allowed, and `submit`
+   runs all of it. For anything visual, capture it the way `AGENTS.md` says
+   and look at the picture.
 6. Never leave a background process running. Wait for it or kill it.
 
 **Ending your reply ends the run.** Nothing wakes you when a background

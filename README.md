@@ -26,10 +26,14 @@ Read this part first. The kit is opinionated and it expects a certain setup.
 - **Windows.** The launchers are `.cmd` files and the paths use backslashes.
   The gate itself is plain Python and may run elsewhere, but nothing else has
   been tried on macOS or Linux.
-- **Godot 4.7 and GDScript.** The scaffold is a Godot project. The gate does
-  not care what it guards, so another engine is possible, but you would be
-  replacing the scaffold.
+- **A game engine, or none.** Every game starts from an engine template. The
+  kit has two. `godot` is a Godot 4.7 project in GDScript, and is the one the
+  kit grew up on. `python` is a headless game in plain Python, and needs
+  nothing installed beyond the Python the kit already uses. The gate does not
+  care what it guards, so another engine is one more template. See
+  [Engine templates](#engine-templates).
 - **Python 3.11 or newer** (the `py` launcher) and **git**. `gh` is optional.
+  Godot 4.7 only if you make Godot games.
 - **Something to run the agents.** The kit was built on
   [OpenBot](#harnesses) and works best there today. It also has a setting for
   running your own command when a role should wake up, and a setting for no
@@ -45,10 +49,12 @@ you start a team.
 
 | Path | What it is |
 |---|---|
-| `new_game.py` | Creates `<projects>\<GameName>` from `scaffold/`, with git, hooks and a first commit, and proves the Godot project runs its tests. |
+| `new_game.py` | Creates `<projects>\<GameName>` from `scaffold/common/` and one engine template (`--engine`, default `godot`), with git, hooks and a first commit, and proves the new repo runs its tests. |
+| `engines.py` | Lists the engine templates and anything wrong with one. |
 | `render_roles.py` | Fills in the role files for one game (with its `games/<slug>/` additions, if any) and writes `team.json`, the list of agents to create. |
-| `scaffold/` | The new-game repo skeleton (below). |
-| `roles/` | One rules file per role. `_common.md` is appended to every per-game role. |
+| `scaffold/common/` | The part of a new game repo that is the same for every engine (below). |
+| `scaffold/engines/<name>/` | One engine template: its project files, the commands the gate runs, and its rules. `scaffold/engines/README.md` says how to add one. |
+| `roles/` | One rules file per role. None names an engine. `_common.md` is appended to every per-game role, then the engine template's notes for that role. |
 | `skills/` | `work-task`, `review-task`, `write-brief`, `write-questions`, `designer-answers-processing`, `run-playtest`, `make-scene-art`, `spin-up-game`, `install-kit-skills-on-agents`. Each is a folder with a `SKILL.md`. |
 | `routines.json` | Each role's model tier, skills and schedules. |
 | `models.json` | Which model each tier means, per provider. |
@@ -56,20 +62,20 @@ you start a team.
 | `games/<slug>/` | One game's own additions, so its team can be rebuilt exactly. `games/example-game/` shows the shape. |
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
-| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. |
+| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. |
 
 ## Setting up
 
 1. **Clone the kit** into the folder where you want your games to live. Games
    are created beside it unless you say otherwise.
 
-2. **Tell the kit where Godot is.** Set `GODOT_DIR` to the folder that holds
-   Godot 4.7's two executables, once, for your user:
+2. **For Godot games, tell the kit where Godot is.** Set `GODOT_DIR` to the
+   folder that holds Godot 4.7's two executables, once, for your user:
 
        setx GODOT_DIR "D:\Tools\Godot_v4.7-stable_win64"
 
    Open a new terminal afterwards so it takes effect. No Godot path is kept
-   in any repo.
+   in any repo. Skip this step if you only use the `python` template.
 
 3. **Make your local settings file.** Copy `kit.local.example.json` to
    `kit.local.json` and edit it. It is gitignored, so your paths never reach
@@ -84,6 +90,7 @@ you start a team.
 5. **Run the dry run.** It needs none of the above except Python and git:
 
        py -3 tests\test_gate.py
+       py -3 tests\test_engines.py
        py -3 tests\test_ask_model.py
 
 6. **Create the two studio agents** in your harness: the Game Manager, who
@@ -107,20 +114,74 @@ then creating the agents `team.json` lists:
 rendered `AGENTS.md`, the skills its role lists, and the schedules in
 `team.json`.
 
+That makes a Godot game. For another template, add `--engine`:
+
+    py -3 new_game.py lantern-shift --name "Lantern Shift" --engine python --pitch pitch.md
+
+`render_roles.py` reads the engine from the new repo, so its command stays the
+same.
+
 ## The scaffold
+
+Every game gets these, from `scaffold/common/`:
 
 | Path | Notes |
 |---|---|
-| `AGENTS.md` | The game's standing rules, read by every agent at the start of every run. `CLAUDE.md` is a two-line pointer to it for Claude Code. |
+| `AGENTS.md` | The game's standing rules, read by every agent at the start of every run. The shared rules are the same in every game, and the engine template fills in the rest. `CLAUDE.md` is a two-line pointer to it for Claude Code. |
 | `tools/studio/studio_task.py` | The task gate. Queue order, `depends_on`, `not_before`, `tasks/STOP`, the lock, worktrees, the test gate, the report and questions archive and the squash-merge. |
 | `tools/studio/hooks/` | `reference-transaction` refuses any change to `main` that does not come from the gate. `pre-commit` gives the friendlier message. |
-| `tools/studio/studio.config.json` | The gate's settings for this game, including its harness. |
-| `tools/test_runner.py`, `tests/test_util.gd` | Runs every `tests/*Test.tscn` headless, with a timeout per scene. |
-| `tools/capture/` | `run.cmd shot`: render a scene in a real window and save a PNG. |
+| `tools/studio/studio.config.json` | The gate's settings for this game: its harness, its engine, and the two commands the gate runs for that engine. |
 | `tools/ai_player/ask_model.py`, `ai_player.json` | One decision for the AI playtest player, from whichever model `ai_player.json` names. |
 | `tools/ai_player/fun_report.py` | Renders a playtest batch's debrief as markdown, and flags runs to discard. |
 | `docs/playtest_hooks.md` | The contract a game builds to so a bot and an AI can play it. The harness itself is built by tasks. |
-| `run.cmd`, `.gitattributes` | The launcher, and the line-ending rules that stop merges being blocked. |
+| `tasks/`, `design/` | The queue, the record of finished tasks, and the designer's documents. |
+| `.gitignore`, `.gitattributes` | The gate's local files, and the line-ending rules that stop merges being blocked. The engine template adds its own rules under them. |
+
+A `godot` game also gets, from `scaffold/engines/godot/files/`:
+
+| Path | Notes |
+|---|---|
+| `project.godot`, `scenes/`, `scripts/` | A Godot 4.7 project with a placeholder main scene and `scripts/core/seeded_rng.gd`. |
+| `run.cmd` | The launcher: play, editor, import, test, shot, playtest. It finds Godot through `GODOT_DIR`. |
+| `tools/test_runner.py`, `tests/test_util.gd` | Runs every `tests/*Test.tscn` headless, with a timeout per scene. |
+| `tools/capture/` | `run.cmd shot`: render a scene in a real window and save a PNG. |
+
+A `python` game gets instead, from `scaffold/engines/python/files/`:
+
+| Path | Notes |
+|---|---|
+| `game/core/` | Where the rules go. `seeded_rng.py` is the one source of randomness. `policy.py` is the one place a player decision goes through, with a bot that picks any legal option by seed. |
+| `game/main.py` | A placeholder front end. |
+| `run.cmd` | The launcher: play, test, playtest. It needs only Python. |
+| `tools/test_runner.py`, `tests/test_smoke.py` | Runs every `tests/test_*.py` with `unittest`, each file in its own process with a timeout. |
+
+## Engine templates
+
+An engine template is a folder under `scaffold/engines/`. It holds four things:
+
+- `files/`: the project, its launcher and its test runner.
+- `engine.json`: the commands the gate runs in a task worktree
+  (`worktree_init_cmd`, `verify_cmd`), and the check `new_game.py` runs once to
+  prove a new repo passes its own tests.
+- `sections.md`: this engine's text for the shared `AGENTS.md` and
+  `docs/playtest_hooks.md`, such as its commands and its test rules.
+- `roles/`: what each agent role must know about this engine. The kit's own
+  role files and skills name no engine. They send the agent to the game's
+  `AGENTS.md` for commands.
+
+To add one, copy `scaffold/engines/python/`, replace what is in it, and run:
+
+    py -3 engines.py
+    py -3 new_game.py try-it --name "Try It" --engine <name> --dest <a scratch folder>
+
+`engines.py` says what a template is missing. `new_game.py` prints
+`"check": "tests passed"` when the new repo runs its own tests.
+`scaffold/engines/README.md` has every key and section, and what a template
+must give a game: a test command that fails loudly, rules that run headless,
+one seeded source of randomness, and a policy interface for player decisions.
+
+The engine is fixed when the game is made. It is recorded in the game's
+`tools/studio/studio.config.json`.
 
 ## The inbox
 
@@ -184,7 +245,8 @@ What it enforces, in code:
   watcher wakes the Coder with the refusal's text. Change the wait with
   `"refused_submit_nudge_minutes"` in `studio.config.json`. 0 turns it off.
 - **Work happens in a worktree.** `start` creates
-  `<Game>-worktrees\<slug>` on branch `task/<slug>` and runs `run.cmd import`.
+  `<Game>-worktrees\<slug>` on branch `task/<slug>` and runs the engine
+  template's `worktree_init_cmd` there (for Godot, `run.cmd import`).
 - **`submit` refuses** without `TASK_REPORT.md`, with changes under `tasks/`
   or `tools/studio/`, with an unreadable questions file, or with failing
   tests. Two failed test runs are handed back. The third fails the task.
@@ -327,18 +389,23 @@ finishes. **Resume** removes the file and starts the Coder if a task is ready.
 
 ## Changing the kit
 
-Run both dry runs after any change to `studio_task.py`, the hooks, the inbox
-or `ask_model.py`:
+Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
+`ask_model.py`, `new_game.py`, `render_roles.py` or anything under `scaffold/`:
 
     py -3 tests\test_gate.py
+    py -3 tests\test_engines.py
     py -3 tests\test_ask_model.py
 
 They also run on every push and pull request (`.github/workflows/tests.yml`).
 
 A change to a role file reaches an existing team only when it is copied out
-to that team's agents again. A change to `scaffold/tools/studio/` reaches an
-existing game only when it is copied into that repo and committed by hand
-(`STUDIO_TASK=1`). A task cannot change that folder.
+to that team's agents again. A change to `scaffold/common/tools/studio/`
+reaches an existing game only when it is copied into that repo and committed
+by hand (`STUDIO_TASK=1`). A task cannot change that folder.
+
+No test here starts Godot. After a change to `scaffold/engines/godot/`, make
+a game with `new_game.py` on a computer that has Godot 4.7, and read its
+`check` result.
 
 A way to evaluate a role change before it goes out to teams is planned and is
 not in this repo yet.
