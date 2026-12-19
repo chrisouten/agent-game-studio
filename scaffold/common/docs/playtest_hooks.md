@@ -6,28 +6,19 @@ itself is built by tasks, in this order.
 
 ## 1. Rules that run headless, by seed (AGENTS.md rule 2)
 
-The harness drives the rules classes directly and never loads a presentation
-scene. A run is `(seed, the decisions made)` and nothing else.
+{{ENGINE:playtest_rules}}
 
 ## 2. One policy interface for every player decision (AGENTS.md rule 3)
 
 List the decisions a player makes. Each becomes one method on a policy class:
 
-    class_name PlayPolicy extends RefCounted
-    ## One method per player decision. `view` is what a player can see at that
-    ## moment, `options` the legal choices. Returns the chosen option's id.
-    func choose_<decision>(view: Dictionary, options: Array) -> String
-
-- `BotPolicy extends PlayPolicy` is the scripted bot. Write it first. It is the
-  balance instrument, and the fallback when the AI's answer is unusable.
-- `AiPolicy extends BotPolicy` overrides the decisions worth asking a model
-  about, and calls `super` for the rest and on any failure.
+{{ENGINE:playtest_policy}}
 
 The rules ask the policy. For a human, the UI answers the same questions.
 
-## 3. The harness: `run.cmd playtest`
+## 3. The harness: `{{PLAYTEST_CMD}}`
 
-`tools/playtest/Playtest.tscn`, run headless. Arguments after `--`:
+{{ENGINE:playtest_harness}}
 
     --seed N | --seeds A-B     which runs
     --player bot|ai            which policy
@@ -81,7 +72,4 @@ bot, not the AI (a usage limit or a harness bug answered for it). Throw it away.
 
 ## If the game is real-time
 
-An AI cannot answer a prompt every frame. Let it make the slow decisions
-(loadout, route, plan, a rule list) and have a bot carry them out. If the fun
-is mostly moment-to-moment control, the AI playtester will say less, and
-`run.cmd shot` screenshots are the fallback.
+{{ENGINE:playtest_realtime}}

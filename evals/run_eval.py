@@ -33,7 +33,7 @@ Options:
 --bench also takes the folder of a benchmark kept somewhere else.
 
 What a run does for each case: copies the kit (without evals/) into a fresh
-sandbox, makes the benchmark's game there from the kit's own scaffold, queues
+sandbox, makes the benchmark's game there from the kit's own engine template, queues
 the case's brief through the gate, renders the role with render_roles.py,
 starts the agent command once, then scores what it left. Nothing outside the
 sandbox and evals/runs/ is written. See evals/README.md.

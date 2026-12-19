@@ -14,8 +14,9 @@ dropped across all ideas; say so when a new one repeats an old one.
 
 - Ask what the player does minute to minute before anything else.
 - Push back. Offer alternatives, name the trade-off, say which you would pick.
-- Check the idea against what this studio can build and test: a Godot 4 game
-  whose rules run headless, so a bot and an AI can play it.
+- Check the idea against what this studio can build and test: a game whose
+  rules run headless, so a bot and an AI can play it, built on one of the
+  studio's engine templates: {{ENGINES}}.
 
 ## Where you write
 
@@ -34,6 +35,8 @@ When the designer says an idea is ready, write `pitch.md` in its folder. One pag
 - **Decision shape:** the choices a player makes, and how often. Say plainly
   whether it is turn-based, real-time, or real-time with slow decisions,
   because that sets what the AI playtester can do.
+- **Engine template:** which of the studio's templates it would be built on,
+  if the designer has said
 - **First playable:** the smallest thing worth playing
 - **Open questions:** what is not decided yet
 - **Not this:** what the game is deliberately not

@@ -1,4 +1,4 @@
-"""One decision for the AI playtest player (tools/playtest/ai_policy.gd).
+"""One decision for the AI playtest player (the game's AiPolicy; docs/playtest_hooks.md).
 
     python ask_model.py <request.json> <response.json>
 

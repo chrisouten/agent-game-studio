@@ -7,7 +7,7 @@ a case uses them:
     copy_kit       a copy of the kit (the working folder, or a git ref) with
                    evals/ left out, and its own settings file, so no path the
                    agent is given leads to an answer key or to your real games
-    build_case     a fresh game from that kit's scaffold, the benchmark's game
+    build_case     a fresh game from that kit's engine template, the benchmark's game
                    laid over it, the case's brief queued through the gate
     render_role    render_roles.py from the kit copy, then a workspace folder
                    with the role's AGENTS.md and skills
@@ -268,6 +268,10 @@ def load_bench(name):
     for key in ("name", "slug", "hidden_test_cmd"):
         if not bench.get(key):
             raise Stop(f'{folder / "benchmark.json"} needs "{key}".')
+    # The engine template the game is laid over. Godot when the file does not
+    # say: the first benchmark was written before the kit had templates, and
+    # its file is part of the fingerprint its saved baseline is checked against.
+    bench.setdefault("engine", "godot")
     bench["folder"] = folder
     return bench
 
@@ -319,11 +323,20 @@ def gate(repo, *args):
 
 
 def build_case(kit, bench, case, sandbox):
-    """A game repo at the case's moment: scaffold, the benchmark's game, the
+    """A game repo at the case's moment: the engine template, the benchmark's game, the
     case's own files, then the brief queued through the gate."""
     sandbox = Path(sandbox)
-    r = run([sys.executable, str(kit / "new_game.py"), bench["slug"], "--name", bench["name"],
-             "--dest", str(sandbox), "--no-godot-check"], kit)
+    cmd = [sys.executable, str(kit / "new_game.py"), bench["slug"], "--name", bench["name"],
+           "--dest", str(sandbox), "--no-godot-check"]
+    # Name the engine template, so the benchmark does not depend on the kit's
+    # default. A commit of the kit from before it had templates takes no such
+    # option, and its one scaffold is the Godot one.
+    if (kit / "scaffold" / "engines").is_dir():
+        cmd += ["--engine", bench["engine"]]
+    elif bench["engine"] != "godot" and not (bench.get("config") or {}).get("verify_cmd"):
+        raise Stop(f'This benchmark needs the engine template "{bench["engine"]}", and the kit at this commit '
+                   "has no engine templates.")
+    r = run(cmd, kit)
     try:
         made = json.loads(r.stdout)
     except ValueError:

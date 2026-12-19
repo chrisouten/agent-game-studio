@@ -14,7 +14,7 @@ Other roles have no cases yet.
 You need three things on this computer.
 
 1. An agent command in `kit.local.json`. See [The agent command](#the-agent-command).
-2. Godot 4.7, with `GODOT_DIR` set, as for any game made from the scaffold.
+2. Godot 4.7, with `GODOT_DIR` set, as for any game made from the Godot template.
    The benchmark's game is a Godot project and its tests run in Godot.
 3. A baseline to compare with. The repo has one for the Coder, made with the
    example agent command below. To make your own from the commit you are
@@ -51,10 +51,10 @@ For each case, in a fresh folder under your temp folder, the runner does this.
 1. It copies the kit, as it is in the working folder or at `--kit <git ref>`,
    without `evals/`. The copy gets its own settings file that points every
    path into the sandbox.
-2. It makes the benchmark's game with that copy's `new_game.py`, lays the
-   benchmark's `game/` over it, and queues the case's brief through the gate.
-   The gate, the launcher and the scaffold's rules are then the ones of the
-   commit under test.
+2. It makes the benchmark's game with that copy's `new_game.py`, from the
+   engine template the benchmark names. It lays the benchmark's `game/` over
+   it and queues the case's brief through the gate. The gate, the launcher
+   and the template's rules are then the ones of the commit under test.
 3. It renders the role with that copy's `render_roles.py`, and sets up a
    workspace folder with the role's `AGENTS.md` and skills.
 4. It starts the agent command once, with the routine's own instruction, and
@@ -204,8 +204,8 @@ change. The run's message says so when that has happened.
 A benchmark is a folder under `evals/benchmarks/`:
 
     paddle-rally/
-      benchmark.json     the game's name, and the commands that run its tests
-      game/              the game every case starts from, laid over the scaffold
+      benchmark.json     the game's name, its engine template, and the commands that run its tests
+      game/              the game every case starts from, laid over that template
       coder/<case>/
         case.json        the checks, the judge's items, what each proof must show
         <number>-<slug>.md   the brief, as the Producer would have written it

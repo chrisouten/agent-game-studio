@@ -1,0 +1,13 @@
+{
+  "title": "plain Python, no engine",
+  "summary": "A headless game skeleton in plain Python: rules, seeded randomness, a policy interface and a test runner. Nothing to install beyond Python.",
+  "needs": "Python 3.11 or newer, which the kit needs anyway. Nothing else.",
+  "stack": "Plain Python 3, standard library only, no game engine.",
+  "playtest_cmd": "run.cmd playtest",
+  "worktree_init_cmd": "",
+  "verify_cmd": ".\\run.cmd test",
+  "check": {
+    "cmd": ".\\run.cmd test",
+    "timeout_minutes": 5
+  }
+}

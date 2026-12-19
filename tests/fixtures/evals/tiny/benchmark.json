@@ -1,7 +1,8 @@
 {
-  "_about": "A benchmark for the eval runner's own tests (tests/test_evals.py). Its game is two Python files and its tests are plain scripts, so the whole run works with no game engine and no model. It is not a measure of any role.",
+  "_about": "A benchmark for the eval runner's own tests (tests/test_evals.py). Its game is laid over the plain Python template and its tests are plain scripts, so the whole run works with no game engine and no model. config sets the gate's commands itself, so the benchmark also works on a commit of the kit from before it had engine templates. It is not a measure of any role.",
   "name": "Tiny Game",
   "slug": "tiny-game",
+  "engine": "python",
   "hidden_test_cmd": "{python} tests/{names}.py",
   "hidden_test_timeout_minutes": 2,
   "config": {

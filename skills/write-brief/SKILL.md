@@ -36,7 +36,7 @@ Sections, all required unless marked:
 - `## Context`: files and systems involved, earlier tasks it builds on, and **the decision it carries out**, quoted with its source (the questions file and question id, or the `DECISIONS.md` path and date).
 - `## Requirements`: specific and testable. Each is something QA can check. Include the edge cases you know of.
 - `## Out of scope`: what not to touch. Name the tempting things.
-- `## Verification`: tests to add, what to measure. For anything visual, the exact screens to capture with `run.cmd shot`.
+- `## Verification`: tests to add, what to measure. For anything visual, the exact screens to capture (the game's `AGENTS.md` has the command).
 - `## Designer checks` (optional): what the designer should try by hand.
 
 The Coder sees only this file and the repo. Do not write "as discussed". Do not leave a design choice open inside a brief: if you find one while writing, stop and ask the designer.

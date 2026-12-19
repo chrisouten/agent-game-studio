@@ -1,10 +1,3 @@
-* text=auto
-*.cmd text eol=crlf
-*.bat text eol=crlf
-*.ps1 text eol=crlf
-# Hooks run under Git's sh; CRLF breaks them.
-tools/studio/hooks/* text eol=lf
-*.sh text eol=lf
 # Godot writes these with LF; check them out as LF too, so opening the
 # editor or playing doesn't leave line-ending-only changes that block a merge
 # (this once held up three tasks in a row).
@@ -13,14 +6,8 @@ tools/studio/hooks/* text eol=lf
 *.tscn text eol=lf
 *.godot text eol=lf
 *.uid text eol=lf
-*.png binary
-*.jpg binary
 *.glb binary
-*.wav binary
-*.ogg binary
 *.blend binary
 *.hdr binary
 *.bin binary
 *.exr binary
-*.ttf binary
-*.otf binary
