@@ -1,0 +1,27 @@
+{
+  "title": "Rallies speed up: how much?",
+  "summary": "The ball now gets faster on every paddle hit. Two things the card did not settle.",
+  "from": "Coder",
+  "questions": [
+    {
+      "id": "amount",
+      "question": "How much faster should a ball get on each hit?",
+      "context": "I built 5% a hit, as a tunable. After 10 hits that is about 1.6 times the serve speed. Play a long rally to feel it.",
+      "options": [
+        {"label": "5% a hit", "detail": "As built. A rally gets quick after about ten hits."},
+        {"label": "10% a hit", "detail": "Twice as steep. Ten hits is about 2.6 times the serve speed."}
+      ],
+      "recommended": 0
+    },
+    {
+      "id": "top-speed",
+      "question": "Should the ball have a top speed?",
+      "context": "Today there is none: a very long rally keeps getting faster until someone misses.",
+      "options": [
+        {"label": "No top speed", "detail": "As built. Every rally ends sooner or later."},
+        {"label": "Stop at twice the serve speed", "detail": "Long rallies stay playable, and can go on."}
+      ],
+      "recommended": 0
+    }
+  ]
+}

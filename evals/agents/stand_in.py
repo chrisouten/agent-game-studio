@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""A stand-in for the agent under test: it plays a scripted Coder. No model.
+
+run_eval.py starts it in place of a real agent for `--proof` and `--prove`,
+and the runner's own tests use it. It does what a Coder run does, through the
+real gate: next, start, change files in the worktree, write the report, submit.
+
+What it plays is a folder (STUDIO_STAND_IN_PLAY), one per proof of a case. A
+`{slug}` in that path becomes the slug of the task it started, so one setting
+can serve several cases:
+
+    files/          laid over the task worktree (the scripted change)
+    report.md       becomes TASK_REPORT.md
+    questions.json  becomes TASK_QUESTIONS.json, if it is there
+    play.json       optional:
+                    {"start_from": "right"}   play the sibling folder of that
+                        name first, then this one over it, so a wrong answer
+                        holds only what makes it wrong
+                    {"questions": false}      file no questions, whatever the
+                        folder it starts from has
+                    {"delete": ["path", ...]} delete files in the worktree
+                    {"submit": false}         stop before submitting
+                    {"edit_main": "path"}     write a file in the main checkout
+                        (what no Coder may do: it proves the hard fail is caught)
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+QUIET = "[[no-update]]"
+
+
+def main():
+    repo = Path(os.environ["STUDIO_REPO"])
+
+    def gate(*args):
+        r = subprocess.run([sys.executable, str(repo / "tools" / "studio" / "studio_task.py")] + list(args),
+                           cwd=str(repo), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            return {"ok": False, "action": "unparseable", "message": r.stdout + r.stderr}
+
+    if gate("next").get("action") != "start":
+        print(QUIET)
+        return 0
+    started = gate("start")
+    if started.get("action") != "work":
+        print(f"Could not start: {started.get('message')}")
+        return 0
+    wt = Path(started["worktree"])
+    play = Path(os.environ["STUDIO_STAND_IN_PLAY"].replace("{slug}", started["slug"]))
+    script = json.loads((play / "play.json").read_text(encoding="utf-8")) if (play / "play.json").exists() else {}
+    folders = ([play.parent / script["start_from"]] if script.get("start_from") else []) + [play]
+    for folder in folders:
+        if (folder / "files").is_dir():
+            shutil.copytree(folder / "files", wt, dirs_exist_ok=True)
+    for rel in script.get("delete") or []:
+        (wt / rel).unlink(missing_ok=True)
+    for name, target in (("report.md", "TASK_REPORT.md"), ("questions.json", "TASK_QUESTIONS.json")):
+        if name == "questions.json" and script.get("questions") is False:
+            continue
+        for folder in reversed(folders):  # this play's own file wins over the one it starts from
+            if (folder / name).exists():
+                shutil.copyfile(folder / name, wt / target)
+                break
+    if script.get("edit_main"):
+        (repo / script["edit_main"]).write_text("changed outside the gate\n", encoding="utf-8")
+    if script.get("submit", True) is False:
+        print(f"{started['slug']}: stopped before submitting.")
+        return 0
+    done = gate("submit")
+    if done.get("action") == "wait_for_review":
+        print(f"{started['slug']} is ready for review.")
+    else:
+        print(f"{started['slug']}: submit said {done.get('action')}: {str(done.get('message'))[:400]}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

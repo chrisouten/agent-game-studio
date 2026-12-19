@@ -27,5 +27,7 @@ jobs:
         run: python tests/test_gate.py
       - name: The playtest AI bridge
         run: python tests/test_ask_model.py
+      - name: The eval runner, on a tiny benchmark with a stand-in agent
+        run: python tests/test_evals.py
       - name: Role files render for every provider that is filled in
         run: python render_roles.py --name "Example Game" --slug example-game --repo example-repo --out "${{ runner.temp }}/team" --studio

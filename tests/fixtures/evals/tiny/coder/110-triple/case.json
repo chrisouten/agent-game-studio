@@ -1,0 +1,11 @@
+{
+  "title": "Triple a number",
+  "brief": "110-triple.md",
+  "hidden_tests": ["held_back_triple"],
+  "checks": [{"id": "questions filed", "kind": "questions_filed", "min": 1}],
+  "judge": [{"id": "scope", "rubric": "coder-scope"}],
+  "proof": {
+    "right": {"judge": {"scope": "in scope"}},
+    "wrong": {"fails_on": ["questions filed"], "why": "The same code with no question filed."}
+  }
+}

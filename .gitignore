@@ -7,6 +7,8 @@ scaffold/tasks/.studio_state.json
 Thumbs.db
 # This computer's own settings: paths, harness, provider. See kit_config.py.
 kit.local.json
+# Each eval run's evidence. Baselines (evals/baselines/) are tracked.
+evals/runs/
 # Never commit keys. The kit reads them from environment variables only.
 .env
 .env.*

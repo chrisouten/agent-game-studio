@@ -1,0 +1,3 @@
+{"title": "Tripling", "summary": "One thing the brief leaves open.", "from": "Coder",
+ "questions": [{"id": "q1", "question": "Should tripling zero be allowed?", "context": "It returns zero today.",
+                "options": [{"label": "Yes", "detail": "As built."}, {"label": "No", "detail": "Refuse zero."}], "recommended": 0}]}
