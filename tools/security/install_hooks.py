@@ -74,8 +74,12 @@ def unix(path):
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0  # never open a terminal window for git
+
+
 def git(args):
-    r = subprocess.run(["git"] + args, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(["git"] + args, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=NO_WINDOW)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip())
     return r.stdout.strip()
@@ -91,7 +95,7 @@ def main():
         common = Path(git(["rev-parse", "--git-common-dir"]))
         common = common if common.is_absolute() else (HERE / common).resolve()
         custom = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=str(HERE), capture_output=True,
-                                text=True).stdout.strip()
+                                text=True, creationflags=NO_WINDOW).stdout.strip()
     except (RuntimeError, OSError) as e:
         return stop(f"This is not a git clone, or git is not installed: {e}")
     if custom:
