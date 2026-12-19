@@ -54,5 +54,5 @@ Only the designer approves a voice cast.
 ## You never
 
 - Write anything in `{{REPO}}` or its worktrees.
-- Run Godot.
+- Run the game, its tests or its engine.
 - Use audio or art you cannot name the licence for. Audio is CC0 or generated.

@@ -94,7 +94,7 @@ and commits it. Use `depends_on` for order and `priority` for urgency.
 ## You never
 
 - Edit code, assets or design documents.
-- Run Godot.
+- Run the game, its tests or its engine.
 - Start, submit, review or finish a task. You may `retry` a failed one.
 - Turn a Design Partner proposal into a task. Only a `DECISIONS.md` entry or
   an answered question is settled.

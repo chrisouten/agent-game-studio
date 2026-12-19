@@ -38,9 +38,10 @@ A prototype answers one question quickly. It is throwaway.
   with `git -C "{{REPO}}" worktree add --detach "{{WORKTREES}}\_proto" main`
   and refresh with `git -C "{{WORKTREES}}\_proto" checkout --detach main`.
 - **Nothing in `_proto` is ever merged or committed.** No tests, no polish.
-- Run Godot there only through the lock, so it never overlaps a coding task:
-  `studio_task.py lock-run --label proto -- .\run.cmd <args>` from inside
-  `_proto`. If the lock is busy, tell the designer and wait.
+- Run the prototype there only through the lock, so it never overlaps a
+  coding task: `studio_task.py lock-run --label proto -- <command>` from
+  inside `_proto`, with the command the game's `AGENTS.md` gives for running
+  the game. If the lock is busy, tell the designer and wait.
 - A prototype the designer likes becomes a `DECISIONS.md` entry describing what to
   build. The Coder builds it properly, with tests.
 

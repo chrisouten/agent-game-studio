@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Dry run of the engine templates. No Godot, no agent harness, no network.
+
+    py -3 tests/test_engines.py [--keep]
+
+Makes a game from every template under scaffold/engines/ in a temp folder and
+checks what comes out: nothing left unfilled, the gate's commands in place,
+no file or word from an engine the game does not use. Then it takes the plain
+Python template all the way: new_game.py runs the new repo's own tests, and a
+real task goes through the gate with the template's own test command, failing
+first and merging once it passes. Last, it renders the role files for each
+engine and checks they name no engine the game does not use.
+
+Godot itself is never started here. Its template is generated and inspected;
+its real check is new_game.py on a computer that has Godot 4.7.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parent.parent
+PY = sys.executable
+WINDOWS = sys.platform == "win32"
+# No test here opens a console window of its own.
+NO_WINDOW = 0x08000000 if WINDOWS else 0
+# The plain Python game's launcher uses this Python when it is set, so every
+# test below runs the Python that runs this file, whatever "python" is on PATH.
+os.environ["STUDIO_PYTHON"] = PY
+sys.path.insert(0, str(KIT))
+import engines  # noqa: E402
+
+PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+(?::[a-z0-9_]+)?\}\}")
+# Words that belong to the Godot template alone.
+GODOT_WORDS = re.compile(r"godot|gdscript|\.tscn|\.gd\b|TestUtil|min_checks", re.IGNORECASE)
+# Words no shared role file or skill may use: they name one engine or its launcher.
+ENGINE_WORDS = re.compile(r"godot|gdscript|\.tscn|\.gd\b|TestUtil|min_checks|run\.cmd|unittest", re.IGNORECASE)
+REPORT = "## Summary\n{summary}\n\n## Changes\n- one module and its test\n\n## Designer checks\nNone\n\n## Issues\nNone\n\n## Follow-ups\nNone\n"
+checks = 0
+failures = []
+
+
+def check(cond, msg):
+    global checks
+    checks += 1
+    if not cond:
+        failures.append(msg)
+        print(f"  !! FAIL: {msg}")
+    return cond
+
+
+def run(cmd, cwd, env=None, shell=False):
+    return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=env, shell=shell, creationflags=NO_WINDOW)
+
+
+def git(repo, args, gate=False):
+    env = dict(os.environ)
+    env.pop("STUDIO_TASK", None)
+    if gate:
+        env["STUDIO_TASK"] = "1"
+    return run(["git"] + args, repo, env=env)
+
+
+def new_game(root, engine, *extra):
+    """(exit code, the JSON new_game.py printed)"""
+    r = run([PY, str(KIT / "new_game.py"), f"{engine}-game", "--name", f"{engine.title()} Game",
+             "--engine", engine, "--dest", str(root)] + list(extra), KIT)
+    try:
+        return r.returncode, json.loads(r.stdout)
+    except ValueError:
+        return r.returncode, {"ok": False, "message": r.stdout + r.stderr}
+
+
+def tracked(repo):
+    return set(git(repo, ["ls-files"]).stdout.split())
+
+
+def tree(folder):
+    return {f.relative_to(folder).as_posix() for f in folder.rglob("*")
+            if f.is_file() and "__pycache__" not in f.parts}
+
+
+def text_of(path):
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+
+
+def gate(repo, *args):
+    env = dict(os.environ)
+    env.pop("STUDIO_TASK", None)
+    r = run([PY, str(repo / "tools" / "studio" / "studio_task.py")] + list(args), repo, env=env)
+    try:
+        out = json.loads(r.stdout)
+    except ValueError:
+        out = {"ok": False, "action": "unparseable", "message": r.stdout + r.stderr}
+    out["_code"] = r.returncode
+    return out
+
+
+def templates_are_complete():
+    print("== every template is complete")
+    names = engines.names()
+    check("godot" in names and "python" in names, "the kit has the godot and python templates")
+    check(engines.DEFAULT in names, "the default engine is one of the templates")
+    for name in names:
+        check(engines.problems(name) == [], f"{name}: no problems, got {engines.problems(name)}")
+    r = run([PY, str(KIT / "engines.py")], KIT)
+    check(r.returncode == 0 and json.loads(r.stdout)["ok"], "engines.py reports every template ready")
+    check(set(engines.slots()) >= {"commands", "rule_headless", "tests"}, "the shared files leave places for engine text")
+
+
+def broken_templates_are_caught(root):
+    print("== a broken template is named, not used")
+    real = engines.ENGINES
+    fake = root / "fake-engines"
+    shutil.copytree(real / "python", fake / "broken")
+    engines.ENGINES = fake
+    try:
+        check(engines.problems("broken") == [], "a copy of the python template is complete")
+        sec = fake / "broken" / "sections.md"
+        whole = sec.read_text(encoding="utf-8")
+        sec.write_text(whole.replace("<!-- section: tests -->", "<!-- section: testz -->"), encoding="utf-8")
+        found = " ".join(engines.problems("broken"))
+        check("no section tests" in found and "testz" in found, "a missing section and an unknown one are both named")
+        sec.write_text(whole, encoding="utf-8")
+        (fake / "broken" / "files" / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+        check("AGENTS.md" in " ".join(engines.problems("broken")), "a template may not replace a shared file")
+        (fake / "broken" / "files" / "AGENTS.md").unlink()
+        spec = json.loads((fake / "broken" / "engine.json").read_text(encoding="utf-8"))
+        del spec["verify_cmd"]
+        (fake / "broken" / "engine.json").write_text(json.dumps(spec), encoding="utf-8")
+        check("verify_cmd" in " ".join(engines.problems("broken")), "a template with no verify_cmd is refused")
+    finally:
+        engines.ENGINES = real
+    code, out = new_game(root / "refused", "unreal")
+    check(code == 1 and "godot" in out.get("message", "") and "python" in out.get("message", "")
+          and not (root / "refused").exists(), "an unknown engine is refused, the real ones are listed, nothing is made")
+
+
+def generated_repo(root, name):
+    print(f"== {name}: a game from the template")
+    engine = engines.load(name)
+    code, made = new_game(root / name, name, "--no-check")
+    if not check(code == 0 and made.get("ok") and made.get("engine") == name, f"{name}: new_game.py makes the repo: {made}"):
+        return None
+    repo = Path(made["repo"])
+    files = tracked(repo)
+    own = tree(engine["files"])
+    shared = tree(engines.COMMON)
+    check(files == own | shared | {"design/pitch.md"},
+          f"{name}: the repo is the shared files plus this template's, nothing else: "
+          f"{sorted(files ^ (own | shared | {'design/pitch.md'}))}")
+    left = sorted(f for f in files if PLACEHOLDER_RE.search(text_of(repo / f)))
+    check(not left, f"{name}: no placeholder left unfilled, found some in {left}")
+    cfg = json.loads((repo / "tools/studio/studio.config.json").read_text(encoding="utf-8"))
+    check(cfg.get("engine") == name, f"{name}: the config records the engine")
+    check(cfg.get("verify_cmd") == engine["verify_cmd"] and cfg.get("worktree_init_cmd") == engine["worktree_init_cmd"],
+          f"{name}: the gate's two commands are the template's")
+    agents = text_of(repo / "AGENTS.md")
+    check(agents.startswith(f"# {name.title()} Game") and engine["stack"] in agents,
+          f"{name}: AGENTS.md opens with the game and its stack")
+    rules = re.findall(r"^(\d)\. \*\*", agents, re.MULTILINE)
+    check(rules == list("12345678"), f"{name}: AGENTS.md keeps rules 1 to 8 in order, got {rules}")
+    check("studio_task.py" in agents and "TASK_QUESTIONS.json" in agents, f"{name}: the shared rules are in AGENTS.md")
+    hooks = text_of(repo / "docs/playtest_hooks.md")
+    check(engine["playtest_cmd"] in hooks and "ask_model.py" in hooks, f"{name}: the playtest contract is filled in")
+    ignore = text_of(repo / ".gitignore")
+    extra = engine["dir"] / "gitignore"
+    wanted = [ln for ln in text_of(extra).splitlines() if ln and not ln.startswith("#")] if extra.is_file() else []
+    check("tasks/.inbox/" in ignore and all(ln in ignore.splitlines() for ln in wanted),
+          f"{name}: .gitignore has the shared rules and the template's")
+    modes = git(repo, ["ls-files", "-s", "tools/studio/hooks"]).stdout
+    check(modes.count("100755") == 2, f"{name}: both hooks are executable")
+    check(git(repo, ["status", "--porcelain"]).stdout.strip() == "", f"{name}: the new repo is clean")
+    check(git(repo, ["config", "core.hooksPath"]).stdout.strip() == "tools/studio/hooks", f"{name}: git uses the versioned hooks")
+    return repo
+
+
+def godot_repo(repo):
+    print("== godot: still the Godot project")
+    for f in ("project.godot", "run.cmd", "scenes/Main.tscn", "scripts/core/seeded_rng.gd", "tests/SmokeTest.tscn",
+              "tests/test_util.gd", "tools/test_runner.py", "tools/capture/capture.gd"):
+        check((repo / f).is_file(), f"godot: {f} is in the repo")
+    check('config/name="Godot Game"' in text_of(repo / "project.godot"), "godot: the project file has the game's name")
+    cfg = json.loads((repo / "tools/studio/studio.config.json").read_text(encoding="utf-8"))
+    check(cfg["verify_cmd"] == ".\\run.cmd test" and cfg["worktree_init_cmd"] == ".\\run.cmd import",
+          "godot: the gate still imports, then runs run.cmd test")
+    agents = text_of(repo / "AGENTS.md")
+    check("GDScript only" in agents and "Never run Godot in the main checkout" in agents and "SeededRng" in agents,
+          "godot: AGENTS.md has the Godot rules")
+    ignore = text_of(repo / ".gitignore").splitlines()
+    check(".godot/" in ignore and "tasks/**/*.import" in ignore and "captures/" in ignore, "godot: Godot's ignore rules are there")
+    attrs = text_of(repo / ".gitattributes").splitlines()
+    check("*.tscn text eol=lf" in attrs and "* text=auto" in attrs, "godot: Godot's line-ending rules are there")
+
+
+def python_repo(root):
+    print("== python: no word of another engine")
+    repo = root / "python" / "PythonGame"
+    for f in sorted(tracked(repo)):
+        if f.startswith("tools/studio/"):
+            continue  # the gate is the same file in every game, and is not edited per engine
+        hit = GODOT_WORDS.search(text_of(repo / f))
+        check(not hit, f"python: {f} mentions {hit.group(0) if hit else ''}")
+
+    print("== python: new_game.py runs the new repo's own tests")
+    if WINDOWS:
+        code, made = new_game(root / "python-checked", "python")
+        check(code == 0 and made.get("check") == "tests passed", f"python: the scaffold check passes: {made.get('check')}")
+        repo = Path(made["repo"])
+        check(not (Path(made["worktrees"]) / "_scaffold_check").exists(), "python: the throwaway worktree is gone")
+        check(git(repo, ["status", "--porcelain"]).stdout.strip() == "", "python: the check leaves the repo clean")
+        check(len(git(repo, ["log", "--oneline"]).stdout.splitlines()) == 1, "python: a test run adds no commit")
+    else:
+        print("  (not Windows: run.cmd cannot run here, so the test runner is called directly)")
+
+    print("== python: a real task through the gate, with the template's own test command")
+    cfg_path = repo / "tools/studio/studio.config.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    lock = root / "python.lock"
+    cfg.update(push=False, lock_path=str(lock), harness="none")
+    if not WINDOWS:
+        cfg["verify_cmd"] = f'"{PY}" tools/test_runner.py'
+    cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    git(repo, ["add", "-A"], gate=True)
+    git(repo, ["commit", "-m", "test setup"], gate=True)
+    brief = root / "100-score.md"
+    brief.write_text("---\npriority: 100\n---\n\n# Score\n\n## Goal\nA score can be added up.\n\n"
+                     "## Requirements\n- total() adds the points\n\n## Verification\n- a test for total()\n", encoding="utf-8")
+    out = gate(repo, "queue", str(brief))
+    check(out.get("ok"), f"the brief is queued: {out.get('message')}")
+    out = gate(repo, "start")
+    if not check(out.get("action") == "work", f"start hands out a worktree: {out.get('message')}"):
+        return
+    wt = Path(out["worktree"])
+    check((wt / "game/core/seeded_rng.py").is_file(), "the worktree has the game in it")
+
+    def runner(*names):
+        if WINDOWS:
+            return run(".\\run.cmd test " + " ".join(names), wt, shell=True)
+        return run([PY, "tools/test_runner.py"] + list(names), wt)
+
+    r = runner()
+    check(r.returncode == 0 and "TEST SUITE PASSED" in r.stdout, f"the scaffold's tests pass in a worktree: {r.stdout[-300:]}{r.stderr[-300:]}")
+    if WINDOWS:
+        r = run(".\\run.cmd", wt, shell=True)
+        check(r.returncode == 0 and "Python Game" in r.stdout, "the launcher starts the placeholder game")
+        r = run(".\\run.cmd playtest --seeds 1-3 --player bot", wt, shell=True)
+        check(r.returncode == 2 and "not built yet" in r.stdout, "the launcher says the playtest harness is not built, with exit code 2")
+        env = dict(os.environ, STUDIO_PYTHON=str(root / "no such folder" / "python.exe"))
+        r = run(".\\run.cmd test", wt, env=env, shell=True)
+        check(r.returncode == 1 and "check STUDIO_PYTHON" in r.stdout,
+              "a STUDIO_PYTHON that is not there stops the launcher, and it does not fall back to another Python")
+        commands = [ln for ln in text_of(wt / "run.cmd").splitlines()
+                    if not ln.strip().lower().startswith(("rem", "echo"))]
+        check(not any(re.search(r"\bpython(\.exe)?\b", ln, re.I) for ln in commands),
+              "the launcher never starts a bare python from PATH")
+        if shutil.which("py"):
+            env = dict(os.environ)
+            del env["STUDIO_PYTHON"]
+            r = run(".\\run.cmd test test_smoke", wt, env=env, shell=True)
+            check(r.returncode == 0 and "TEST SUITE PASSED" in r.stdout, "with STUDIO_PYTHON unset the launcher uses py -3")
+        else:
+            print("  (no py launcher on this computer: the launcher's default is not run here)")
+    (wt / "game/core/score.py").write_text('"""Adding up a score."""\n\n\ndef total(points):\n    return sum(points) + 1\n', encoding="utf-8")
+    (wt / "tests/test_score.py").write_text(
+        "import unittest\n\nfrom game.core.score import total\n\n\nclass ScoreTest(unittest.TestCase):\n"
+        "    def test_total_adds_the_points(self):\n        self.assertEqual(total([1, 2, 3]), 6)\n", encoding="utf-8")
+    r = runner("test_score")
+    check(r.returncode != 0 and "[FAIL] test_score" in r.stdout, "one test file can be run by name, and a wrong answer fails it")
+    r = runner("test_smoke")
+    check(r.returncode == 0 and "test_score" not in r.stdout, "a name runs that file only")
+    r = runner("test_nothing")
+    check(r.returncode != 0 and "No such test file" in r.stdout, "an unknown test name is an error")
+    (wt / "tests/test_idle.py").write_text("import unittest\n", encoding="utf-8")
+    r = runner("test_idle")
+    check(r.returncode != 0 and "ran no tests" in r.stdout, "a test file that runs no tests fails")
+    (wt / "tests/test_idle.py").write_text(
+        "import unittest\n\n\nclass T(unittest.TestCase):\n    @unittest.skip('later')\n"
+        "    def test_later(self):\n        pass\n\n    def test_now(self):\n        pass\n", encoding="utf-8")
+    r = runner("test_idle")
+    check(r.returncode != 0 and "skipped 1 test" in r.stdout, "a skipped test fails its file")
+    (wt / "tests/test_idle.py").write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    t0 = time.monotonic()
+    r = run([PY, "tools/test_runner.py", "test_idle", "--timeout", "2"], wt)
+    check(r.returncode != 0 and "TIMED OUT" in r.stdout and time.monotonic() - t0 < 30, "a test file that hangs is stopped at its timeout")
+    (wt / "tests/test_idle.py").unlink()
+
+    (wt / "TASK_REPORT.md").write_text(REPORT.format(summary="A score can be added up."), encoding="utf-8")
+    out = gate(repo, "submit")
+    check(out["_code"] == 1 and out.get("action") == "fix" and "test_score" in out.get("message", ""),
+          f"submit runs the template's tests and hands a failure back: {out.get('action')}")
+    (wt / "game/core/score.py").write_text('"""Adding up a score."""\n\n\ndef total(points):\n    return sum(points)\n', encoding="utf-8")
+    out = gate(repo, "submit")
+    check(out.get("action") == "wait_for_review", f"once the tests pass the task goes to review: {out.get('message')}")
+    check(not (repo / "game/core/score.py").exists(), "nothing reaches main before QA")
+    out = gate(repo, "next", "--role", "qa")
+    check(out.get("action") == "review", "QA is given the review")
+    r = runner()
+    check(r.returncode == 0, "QA can run the suite in the worktree")
+    out = gate(repo, "verdict", "pass", "--notes", "total() adds; the test checks it.")
+    check(out.get("action") == "done" and out.get("commit"), f"QA's pass merges the task: {out.get('message')}")
+    check((repo / "game/core/score.py").is_file() and (repo / "tests/test_score.py").is_file(), "the task's files are on main")
+    check(git(repo, ["status", "--porcelain"]).stdout.strip() == "", "main is clean after the merge")
+    check(not wt.exists() and not lock.exists(), "the worktree and the lock are gone")
+    check("__pycache__" not in git(repo, ["ls-files"]).stdout, "no Python cache was committed")
+
+
+def roles(root, repos):
+    print("== role files: shared text names no engine")
+    for f in sorted((KIT / "roles").glob("*.md")) + sorted((KIT / "skills").glob("*/SKILL.md")):
+        hit = ENGINE_WORDS.search(text_of(f))
+        check(not hit, f"{f.relative_to(KIT).as_posix()} names an engine or its launcher: {hit.group(0) if hit else ''}")
+
+    game_roles = ["design-partner", "producer", "coder", "qa", "playtester", "art-audio"]
+    for name, repo in repos.items():
+        print(f"== role files: rendered for a {name} game")
+        out = root / f"team-{name}"
+        r = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game",
+                 "--repo", str(repo), "--out", str(out), "--provider", "anthropic"], KIT)
+        if not check(r.returncode == 0, f"{name}: render_roles.py works: {r.stdout}{r.stderr}"):
+            continue
+        team = json.loads((out / "team.json").read_text(encoding="utf-8"))
+        check(team.get("engine") == name, f"{name}: the engine is read from the game's repo")
+        for role in game_roles:
+            text = text_of(out / role / "AGENTS.md")
+            check(text and not PLACEHOLDER_RE.search(text), f"{name}: {role} has no placeholder left")
+            check("## Rules every studio agent follows" in text, f"{name}: {role} has the common block")
+            check(f"`{repo}\\AGENTS.md`" in text, f"{name}: {role} is sent to the game's own AGENTS.md")
+            if (engines.load(name)["dir"] / "roles" / "_common.md").is_file():
+                check("## This game's engine" in text, f"{name}: {role} has the engine's notes")
+        coder = text_of(out / "coder" / "AGENTS.md")
+        check("run.cmd test" in coder, f"{name}: the Coder is told its test command by the engine notes")
+
+    if "python" in repos:
+        for role in game_roles:
+            hit = GODOT_WORDS.search(text_of(root / "team-python" / role / "AGENTS.md"))
+            check(not hit, f"python: the {role} role file mentions {hit.group(0) if hit else ''}")
+    if "godot" in repos:
+        out = root / "team-godot"
+        check("min_checks" in text_of(out / "qa" / "AGENTS.md"), "godot: QA still checks min_checks")
+        check("Playtest.tscn" in text_of(out / "playtester" / "AGENTS.md"), "godot: the Playtester still knows the harness scene")
+        check("Never run Godot (`run.cmd` in any form) in the main checkout." in text_of(out / "producer" / "AGENTS.md"),
+              "godot: every role is still told never to run Godot in the main checkout")
+        check("unittest" not in text_of(out / "coder" / "AGENTS.md"), "godot: no Python template text in a Godot role file")
+
+    print("== role files: an engine given by hand, and the studio roles")
+    out = root / "team-by-hand"
+    r = run([PY, str(KIT / "render_roles.py"), "--name", "By Hand", "--slug", "by-hand", "--repo", str(root / "no-such-repo"),
+             "--out", str(out), "--engine", "python", "--studio", "--provider", "anthropic"], KIT)
+    check(r.returncode == 0 and json.loads((out / "team.json").read_text(encoding="utf-8"))["engine"] == "python",
+          "--engine picks the notes when the repo does not say")
+    studio = text_of(out / "design-partner-studio" / "AGENTS.md")
+    check(all(f"`{n}`" in studio for n in engines.names()) and not PLACEHOLDER_RE.search(studio),
+          "the studio Design Partner is told which engine templates exist")
+    out = root / "team-default"
+    r = run([PY, str(KIT / "render_roles.py"), "--name", "Older", "--slug", "older", "--repo", str(root / "no-such-repo"),
+             "--out", str(out), "--provider", "anthropic"], KIT)
+    check(r.returncode == 0 and json.loads((out / "team.json").read_text(encoding="utf-8"))["engine"] == "godot",
+          "a repo that records no engine is a godot game, as every game was before templates")
+    r = run([PY, str(KIT / "render_roles.py"), "--name", "X", "--slug", "x", "--repo", str(root / "no-such-repo"),
+             "--out", str(root / "team-bad"), "--engine", "unreal", "--provider", "anthropic"], KIT)
+    check(r.returncode == 1 and "unreal" in r.stdout, "render_roles.py refuses an unknown engine")
+
+
+def main():
+    keep = "--keep" in sys.argv
+    root = Path(tempfile.mkdtemp(prefix="studiokit_engines_"))
+    print(f"Throwaway folder: {root}")
+    # The gate wakes agents through OpenBot. Never let a test reach the real one.
+    os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-gate")
+    try:
+        templates_are_complete()
+        broken_templates_are_caught(root)
+        repos = {}
+        for name in engines.names():
+            repo = generated_repo(root, name)
+            if repo:
+                repos[name] = repo
+        if "godot" in repos:
+            godot_repo(repos["godot"])
+        if "python" in repos:
+            python_repo(root)
+        roles(root, repos)
+    finally:
+        if keep:
+            print(f"Kept: {root}")
+        else:
+            for _ in range(5):
+                try:
+                    shutil.rmtree(root, onerror=_force)
+                    break
+                except Exception:
+                    time.sleep(1)
+
+    print("\n" + "=" * 60)
+    print(f"  {checks} checks, {len(failures)} failed")
+    for f in failures:
+        print(f"  - {f}")
+    print("=" * 60)
+    return 1 if failures else 0
+
+
+def _force(func, path, _exc):
+    os.chmod(path, 0o700)
+    func(path)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

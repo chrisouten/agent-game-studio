@@ -1,0 +1,16 @@
+{
+  "title": "Godot 4.7, GDScript",
+  "summary": "A Godot 4.7 project in GDScript, with a launcher, a headless test runner and a screenshot tool.",
+  "needs": "Godot 4.7, found through the GODOT_DIR environment variable.",
+  "stack": "Godot 4.7, GDScript.",
+  "playtest_cmd": "run.cmd playtest",
+  "worktree_init_cmd": ".\\run.cmd import",
+  "verify_cmd": ".\\run.cmd test",
+  "check": {
+    "cmd": ".\\run.cmd test",
+    "timeout_minutes": 15,
+    "commit_new_files": "Godot import metadata"
+  },
+  "text_suffixes": [".godot", ".gd", ".tscn", ".svg"],
+  "copy_ignore": [".godot"]
+}

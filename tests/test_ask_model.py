@@ -3,7 +3,7 @@
 
     py -3 tests/test_ask_model.py
 
-Checks the openai-compatible backend of scaffold/tools/ai_player/ask_model.py:
+Checks the openai-compatible backend of scaffold/common/tools/ai_player/ask_model.py:
 what it sends, what it accepts, and that a bad reply is retried once and then
 reported, never passed on as an answer.
 """
@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
-BRIDGE = KIT / "scaffold" / "tools" / "ai_player" / "ask_model.py"
+BRIDGE = KIT / "scaffold" / "common" / "tools" / "ai_player" / "ask_model.py"
 checks = 0
 failures = []
 seen = []

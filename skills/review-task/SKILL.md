@@ -35,18 +35,20 @@ refuses your verdict if it differs.
   reads beyond the brief, without a question in `TASK_QUESTIONS.json`? That is
   a `changes`, even if the idea is good.
 - **Tests:** new behaviour is tested. No test was deleted, weakened, skipped
-  or made to pass trivially. `min_checks` in `TestUtil.begin` matches the
-  checks the suite runs.
-- **Rules in `AGENTS.md`:** rules classes have no scene dependencies; all
-  randomness is from `SeededRng`; content is data; player decisions go through
-  the policy interface; assets are logged in `assets/CREDITS.md`.
+  or made to pass trivially. The rules under `## Tests` in `AGENTS.md` are
+  kept, including any count of checks a test must declare.
+- **Rules in `AGENTS.md`:** the game's rules run headless, apart from
+  anything that presents them; all randomness is from the seeded generator;
+  content is data; player decisions go through the policy interface; assets
+  are logged in `assets/CREDITS.md`.
 - **Scope:** nothing outside the brief's scope was changed without a reason
   given in the report.
 - **UI tasks:** open each screenshot the report links. Does it show what the
   brief asked for? Is the text readable and inside its panel?
 - **Report honesty:** does `## Issues` mention what you can see went wrong?
 
-Run `.\run.cmd test` in the worktree if anything makes you doubt the suite.
+Run the test command from `AGENTS.md` (under Commands) in the worktree if
+anything makes you doubt the suite.
 Running tests does not change tracked files. If it leaves untracked files
 behind, remove exactly those before the verdict.
 

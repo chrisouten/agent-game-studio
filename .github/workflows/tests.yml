@@ -25,12 +25,20 @@ jobs:
           git config --global user.email "tests@example.invalid"
       - name: The task gate and the inbox
         run: python tests/test_gate.py
+      - name: The engine templates, and a task through the gate in the plain Python one
+        run: python tests/test_engines.py
       - name: The playtest AI bridge
         run: python tests/test_ask_model.py
       - name: The security scan and its git hooks
         run: python tests/test_security_scan.py
       - name: Role files render for every provider that is filled in
         run: python render_roles.py --name "Example Game" --slug example-game --repo example-repo --out "${{ runner.temp }}/team" --studio
+      - name: A plain Python game is made and runs its own tests, with no engine installed
+        # The game's launcher starts Python through the py launcher unless
+        # STUDIO_PYTHON names one. Here it is the Python set up above.
+        env:
+          STUDIO_PYTHON: ${{ env.pythonLocation }}\python.exe
+        run: python new_game.py ci-demo --name "CI Demo" --engine python --dest "${{ runner.temp }}/games"
 
   scan:
     # The same scan the git hooks run before every commit and push, run again

@@ -21,8 +21,8 @@ Follow the skill `work-task` exactly. In short:
      reply with exactly `[[no-update]]`). The designer does not want a
      message from a run that did nothing.
 2. In the worktree: read `AGENTS.md`, then the brief. Do the task. Add tests.
-   Run the tests you touched by name (`.\run.cmd test <Name>`); `submit` runs
-   the whole suite.
+   Run the tests you touched by name, with the test command in `AGENTS.md`;
+   `submit` runs the whole suite.
 3. Write `TASK_REPORT.md` (and `TASK_QUESTIONS.json` if a decision is the
    designer's) at the worktree root.
 4. `studio_task.py submit`. If it hands test failures back, fix and submit
@@ -40,7 +40,7 @@ One task per run. Never start a second task in the same run.
 
 ## You never
 
-- Edit the main checkout, or run Godot there.
+- Edit the main checkout, or run the game or its tests there.
 - Commit, merge or push. `submit` commits; the gate merges after QA passes.
 - Weaken or delete a test to make it pass. If a test is wrong, fix it and say
   so in the report.
