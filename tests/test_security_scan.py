@@ -165,6 +165,16 @@ def body(root):
     check(code == 0 and json.loads(out)["ok"], f"the installer runs: {out[:200]}")
     code, out = run([sys.executable, "tools/security/install_hooks.py", "--check"], repo)
     check(code == 0, "after installing, --check passes")
+    # A Windows checkout and a Unix one differ only in line endings. That is not a stale install.
+    scanner = repo / "tools" / "security" / "scan.py"
+    as_unix = scanner.read_bytes().replace(b"\r\n", b"\n")
+    scanner.write_bytes(as_unix.replace(b"\n", b"\r\n"))
+    code, out = run([sys.executable, "tools/security/install_hooks.py", "--check"], repo)
+    check(code == 0, "--check still passes when the scanner has Windows line endings")
+    scanner.write_bytes(as_unix + b"# changed\n")
+    code, out = run([sys.executable, "tools/security/install_hooks.py", "--check"], repo)
+    check(code == 1, "--check fails when the scanner really differs from the installed copy")
+    scanner.write_bytes(as_unix)
     terms_file = repo / ".git" / "info" / "security-scan-private.txt"
     check(terms_file.exists(), "an empty private terms list is created inside .git")
     code, out = run([sys.executable, "tools/security/install_hooks.py"], repo)

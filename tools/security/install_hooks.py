@@ -24,7 +24,6 @@ Prints one JSON object. It refuses to replace a hook it did not write (--force t
 """
 import argparse
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -68,6 +67,11 @@ def stop(message):
     return 1
 
 
+def unix(path):
+    """A file's bytes with Unix line endings, so a Windows checkout and the copy compare equal."""
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def git(args):
     r = subprocess.run(["git"] + args, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
@@ -101,7 +105,7 @@ def main():
         text = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
         state[name] = "ours" if MARK in text else ("someone else's" if text.strip() else "missing")
     copy = hooks_dir / "security_scan.py"
-    current = copy.exists() and copy.read_bytes() == SCANNER.read_bytes()
+    current = copy.exists() and unix(copy) == unix(SCANNER)
     n_terms = len([ln for ln in terms.read_text(encoding="utf-8-sig").splitlines()
                    if ln.strip() and not ln.strip().startswith("#")]) if terms.exists() else 0
 
@@ -118,7 +122,7 @@ def main():
         return stop(f"There is already a {' and a '.join(foreign)} hook in {hooks_dir} that this installer did not "
                     "write. Move its work into the scan or another hook manager, or run again with --force to replace it.")
     hooks_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(SCANNER, copy)
+    copy.write_bytes(unix(SCANNER))
     for name, mode in HOOKS.items():
         p = hooks_dir / name
         p.write_text(SHIM.format(mark=MARK, mode=mode, what="commit" if name == "pre-commit" else "push"),
