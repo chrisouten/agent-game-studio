@@ -148,6 +148,22 @@ def unit_checks():
     cut = judge.trim_diff(long_diff, limit=2000)
     check(len(cut) < 2000 and "diff --git a/f1" in cut and "more lines of this file are not shown" in cut,
           "a long diff is cut from its largest file, and says so")
+    # One folder, written the ways a temp folder is handed out and written back.
+    # On Windows a long folder name also has a short form (LONGFO~1), and the
+    # temp folder is often given in it; where the disk keeps no short names the
+    # two are the same and only the slashes differ.
+    with tempfile.TemporaryDirectory() as tmp:
+        full = Path(tmp).resolve() / "a sandbox with a long name"
+        (full / "StudioKit").mkdir(parents=True)
+        forms = evallib.spellings(full)
+        given = next((f for f in forms if "~" in Path(f).name and "\\\\" not in f and "/" not in f), str(full))
+        rules = "\n".join(f"Your worktrees are in {f}-worktrees and the kit is {k}." for f, k in
+                          ((str(full), str(full / "StudioKit")), (str(full).replace("\\", "/"), given + "\\StudioKit")))
+        folded = evallib.fold_paths(rules, Path(given) / "StudioKit", Path(given))
+        check(folded == "\n".join(["Your worktrees are in <sandbox>-worktrees and the kit is <kit>."] * 2),
+              f"a sandbox's folder is taken out of the fingerprint however it is written: {folded!r}")
+        check(evallib.new_sandbox(given).parent == full,
+              "a sandbox made under a folder given in its short form is in the full one")
 
 
 def main():

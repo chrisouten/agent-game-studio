@@ -447,16 +447,45 @@ def prompt_for(spec, ws, routine):
                           quiet=QUIET, routine=routine["name"], instruction=routine["instruction"])
 
 
+def spellings(path):
+    """Every way one folder can be written in a file: as given, in full, and
+    in Windows' short form (a folder name cut to eight characters, ending
+    in ~1), each with either slash and with doubled backslashes. Longest
+    first. The temp folder of a user with a long name is often handed out in
+    the short form, while a program that resolves the path writes the full one."""
+    forms = {str(path)}
+    try:
+        forms.add(str(Path(path).resolve()))
+    except OSError:
+        pass
+    if os.name == "nt":
+        import ctypes
+        for form in list(forms):
+            buf = ctypes.create_unicode_buffer(1024)
+            if 0 < ctypes.windll.kernel32.GetShortPathNameW(form, buf, 1024) < 1024:
+                forms.add(buf.value)
+    out = set()
+    for form in forms:
+        out |= {form, form.replace("\\", "/"), form.replace("\\", "\\\\")}
+    return sorted(out, key=lambda s: (-len(s), s))
+
+
+def fold_paths(text, kit, sandbox):
+    """The text with this run's own folders taken out, so two runs of the
+    same kit, or runs on two computers, give the same text."""
+    text = text.replace("\r\n", "\n")
+    for path, token in ((kit, "<kit>"), (sandbox, "<sandbox>")):
+        for form in spellings(path):
+            text = text.replace(form, token)
+    return text
+
+
 def config_fingerprint(rendered, routine, model, sandbox, kit):
     """What a role's agent is made of: its rules, its skills, its model, its
     effort and what it is told. Sandbox paths are folded out first, so the
     same kit gives the same fingerprint on every run and every computer."""
     def fold(text):
-        text = text.replace("\r\n", "\n")
-        for path, token in ((str(kit), "<kit>"), (str(sandbox), "<sandbox>")):
-            for form in (path, path.replace("\\", "/"), path.replace("\\", "\\\\")):
-                text = text.replace(form, token)
-        return text
+        return fold_paths(text, kit, sandbox)
     spec = rendered["spec"]
     skills = {name: sha_tree(folder) for name, folder in sorted((spec.get("skill_paths") or {}).items())}
     parts = {"agents_md": sha(fold(read_text(spec["agents_md"]))), "skills": skills, "model": model,
@@ -577,7 +606,7 @@ def collect(game, case):
 def leak(texts, case):
     """Did anything the agent wrote name the real kit or a held-back file?
     Neither is on any path the agent is given, so a match means it went looking."""
-    paths = {str(KIT), str(KIT).replace("\\", "/"), str(KIT).replace("\\", "\\\\")}
+    paths = spellings(KIT)
     hidden = case["folder"] / "hidden"
     names = {p.stem for p in hidden.rglob("*") if p.is_file()} if hidden.is_dir() else set()
     blob = "\n".join(t for t in texts if t)
@@ -637,4 +666,6 @@ def clean_up(sandbox, lock):
 def new_sandbox(work_dir=""):
     if work_dir:
         Path(work_dir).mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix="studio-", dir=work_dir or None))
+    # In full: the temp folder may be given in Windows' short form, and the
+    # kit's own programs write the full one into what they make.
+    return Path(tempfile.mkdtemp(prefix="studio-", dir=work_dir or None)).resolve()
