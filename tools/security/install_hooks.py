@@ -13,8 +13,9 @@ before the scanner existed:
     pre-push     scans every commit about to leave this computer
 
 Each hook runs tools/security/scan.py from the worktree being committed, or,
-on a branch that does not have it, a copy kept beside the hooks. If no Python
-can be found the hook stops the commit: a scan that cannot run is a failure.
+on a branch that does not have it, a copy kept beside the hooks. It looks for
+Python as `py -3`, then `python3`, then `python`. If none is found the hook
+stops the commit: a scan that cannot run is a failure.
 
 It also makes an empty private terms list at .git/info/security-scan-private.txt
 if there is none. Put your user name, real name, email addresses and private
@@ -45,7 +46,8 @@ if [ ! -f "$scan" ]; then
   echo "security scan: the scanner is missing. Run: py -3 tools/security/install_hooks.py" >&2
   exit 1
 fi
-for py in python3 python "py -3"; do
+# "py -3" first: on Windows it is the user's own Python, where plain "python" can be another program's.
+for py in "py -3" python3 python; do
   if $py -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
     exec $py "$scan" {mode}
   fi
