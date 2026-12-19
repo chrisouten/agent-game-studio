@@ -117,7 +117,7 @@ rendered `AGENTS.md`, the skills its role lists, and the schedules in
 
 | Path | Notes |
 |---|---|
-| `AGENTS.md` | The game's standing rules, read by every agent at the start of every run. `CLAUDE.md` is a two-line pointer to it for Claude Code. |
+| `AGENTS.md` | The game's standing rules, read by every agent at the start of every run. `CLAUDE.md` is a short pointer to it for Claude Code. |
 | `tools/studio/studio_task.py` | The task gate. Queue order, `depends_on`, `not_before`, `tasks/STOP`, the lock, worktrees, the test gate, the report and questions archive and the squash-merge. |
 | `tools/studio/hooks/` | `reference-transaction` refuses any change to `main` that does not come from the gate. `pre-commit` gives the friendlier message. |
 | `tools/studio/studio.config.json` | The gate's settings for this game, including its harness. |

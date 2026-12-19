@@ -230,7 +230,10 @@ def spawn_detached(cmd, cwd, **extra):
     kwargs = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                   stderr=subprocess.DEVNULL, close_fds=True, cwd=cwd, **extra)
     if sys.platform == "win32":
-        detached = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP. Not DETACHED_PROCESS: that leaves the process with no
+        # console at all, so the first program it starts (git, a wake command) gets a new one, and Windows
+        # opens a terminal window for it on top of whatever the designer is doing.
+        detached = NO_WINDOW | 0x00000200
         try:  # leave the caller's job object, so a finished agent turn can't take it down
             return subprocess.Popen(cmd, creationflags=detached | 0x01000000, **kwargs).pid
         except OSError:
