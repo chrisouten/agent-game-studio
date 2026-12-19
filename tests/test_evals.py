@@ -26,6 +26,8 @@ PY = sys.executable
 RUN_EVAL = KIT / "evals" / "run_eval.py"
 TINY = KIT / "tests" / "fixtures" / "evals" / "tiny"
 sys.path.insert(0, str(KIT / "evals"))
+# Started from a parent with no console, a program started without this gets a terminal window of its own.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 checks = 0
 failures = []
 judge_calls = []
@@ -93,7 +95,8 @@ class Bench:
             env["STUDIO_STAND_IN_PLAY"] = play
         r = subprocess.run([PY, str(RUN_EVAL), "coder", "--bench", str(bench), "--runs-dir", str(self.root / "runs"),
                             "--work-dir", str(self.root / "sandboxes")] + list(args),
-                           cwd=str(KIT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                           cwd=str(KIT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           creationflags=NO_WINDOW)
         try:
             out = json.loads(r.stdout)
         except ValueError:

@@ -57,7 +57,8 @@ def ask(folder, request, env_extra=None):
     env.pop("STUDIO_AI_API_KEY", None)
     env.pop("STUDIO_AI_BASE_URL", None)
     env.update(env_extra or {})
-    subprocess.run([sys.executable, str(BRIDGE), str(req), str(resp)], env=env, check=True)
+    subprocess.run([sys.executable, str(BRIDGE), str(req), str(resp)], env=env, check=True,
+                   creationflags=0x08000000 if sys.platform == "win32" else 0)  # no terminal window
     return json.loads(resp.read_text(encoding="utf-8"))
 
 

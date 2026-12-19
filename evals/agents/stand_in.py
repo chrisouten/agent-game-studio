@@ -38,7 +38,8 @@ def main():
 
     def gate(*args):
         r = subprocess.run([sys.executable, str(repo / "tools" / "studio" / "studio_task.py")] + list(args),
-                           cwd=str(repo), capture_output=True, text=True, encoding="utf-8", errors="replace")
+                           cwd=str(repo), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           creationflags=0x08000000 if sys.platform == "win32" else 0)  # no terminal window
         try:
             return json.loads(r.stdout)
         except ValueError:

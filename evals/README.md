@@ -16,8 +16,9 @@ You need three things on this computer.
 1. An agent command in `kit.local.json`. See [The agent command](#the-agent-command).
 2. Godot 4.7, with `GODOT_DIR` set, as for any game made from the scaffold.
    The benchmark's game is a Godot project and its tests run in Godot.
-3. A baseline to compare with. Make it once from the commit you are comparing
-   against:
+3. A baseline to compare with. The repo has one for the Coder, made with the
+   example agent command below. To make your own from the commit you are
+   comparing against:
 
        py -3 evals\run_eval.py coder --kit main --save-baseline
 

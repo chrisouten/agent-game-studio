@@ -7,9 +7,8 @@ a task gate that every change has to pass through, the rules for each agent,
 their skills and their schedules. A team can be rebuilt from this repo, and a
 change to how a role works is a reviewable diff.
 
-The idea behind it is simple. Agents do the work. You make every design call.
-Rules that must never be skipped are code in the gate, not instructions an
-agent can forget.
+Agents do the work and you make every design call. A rule that must never be
+skipped is code in the gate, because an agent can forget an instruction.
 
     you            pitch a game, answer questions on one local page
     Producer       turns your decisions into briefs and queues them
@@ -17,29 +16,29 @@ agent can forget.
     QA             reviews each task against its brief before it merges
     Playtester     runs a bot or an AI through the game and reports
     Art and Audio  makes candidates for you to choose from
-    the gate       tests, review, merge, record. In that order, every time.
+    the gate       runs tests, review, merge and record, in that order, every time
 
 ## Is this for you?
 
-Read this part first. The kit is opinionated and it expects a certain setup.
+The kit was built on one setup and expects it:
 
 - **Windows.** The launchers are `.cmd` files and the paths use backslashes.
   The gate itself is plain Python and may run elsewhere, but nothing else has
   been tried on macOS or Linux.
-- **Godot 4.7 and GDScript.** The scaffold is a Godot project. The gate does
-  not care what it guards, so another engine is possible, but you would be
-  replacing the scaffold.
+- **Godot 4.7 and GDScript.** The scaffold is a Godot project. The gate only
+  runs the two commands named in its config, so another engine is possible,
+  but you would be replacing the scaffold.
 - **Python 3.11 or newer** (the `py` launcher) and **git**. `gh` is optional.
 - **Something to run the agents.** The kit was built on
   [OpenBot](#harnesses) and works best there today. It also has a setting for
   running your own command when a role should wake up, and a setting for no
   harness at all. See [Harnesses](#harnesses) for what each one gives you.
 - **A model subscription or API key.** Any provider your harness supports.
-  The kit names model tiers, not models. See
-  [Models and providers](#models-and-providers).
+  The kit names three model tiers and you say which model each one means.
+  See [Models and providers](#models-and-providers).
 
-It costs real usage to run. Please read [What it costs](#what-it-costs) before
-you start a team.
+A team uses your model allowance every hour, with or without work to do.
+Please read [What it costs](#what-it-costs) before you start one.
 
 ## What is here
 
@@ -55,8 +54,10 @@ you start a team.
 | `kit_config.py`, `kit.local.example.json` | This computer's own settings: where games live, which harness, which provider. |
 | `games/<slug>/` | One game's own additions, so its team can be rebuilt exactly. `games/example-game/` shows the shape. |
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
+| `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
+| `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
-| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_evals.py` checks the eval runner on a tiny benchmark. |
+| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. |
 | `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). |
 
 ## Setting up
@@ -82,10 +83,15 @@ you start a team.
    provider's column in `models.json` and name the provider in
    `kit.local.json`.
 
-5. **Run the dry run.** It needs none of the above except Python and git:
+5. **Run the dry runs.** They need none of the above except Python and git:
 
        py -3 tests\test_gate.py
        py -3 tests\test_ask_model.py
+       py -3 tests\test_security_scan.py
+
+   If you will commit to the kit itself, turn on the security scan now:
+
+       py -3 tools/security/install_hooks.py
 
 6. **Create the two studio agents** in your harness: the Game Manager, who
    builds teams, and the studio Design Partner, who helps you get an idea to
@@ -98,7 +104,7 @@ you start a team.
 ## Starting a game
 
 With OpenBot, hand a pitch to the Game Manager and it follows the skill
-`spin-up-game`. By hand, or with another harness, it is three commands and
+`spin-up-game`. By hand, or with another harness, it is two commands and
 then creating the agents `team.json` lists:
 
     py -3 new_game.py lantern-shift --name "Lantern Shift" --pitch pitch.md
@@ -112,7 +118,7 @@ rendered `AGENTS.md`, the skills its role lists, and the schedules in
 
 | Path | Notes |
 |---|---|
-| `AGENTS.md` | The game's standing rules, read by every agent at the start of every run. `CLAUDE.md` is a two-line pointer to it for Claude Code. |
+| `AGENTS.md` | The game's standing rules, read by every agent at the start of every run. `CLAUDE.md` is a short pointer to it for Claude Code. |
 | `tools/studio/studio_task.py` | The task gate. Queue order, `depends_on`, `not_before`, `tasks/STOP`, the lock, worktrees, the test gate, the report and questions archive and the squash-merge. |
 | `tools/studio/hooks/` | `reference-transaction` refuses any change to `main` that does not come from the gate. `pre-commit` gives the friendlier message. |
 | `tools/studio/studio.config.json` | The gate's settings for this game, including its harness. |
@@ -234,8 +240,7 @@ and that is the `harness` setting (`kit.local.json` for new games,
 Set `"wake": false` in a game's `studio.config.json` to turn waking off for
 that game whatever the harness.
 
-**Where the kit still assumes OpenBot.** Being upfront about this, so nothing
-surprises you:
+**Where the kit still assumes OpenBot.** Four parts do:
 
 - `skills/spin-up-game` and `skills/install-kit-skills-on-agents` use
   OpenBot's tools to create agents, channels, routines and skills. On another
@@ -246,7 +251,7 @@ surprises you:
   quota in OpenBot's shared data tables.
 - `computerUse` in `routines.json` is an OpenBot setting.
 
-Adapters for other harnesses are very welcome.
+Adapters for other harnesses are welcome.
 
 ## Models and providers
 
@@ -269,7 +274,8 @@ To mix providers, set single tiers in `kit.local.json`:
     "models": {"standard": "your-cheaper-model-id"}
 
 QA is on the same tier as the Coder on purpose. Its independence comes from
-its role and from coming to the task fresh, not from being a different model.
+its role and from coming to the task fresh, so it does not need a different
+model.
 
 **The AI playtester** is separate from the agents. It is a script,
 `tools/ai_player/ask_model.py`, that asks a model for one decision at a time.
@@ -288,15 +294,34 @@ Art and Audio role is idle until you hand it a brief.
   names). OpenBot's local token is read from OpenBot's own folder at run time.
 - **Machine paths stay out of the repo.** They live in `kit.local.json`
   (gitignored) and in the `GODOT_DIR` environment variable.
+- **A security scan runs before every commit and every push** to this repo.
+  It looks for keys, email addresses, home folder paths, files such as
+  `.env`, and commits that carry a personal email address. Turn it on once
+  per clone:
+
+      py -3 tools/security/install_hooks.py
+
+  Git then stops any commit or push that fails it. The same scan runs on
+  GitHub for every push and pull request. The rule is in `AGENTS.md`.
+- **Tell the scan your own private words.** The installer makes an empty
+  list at `.git/info/security-scan-private.txt`. Put your user name, real
+  name, email addresses and private project names in it, one per line. It is
+  inside `.git`, so it can never be committed.
+- **A finding never prints the value.** You get the rule, the file and line,
+  and a masked excerpt. A false alarm is silenced with a line in
+  `.security-scan-allow`, where it can be reviewed.
+- **Know what the hooks cannot do.** They run on your computer, and git
+  lets anyone skip them with `--no-verify`. Do not skip them. The scan on
+  GitHub catches a skipped hook, but only after the push has arrived.
 - **If you publish a fork,** turn on secret scanning and push protection for
   it in GitHub (Settings, Code security). They are repo settings, so they
-  cannot ship in these files.
+  cannot ship in these files. In your own GitHub account, under Settings,
+  Emails, turn on "Keep my email addresses private" and "Block command line
+  pushes that expose my email".
 - **Your games are your own repos.** `new_game.py` never creates a remote.
   The spin-up skill asks before creating a private one.
 
 ## What it costs
-
-Please do not skip this one.
 
 - A team is six agents, and three of them (Coder, QA, Producer) run on a
   schedule. The default is hourly as a safety net, plus a run on every
@@ -328,13 +353,18 @@ finishes. **Resume** removes the file and starts the Coder if a task is ready.
 
 ## Changing the kit
 
-Run both dry runs after any change to `studio_task.py`, the hooks, the inbox
-or `ask_model.py`:
+Read `AGENTS.md` first. Its first rule is that the security scan runs before
+every commit and every push.
+
+Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
+`ask_model.py` or the scan:
 
     py -3 tests\test_gate.py
     py -3 tests\test_ask_model.py
+    py -3 tests\test_security_scan.py
 
-They also run on every push and pull request (`.github/workflows/tests.yml`).
+They also run on every push and pull request (`.github/workflows/tests.yml`),
+together with the scan itself.
 
 A change to a role file reaches an existing team only when it is copied out
 to that team's agents again. A change to `scaffold/tools/studio/` reaches an
@@ -349,8 +379,9 @@ goes out to teams:
 This runs the Coder, as your working folder's kit makes it, on five small
 tasks in a made-up game. It compares the result with a saved run of an earlier
 commit and answers `better`, `same` or `worse`, with the cases that moved and a
-report to read. It needs an agent command in `kit.local.json`, Godot, and a
-baseline (`--kit main --save-baseline`), and it uses your model plan.
+report to read. It needs an agent command in `kit.local.json` and Godot, and
+it uses your model plan. The saved run is the tracked baseline, or one you
+make yourself with `--save-baseline`.
 [`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
 how to add a case.
 
