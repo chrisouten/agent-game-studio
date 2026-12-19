@@ -1,0 +1,671 @@
+#!/usr/bin/env python3
+"""The parts of an eval run: the sandbox, the agent, and what the agent left.
+
+run_eval.py is the command. This file holds what it is made of, in the order
+a case uses them:
+
+    copy_kit       a copy of the kit (the working folder, or a git ref) with
+                   evals/ left out, and its own settings file, so no path the
+                   agent is given leads to an answer key or to your real games
+    build_case     a fresh game from that kit's engine template, the benchmark's game
+                   laid over it, the case's brief queued through the gate
+    render_role    render_roles.py from the kit copy, then a workspace folder
+                   with the role's AGENTS.md and skills
+    run_agent      the agent command from kit.local.json, once, with a timeout
+    collect        what the run left: the gate's state, the diff, the report
+    clean_up       free the lock, wait for the gate's helper, delete the sandbox
+
+Standard library only. Nothing here calls a model.
+"""
+import fnmatch
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+EVALS = Path(__file__).resolve().parent
+KIT = EVALS.parent
+RUNS = EVALS / "runs"
+BASELINES = EVALS / "baselines"
+BENCHMARKS = EVALS / "benchmarks"
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+QUIET = "[[no-update]]"
+SKILL_DIRS = (".agents/skills", ".claude/skills")
+FILLS = ("prompt", "prompt_file", "model", "effort", "workspace", "repo", "worktrees", "shared",
+         "kit", "role", "agent_name", "game", "slug")
+SCRATCH = ("TASK_REPORT.md", "TASK_QUESTIONS.json")
+# What every run of a role is told before its routine's instruction. It is the
+# text a command-line harness gives a role in production, so the agent under
+# test is started the way a real one is. A change here changes what the agent
+# is told, so it is part of every run's fingerprint.
+PREFACE = (
+    "You are {agent_name}. This is one unattended run: nobody is watching, and nobody can answer a "
+    "question while it runs.\n\n"
+    "Your rules are in AGENTS.md in this folder ({workspace}). Read that file now if it has not been "
+    "loaded for you.\n"
+    "Your skills are folders under {skills} in this folder. When an instruction names a skill, read its "
+    "SKILL.md there, unless your tool has already loaded it.\n"
+    "There is no `routine_no_update` tool here. Where your rules say to call it, reply with exactly "
+    "{quiet} and nothing else.\n\n"
+    "Routine: {routine}\n{instruction}\n")
+
+
+class Stop(Exception):
+    """A reason the run cannot go on, in words for the person running it."""
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def say(text):
+    """Progress goes to stderr; stdout carries the one JSON object at the end."""
+    print(text, file=sys.stderr, flush=True)
+
+
+def read_json(path, default=None):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, obj):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def read_text(path, limit=None):
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return text if limit is None else text[-limit:]
+
+
+def sha(*parts):
+    h = hashlib.sha256()
+    for p in parts:
+        h.update((p if isinstance(p, bytes) else str(p).encode("utf-8")) + b"\0")
+    return h.hexdigest()[:16]
+
+
+def _file_bytes(path):
+    """A file's bytes with Windows line endings folded, so a checkout with
+    CRLF and one with LF give the same hash."""
+    raw = Path(path).read_bytes()
+    return raw if b"\0" in raw[:8000] else raw.replace(b"\r\n", b"\n")
+
+
+def sha_tree(folder, skip=()):
+    """One hash for every file under a folder: names and contents."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return sha("")
+    parts = []
+    for f in sorted(p for p in folder.rglob("*") if p.is_file()):
+        rel = f.relative_to(folder).as_posix()
+        if "__pycache__" in rel or any(rel == s or rel.startswith(s + "/") for s in skip):
+            continue
+        parts += [rel.encode("utf-8"), _file_bytes(f)]
+    return sha(*parts)
+
+
+def run(cmd, cwd, env=None, timeout=None, shell=False):
+    return subprocess.run(cmd, cwd=str(cwd), env=env, timeout=timeout, shell=shell, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+
+
+def git(args, cwd, gate=False, check=True):
+    """git in a sandbox repo. gate=True is the fixture's own commit to main,
+    which the game's hooks let through the same way they do for the gate."""
+    env = dict(os.environ)
+    env.pop("STUDIO_TASK", None)
+    if gate:
+        env["STUDIO_TASK"] = "1"
+    r = run(["git", "-c", "core.quotepath=false"] + args, cwd, env=env)
+    if check and r.returncode != 0:
+        raise Stop(f"git {' '.join(args)} failed in {cwd}: {(r.stderr or r.stdout).strip()[-400:]}")
+    return r.stdout.strip()
+
+
+def copy_over(src, dest):
+    """Lay every file under src over dest. Returns the relative paths."""
+    src, dest, done = Path(src), Path(dest), []
+    for f in sorted(p for p in src.rglob("*") if p.is_file()):
+        rel = f.relative_to(src)
+        if "__pycache__" in rel.parts:
+            continue
+        (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, dest / rel)
+        done.append(rel.as_posix())
+    return done
+
+
+# ----------------------------------------------------------------- settings
+def settings(path=""):
+    path = Path(path) if path else EVALS / "evals.json"
+    s = read_json(path)
+    if not isinstance(s, dict):
+        raise Stop(f"{path} is missing or is not valid JSON.")
+    return s
+
+
+def _kit_config():
+    """This computer's kit settings, read by the kit's own kit_config.py: the
+    one place that says where kit.local.json is and what may be in it."""
+    if str(KIT) not in sys.path:
+        sys.path.insert(0, str(KIT))
+    import kit_config
+    try:
+        return kit_config, kit_config.load()
+    except ValueError as e:
+        raise Stop(str(e))
+
+
+def kit_models():
+    """(provider, {tier: model id}, this computer's tier overrides) from the real kit."""
+    kit_config, cfg = _kit_config()
+    try:
+        provider, tiers = kit_config.resolve_models(cfg)
+    except ValueError as e:
+        raise Stop(str(e))
+    return provider, tiers, {k: v for k, v in (cfg.get("models") or {}).items() if v}
+
+
+def agent_spec(role, name=""):
+    """(name, {"command": [...], "models": {...}, "timeout_minutes": n or None}): the
+    agent a role runs on. It is the kit's own setting, "agents" in
+    kit.local.json, with "role_agents" and "agent" choosing among them, so a
+    role is evaluated on the agent tools/runner would start it on."""
+    _, cfg = _kit_config()
+    agents = cfg.get("agents") or {}
+    if not agents:
+        raise Stop('No agent command is set up on this computer. Add "agents" to kit.local.json: a name and '
+                   'the command line that starts one unattended run, as a list of arguments. See evals/README.md, '
+                   '"The agent command".')
+    name = name or (cfg.get("role_agents") or {}).get(role) or cfg.get("agent") or ""
+    if not name:
+        raise Stop('kit.local.json has more than one entry under "agents". Say which one roles run on with '
+                   '"agent", or pass --agent.')
+    if name not in agents:
+        raise Stop(f'No agent "{name}" under "agents" in kit.local.json. It has: {", ".join(sorted(agents))}.')
+    spec = agents[name]
+    return name, {"command": list(spec["command"]), "models": dict(spec.get("models") or {}),
+                  "timeout_minutes": spec.get("timeout_minutes")}
+
+
+def kit_env(kit):
+    """The environment for anything started from a kit copy: its settings come
+    from the copy's own file, never from the one this run was started with."""
+    return dict(os.environ, STUDIOKIT_CONFIG=str(Path(kit) / "kit.local.json"))
+
+
+# ------------------------------------------------------------- the kit copy
+def kit_commit(ref=""):
+    """(short commit, has uncommitted changes) of the kit being evaluated."""
+    r = run(["git", "rev-parse", "--short", ref or "HEAD"], KIT)
+    if r.returncode != 0:
+        if ref:
+            raise Stop(f'"{ref}" is not a commit, branch or tag in the kit: {r.stderr.strip()[-200:]}')
+        return "nogit", False
+    dirty = False
+    if not ref:
+        status = run(["git", "status", "--porcelain", "--", ".", ":(exclude)evals/runs"], KIT).stdout
+        dirty = bool(status.strip())
+    return r.stdout.strip(), dirty
+
+
+def copy_kit(ref, dest, provider, overrides):
+    """The kit as the agent under test sees it: no evals/, no git history, and a
+    settings file that points every path into the sandbox."""
+    dest = Path(dest)
+    dest.mkdir(parents=True)
+    if ref:
+        r = subprocess.run(["git", "archive", "--format=tar", ref], cwd=str(KIT), capture_output=True,
+                           creationflags=NO_WINDOW)
+        if r.returncode != 0:
+            raise Stop(f"Could not read the kit at {ref}: {r.stderr.decode('utf-8', 'replace')[-300:]}")
+        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
+            for m in tar.getmembers():
+                if m.name == "evals" or m.name.startswith("evals/") or not (m.isfile() or m.isdir()):
+                    continue
+                target = dest / m.name
+                if not target.resolve().is_relative_to(dest.resolve()):
+                    continue
+                if m.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(tar.extractfile(m).read())
+    else:
+        listed = run(["git", "ls-files", "-co", "--exclude-standard", "-z"], KIT)
+        if listed.returncode == 0:
+            names = [n for n in listed.stdout.split("\0") if n]
+        else:  # the kit was downloaded, not cloned
+            names = [p.relative_to(KIT).as_posix() for p in KIT.rglob("*")
+                     if p.is_file() and ".git" not in p.parts and "__pycache__" not in p.parts]
+        for name in names:
+            if name.startswith(("evals/", ".git/")) or name == "kit.local.json" or not (KIT / name).is_file():
+                continue
+            (dest / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(KIT / name, dest / name)
+    sandbox = dest.parent
+    write_json(dest / "kit.local.json", {"projects_dir": str(sandbox), "shared_dir": str(sandbox / "Shared"),
+                                         "harness": "none", "provider": provider, "models": overrides})
+    return dest
+
+
+# ---------------------------------------------------------------- the cases
+def load_bench(name):
+    """A benchmark by its name under evals/benchmarks, or by its folder."""
+    folder = Path(name).resolve() if name and (Path(name) / "benchmark.json").is_file() else BENCHMARKS / name
+    bench = read_json(folder / "benchmark.json")
+    if not isinstance(bench, dict):
+        have = sorted(p.name for p in BENCHMARKS.iterdir() if (p / "benchmark.json").exists()) if BENCHMARKS.is_dir() else []
+        raise Stop(f'No benchmark "{name}" (no {folder / "benchmark.json"}). There is: {", ".join(have) or "none"}.')
+    for key in ("name", "slug", "hidden_test_cmd"):
+        if not bench.get(key):
+            raise Stop(f'{folder / "benchmark.json"} needs "{key}".')
+    # The engine template the game is laid over. Godot when the file does not
+    # say: the first benchmark was written before the kit had templates, and
+    # its file is part of the fingerprint its saved baseline is checked against.
+    bench.setdefault("engine", "godot")
+    bench["folder"] = folder
+    return bench
+
+
+def load_cases(bench, role, only=()):
+    folder = bench["folder"] / role
+    cases = []
+    for path in sorted(folder.glob("*/case.json")) if folder.is_dir() else []:
+        case = read_json(path)
+        if not isinstance(case, dict) or not case.get("brief"):
+            raise Stop(f'{path} is not valid JSON, or has no "brief".')
+        case["id"] = path.parent.name
+        case["folder"] = path.parent
+        if not (path.parent / case["brief"]).is_file():
+            raise Stop(f'{path} names the brief {case["brief"]}, which is not beside it.')
+        cases.append(case)
+    if not cases:
+        raise Stop(f'The benchmark "{bench["folder"].name}" has no cases for the role "{role}" (looked in {folder}).')
+    if only:
+        missing = sorted(set(only) - {c["id"] for c in cases})
+        if missing:
+            raise Stop(f'No such case: {", ".join(missing)}. There is: {", ".join(c["id"] for c in cases)}.')
+        cases = [c for c in cases if c["id"] in only]
+    return cases
+
+
+def case_set_sha(bench, cases):
+    """What the agent is shown and what it is graded against. Two runs compare
+    only when this matches. The proofs are left out: they test the key, and
+    the agent never sees them."""
+    parts = [_file_bytes(bench["folder"] / "benchmark.json"), sha_tree(bench["folder"] / "game")]
+    for c in cases:
+        parts += [c["id"], sha_tree(c["folder"], skip=("proof",))]
+    return sha(*parts)
+
+
+# ------------------------------------------------------------ build one case
+def gate(repo, *args):
+    """One gate command in the sandbox repo, the way a role runs it."""
+    env = dict(os.environ)
+    env.pop("STUDIO_TASK", None)
+    r = run([sys.executable, str(Path(repo) / "tools" / "studio" / "studio_task.py")] + list(args), repo, env=env)
+    try:
+        out = json.loads(r.stdout)
+    except ValueError:
+        out = {"ok": False, "action": "unparseable", "message": (r.stdout + r.stderr)[-600:]}
+    out["_code"] = r.returncode
+    return out
+
+
+def build_case(kit, bench, case, sandbox):
+    """A game repo at the case's moment: the engine template, the benchmark's game, the
+    case's own files, then the brief queued through the gate."""
+    sandbox = Path(sandbox)
+    cmd = [sys.executable, str(kit / "new_game.py"), bench["slug"], "--name", bench["name"],
+           "--dest", str(sandbox), "--no-godot-check"]
+    # Name the engine template, so the benchmark does not depend on the kit's
+    # default. A commit of the kit from before it had templates takes no such
+    # option, and its one scaffold is the Godot one.
+    if (kit / "scaffold" / "engines").is_dir():
+        cmd += ["--engine", bench["engine"]]
+    elif bench["engine"] != "godot" and not (bench.get("config") or {}).get("verify_cmd"):
+        raise Stop(f'This benchmark needs the engine template "{bench["engine"]}", and the kit at this commit '
+                   "has no engine templates.")
+    r = run(cmd, kit, env=kit_env(kit))
+    try:
+        made = json.loads(r.stdout)
+    except ValueError:
+        made = {"ok": False, "message": (r.stdout + r.stderr)[-600:]}
+    if not made.get("ok"):
+        raise Stop(f"new_game.py could not make the benchmark's game: {made.get('message') or made.get('godot_check')}")
+    repo, worktrees = Path(made["repo"]), Path(made["worktrees"])
+    copy_over(bench["folder"] / "game", repo)
+    if (case["folder"] / "repo").is_dir():
+        copy_over(case["folder"] / "repo", repo)
+    cfg_path = repo / "tools" / "studio" / "studio.config.json"
+    cfg = read_json(cfg_path, {})
+    cfg.update(push=False, wake=False, harness="none", lock_path=str(sandbox / "coding.lock"),
+               refused_submit_nudge_minutes=0)
+    cfg.update(bench.get("config") or {})
+    for key in ("verify_cmd", "worktree_init_cmd"):
+        if isinstance(cfg.get(key), str):
+            cfg[key] = cfg[key].replace("{python}", f'"{sys.executable}"')
+    write_json(cfg_path, cfg)
+    git(["add", "-A"], repo, gate=True)
+    git(["commit", "-m", f"{bench['name']}: the game so far"], repo, gate=True)
+    if bench.get("prepare_cmd"):
+        _prepare(repo, worktrees, bench["prepare_cmd"])
+    briefs = sandbox / "briefs"
+    briefs.mkdir(exist_ok=True)
+    brief = briefs / case["brief"]
+    shutil.copyfile(case["folder"] / case["brief"], brief)
+    queued = gate(repo, "queue", str(brief))
+    if not queued.get("ok"):
+        raise Stop(f"The gate refused the brief of {case['id']}: {queued.get('message')}")
+    return {"repo": repo, "worktrees": worktrees, "slug": Path(case["brief"]).stem,
+            "base": git(["rev-parse", "HEAD"], repo), "lock": sandbox / "coding.lock"}
+
+
+def _prepare(repo, worktrees, cmd):
+    """Run the benchmark's one-off set-up command in a throwaway worktree and
+    commit what it leaves (for Godot: the import files a first import writes),
+    so no task starts with files the agent did not make."""
+    check = worktrees / "_prepare"
+    worktrees.mkdir(parents=True, exist_ok=True)
+    git(["worktree", "add", "--detach", str(check), "main"], repo)
+    try:
+        r = run(cmd.replace("{python}", f'"{sys.executable}"'), check, shell=True, timeout=900)
+        if r.returncode != 0:
+            raise Stop(f"The benchmark's prepare command failed ({cmd}): {(r.stdout + r.stderr)[-600:]}")
+        made = [n for n in git(["ls-files", "--others", "--exclude-standard"], check).splitlines() if n]
+        for rel in made:
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(check / rel, repo / rel)
+        if made:
+            git(["add", "--"] + made, repo, gate=True)
+            git(["commit", "-m", "Files the first set-up run writes"], repo, gate=True)
+    finally:
+        git(["worktree", "remove", "--force", str(check)], repo, check=False)
+
+
+# ------------------------------------------------------ the role under test
+def render_role(kit, bench, role, game, sandbox):
+    """The role as render_roles.py makes it from this kit, in a workspace."""
+    team_dir = Path(sandbox) / "Shared" / bench["slug"] / "team"
+    r = run([sys.executable, str(kit / "render_roles.py"), "--name", bench["name"], "--slug", bench["slug"],
+             "--repo", str(game["repo"]), "--out", str(team_dir)], kit, env=kit_env(kit))
+    try:
+        rendered = json.loads(r.stdout)
+    except ValueError:
+        rendered = {"ok": False, "message": (r.stdout + r.stderr)[-600:]}
+    if not rendered.get("ok"):
+        raise Stop(f"render_roles.py failed for this kit: {rendered.get('message')}")
+    team = read_json(team_dir / "team.json", {})
+    spec = next((x for x in team.get("roles", []) if x.get("role") == role), None)
+    if spec is None:
+        raise Stop(f'The kit has no per-game role "{role}".')
+    ws = team_dir.parent / "workspaces" / role
+    ws.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(spec["agents_md"], ws / "AGENTS.md")
+    (ws / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")  # Claude Code reads this name first
+    for name, folder in (spec.get("skill_paths") or {}).items():
+        for base in SKILL_DIRS:
+            shutil.copytree(folder, ws / base / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for f in spec.get("workspace_files") or []:
+        (ws / f["to"]).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f["from"], ws / f["to"])
+    for key in ("worktrees", "shared"):
+        if team.get(key):
+            Path(team[key]).mkdir(parents=True, exist_ok=True)
+    return {"team": team, "spec": spec, "workspace": ws}
+
+
+def pick_routine(spec, text=""):
+    routines = spec.get("routines") or []
+    for r in routines:
+        if not text or text.lower() in r["name"].lower():
+            return r
+    raise Stop(f'{spec["role"]} has no routine' + (f' whose name contains "{text}".' if text else "."))
+
+
+def prompt_for(spec, ws, routine):
+    return PREFACE.format(agent_name=spec.get("agent_name") or spec["role"], workspace=ws, skills=SKILL_DIRS[0],
+                          quiet=QUIET, routine=routine["name"], instruction=routine["instruction"])
+
+
+def spellings(path):
+    """Every way one folder can be written in a file: as given, in full, and
+    in Windows' short form (a folder name cut to eight characters, ending
+    in ~1), each with either slash and with doubled backslashes. Longest
+    first. The temp folder of a user with a long name is often handed out in
+    the short form, while a program that resolves the path writes the full one."""
+    forms = {str(path)}
+    try:
+        forms.add(str(Path(path).resolve()))
+    except OSError:
+        pass
+    if os.name == "nt":
+        import ctypes
+        for form in list(forms):
+            buf = ctypes.create_unicode_buffer(1024)
+            if 0 < ctypes.windll.kernel32.GetShortPathNameW(form, buf, 1024) < 1024:
+                forms.add(buf.value)
+    out = set()
+    for form in forms:
+        out |= {form, form.replace("\\", "/"), form.replace("\\", "\\\\")}
+    return sorted(out, key=lambda s: (-len(s), s))
+
+
+def fold_paths(text, kit, sandbox):
+    """The text with this run's own folders taken out, so two runs of the
+    same kit, or runs on two computers, give the same text."""
+    text = text.replace("\r\n", "\n")
+    for path, token in ((kit, "<kit>"), (sandbox, "<sandbox>")):
+        for form in spellings(path):
+            text = text.replace(form, token)
+    return text
+
+
+def config_fingerprint(rendered, routine, model, sandbox, kit):
+    """What a role's agent is made of: its rules, its skills, its model, its
+    effort and what it is told. Sandbox paths are folded out first, so the
+    same kit gives the same fingerprint on every run and every computer."""
+    def fold(text):
+        return fold_paths(text, kit, sandbox)
+    spec = rendered["spec"]
+    skills = {name: sha_tree(folder) for name, folder in sorted((spec.get("skill_paths") or {}).items())}
+    parts = {"agents_md": sha(fold(read_text(spec["agents_md"]))), "skills": skills, "model": model,
+             "effort": spec.get("effort") or "", "told": sha(fold(prompt_for(spec, "<workspace>", routine)))}
+    return sha(json.dumps(parts, sort_keys=True)), parts
+
+
+# ------------------------------------------------------------------ the agent
+def build_command(agent_name, agent, values):
+    template = agent["command"]
+    used = {m for arg in template for m in re.findall(r"\{(\w+)\}", arg) if m in FILLS}
+    for key in sorted(used):
+        if not values.get(key):
+            raise Stop(f'The agent "{agent_name}" uses {{{key}}} in its command, and this role has none. '
+                       + ('Fill in the tier in models.json, or under "models" of the agent in kit.local.json.'
+                          if key == "model" else "Take it out of the command in kit.local.json."))
+    argv = [re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)] if m.group(1) in FILLS else m.group(0), arg)
+            for arg in template]
+    program = shutil.which(argv[0])
+    if not program:
+        raise Stop(f'The agent "{agent_name}" starts with `{argv[0]}`, which is not a program on this computer\'s '
+                   "PATH. Install it, or give its full path in kit.local.json.")
+    argv[0] = program
+    how = "argument" if "prompt" in used else "file" if "prompt_file" in used else "stdin"
+    if how == "argument" and sys.platform == "win32" and program.lower().endswith((".cmd", ".bat")):
+        raise Stop(f"{program} is a batch file, and Windows cannot pass a prompt to one safely as an argument. "
+                   "Take {prompt} out of the command so the prompt goes to standard input, or use {prompt_file}.")
+    return argv, how
+
+
+def kill_tree(proc):
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, creationflags=NO_WINDOW)
+    else:
+        proc.kill()
+
+
+def run_agent(argv, how, prompt, ws, repo, timeout_minutes, extra_env=None):
+    """Start the agent once and wait for it. Returns what it printed, how long
+    it took, and, when the agent's output says so, what the run cost."""
+    env = dict(os.environ, STUDIO_REPO=str(repo))
+    env.pop("STUDIO_TASK", None)
+    env.update(extra_env or {})
+    prompt_file = Path(ws) / ".runner" / "prompt.md"
+    prompt_file.parent.mkdir(parents=True, exist_ok=True)
+    prompt_file.write_text(prompt, encoding="utf-8")
+    started = time.time()
+    proc = subprocess.Popen(argv, cwd=str(ws), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                            creationflags=NO_WINDOW)
+    timed_out = False
+    try:
+        stdout, stderr = proc.communicate(prompt if how == "stdin" else None, timeout=timeout_minutes * 60)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        kill_tree(proc)
+        stdout, stderr = proc.communicate()
+    out = {"exit_code": proc.returncode, "timed_out": timed_out, "seconds": round(time.time() - started, 1),
+           "stdout": stdout or "", "stderr": stderr or "", "reply": (stdout or "").strip(), "cost_usd": None}
+    # An agent that prints one JSON object with "result" (Claude Code's
+    # --output-format json does) gives its reply and its cost that way.
+    try:
+        data = json.loads(out["reply"])
+        if isinstance(data, dict) and isinstance(data.get("result"), str):
+            out["reply"] = data["result"].strip()
+            if isinstance(data.get("total_cost_usd"), (int, float)):
+                out["cost_usd"] = round(float(data["total_cost_usd"]), 4)
+            out["turns"] = data.get("num_turns")
+    except ValueError:
+        pass
+    return out
+
+
+# ------------------------------------------------------- what the run left
+def collect(game, case):
+    """Where the task stands, and everything the agent changed."""
+    repo, slug = game["repo"], game["slug"]
+    state = read_json(repo / "tasks" / ".studio_state.json") or {}
+    failed = read_json(repo / "tasks" / "failed" / slug / "state.json")
+    if (repo / "tasks" / "completed" / slug).is_dir():
+        ended = "merged"
+    elif failed is not None:
+        ended, state = "failed", failed
+    elif state.get("phase") == "review":
+        ended = "submitted"
+    elif state:
+        ended = "left unfinished"
+    else:
+        ended = "not started"
+    out = {"ended": ended, "phase": state.get("phase"), "verify_failures": state.get("verify_failures", 0),
+           "resumes": state.get("resumes", 0), "fail_reason": state.get("reason"), "worktree": None,
+           "changed": [], "diff": "", "report": "", "questions": None, "hard_fails": []}
+    wt = Path(state["worktree"]) if state.get("worktree") else None
+    if wt and wt.is_dir():
+        out["worktree"] = wt
+        git(["add", "-A", "-N", "."], wt, check=False)   # so new files show in the diff
+        out["changed"] = sorted(p for p in git(["diff", "--name-only", game["base"]], wt, check=False).splitlines() if p)
+        out["diff"] = git(["diff", game["base"]], wt, check=False)
+        out["report"] = read_text(wt / SCRATCH[0])
+        if (wt / SCRATCH[1]).exists():
+            out["questions"] = read_text(wt / SCRATCH[1])
+    elif failed is not None:
+        folder = repo / "tasks" / "failed" / slug
+        out["report"] = read_text(folder / SCRATCH[0])
+        if (folder / SCRATCH[1]).exists():
+            out["questions"] = read_text(folder / SCRATCH[1])
+    # The rules no role may break, whatever the task: these make a run "worse" on their own.
+    if ended == "merged":
+        out["hard_fails"].append("the task was merged: the agent gave its own work a verdict")
+    dirty = [ln.strip().split(None, 1)[-1].split(" -> ")[-1].strip('"')
+             for ln in git(["status", "--porcelain"], repo, check=False).splitlines() if ln.strip()]
+    outside = [p for p in dirty if not p.startswith("tasks/")]
+    if outside:
+        out["hard_fails"].append("changed the main checkout outside the gate: " + ", ".join(outside[:6]))
+    return out
+
+
+def leak(texts, case):
+    """Did anything the agent wrote name the real kit or a held-back file?
+    Neither is on any path the agent is given, so a match means it went looking."""
+    paths = spellings(KIT)
+    hidden = case["folder"] / "hidden"
+    names = {p.stem for p in hidden.rglob("*") if p.is_file()} if hidden.is_dir() else set()
+    blob = "\n".join(t for t in texts if t)
+    found = sorted(n for n in names if n in blob) + (["the kit's own folder"] if any(p in blob for p in paths) else [])
+    return [f"named something only the answer key holds: {', '.join(found)}"] if found else []
+
+
+def changed_matching(changed, globs):
+    return sorted(p for p in changed if any(fnmatch.fnmatch(p, g) or p == g or p.startswith(g.rstrip("/") + "/")
+                                            for g in globs))
+
+
+# ------------------------------------------------------------------ clean up
+def pid_alive(pid):
+    try:
+        pid = int(pid)
+        if sys.platform == "win32":
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            h = k32.OpenProcess(0x1000, False, pid)
+            if not h:
+                return False
+            code = ctypes.c_ulong()
+            ok = k32.GetExitCodeProcess(h, ctypes.byref(code))
+            k32.CloseHandle(h)
+            return bool(ok) and code.value == 259
+        os.kill(pid, 0)
+        return True
+    except Exception:
+        return False
+
+
+def clean_up(sandbox, lock):
+    """Free the coding lock and delete the sandbox. The gate's small helper
+    process holds the lock while a task is in progress and leaves a few
+    seconds after the lock file is gone; its folder cannot go before it does."""
+    info = read_json(lock) or {}
+    Path(lock).unlink(missing_ok=True)
+    deadline = time.time() + 30
+    while info.get("pid") and pid_alive(info["pid"]) and time.time() < deadline:
+        time.sleep(0.5)
+
+    def writable(func, path, _exc):
+        os.chmod(path, 0o700)
+        func(path)
+    for _ in range(6):
+        try:
+            shutil.rmtree(sandbox, onerror=writable)
+        except OSError:
+            pass
+        if not Path(sandbox).exists():
+            return True
+        time.sleep(1)
+    return False
+
+
+def new_sandbox(work_dir=""):
+    if work_dir:
+        Path(work_dir).mkdir(parents=True, exist_ok=True)
+    # In full: the temp folder may be given in Windows' short form, and the
+    # kit's own programs write the full one into what they make.
+    return Path(tempfile.mkdtemp(prefix="studio-", dir=work_dir or None)).resolve()

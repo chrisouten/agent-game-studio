@@ -33,6 +33,8 @@ jobs:
         run: python tests/test_runner.py
       - name: The security scan and its git hooks
         run: python tests/test_security_scan.py
+      - name: The eval runner, on a tiny benchmark with a stand-in agent
+        run: python tests/test_evals.py
       - name: Role files render for every provider that is filled in
         run: python render_roles.py --name "Example Game" --slug example-game --repo example-repo --out "${{ runner.temp }}/team" --studio
       - name: A plain Python game is made and runs its own tests, with no engine installed

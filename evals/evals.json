@@ -1,0 +1,15 @@
+{
+  "_about": "Settings for evals/run_eval.py. default_bench is the benchmark a run uses when --bench is left out. case_timeout_minutes is how long the agent under test may take on one case before it is stopped. judge: the model that grades what tests and file checks cannot (evals/judge.py). 'tier' is a tier from models.json, so the judge follows your provider; 'backend' is how it is reached, the same two ways as the playtest AI (claude-cli: the local Claude Code install; openai-compatible: any server with the OpenAI chat completions API, with base_url and, if the server needs a key, the name of the environment variable that holds it in api_key_env). Never write a key in this file. Changing anything under 'judge' changes the judge: runs graded before and after are not compared, so save a new baseline.",
+  "default_bench": "paddle-rally",
+  "case_timeout_minutes": 45,
+  "judge": {
+    "tier": "strong",
+    "effort": "medium",
+    "samples": 3,
+    "backend": "claude-cli",
+    "timeout_s": 300,
+    "base_url": "",
+    "api_key_env": "STUDIO_AI_API_KEY",
+    "send_effort": false
+  }
+}

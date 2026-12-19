@@ -1,0 +1,8 @@
+{
+  "_about": "Paddle Rally: a small two-paddle ball game, made up for this kit, that every case of this benchmark starts from. game/ is laid over a fresh game made from the kit's own scaffold, so the gate, the launcher and the test runner are the ones of the kit commit under test. name and slug are what the agent under test sees. prepare_cmd runs once in a throwaway worktree before the case starts, and what it leaves is committed (Godot's first import writes .uid and .import files). hidden_test_cmd runs a case's held-back tests in the task worktree; {names} becomes the case's hidden_tests. config, if present, overrides keys of the game's studio.config.json. Real runs need Godot 4.7 (GODOT_DIR), as any game made from the scaffold does.",
+  "name": "Paddle Rally",
+  "slug": "paddle-rally",
+  "prepare_cmd": ".\\run.cmd import",
+  "hidden_test_cmd": ".\\run.cmd test {names}",
+  "hidden_test_timeout_minutes": 10
+}

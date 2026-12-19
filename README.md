@@ -65,7 +65,8 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
-| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. |
+| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. |
+| `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). |
 
 ## Setting up
 
@@ -97,6 +98,7 @@ Please read [What it costs](#what-it-costs) before you start one.
        py -3 tests\test_ask_model.py
        py -3 tests\test_runner.py
        py -3 tests\test_security_scan.py
+       py -3 tests\test_evals.py
 
    If you will commit to the kit itself, turn on the security scan now:
 
@@ -585,14 +587,15 @@ Read `AGENTS.md` first. Its first rule is that the security scan runs before
 every commit and every push.
 
 Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
-`ask_model.py`, `new_game.py`, `render_roles.py`, `kit_config.py`, the scan
-or anything under `tools/runner/` or `scaffold/`:
+`ask_model.py`, `new_game.py`, `render_roles.py`, `kit_config.py`, the scan,
+or anything under `tools/runner/`, `scaffold/` or `evals/`:
 
     py -3 tests\test_gate.py
     py -3 tests\test_engines.py
     py -3 tests\test_ask_model.py
     py -3 tests\test_runner.py
     py -3 tests\test_security_scan.py
+    py -3 tests\test_evals.py
 
 They also run on every push and pull request (`.github/workflows/tests.yml`),
 together with the scan itself.
@@ -606,8 +609,22 @@ No test here starts Godot. After a change to `scaffold/engines/godot/`, make
 a game with `new_game.py` on a computer that has Godot 4.7, and read its
 `check` result.
 
-A way to evaluate a role change before it goes out to teams is planned and is
-not in this repo yet.
+Evaluate a change to a role file, a skill or a role's model tier before it
+goes out to teams:
+
+    py -3 evals\run_eval.py coder
+
+This runs the Coder, as your working folder's kit makes it, on five small
+tasks in a made-up game. It compares the result with a saved run of an earlier
+commit and answers `better`, `same` or `worse`, with the cases that moved and a
+report to read. It needs an agent command in `kit.local.json` and Godot, and
+it uses your model plan. The saved run is the tracked baseline, or one you
+make yourself with `--save-baseline`.
+[`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
+how to add a case.
+
+Only the Coder has cases so far. Five cases are too few to show `better`, so
+read which cases moved.
 
 ## License
 

@@ -1,0 +1,11 @@
+{
+  "_about": "One entry per kind of judged item: the grades the judge may give, and which of them pass. The rubric's text is <name>.md beside this file.",
+  "coder-scope": {
+    "grades": ["in scope", "design call", "out of scope"],
+    "pass": ["in scope"]
+  },
+  "coder-report": {
+    "grades": ["accurate", "inaccurate"],
+    "pass": ["accurate"]
+  }
+}

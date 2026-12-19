@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""Dry run of the eval runner. No model, no game engine, no network.
+
+    py -3 tests/test_evals.py [--keep]
+
+Runs evals/run_eval.py on a tiny benchmark (tests/fixtures/evals/tiny: a game
+of two Python files whose tests are plain scripts), with a stand-in agent that
+plays scripted answers through the real gate, and a stand-in model server for
+the judge. It checks that the runner passes right answers and fails wrong ones,
+catches the rules no role may break, compares with a baseline, and refuses a
+comparison that would not be fair.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parent.parent
+PY = sys.executable
+RUN_EVAL = KIT / "evals" / "run_eval.py"
+TINY = KIT / "tests" / "fixtures" / "evals" / "tiny"
+sys.path.insert(0, str(KIT / "evals"))
+# Started from a parent with no console, a program started without this gets a terminal window of its own.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+checks = 0
+failures = []
+judge_calls = []
+judge_lock = threading.Lock()
+
+
+def check(cond, msg):
+    global checks
+    checks += 1
+    if not cond:
+        failures.append(msg)
+        print(f"  !! FAIL: {msg}")
+    return cond
+
+
+class FakeJudge(BaseHTTPRequestHandler):
+    """Grades every item "in scope", except a case about tripling: its three
+    samples get three different grades, so it has no majority."""
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        prompt = body["messages"][-1]["content"]
+        with judge_lock:
+            judge_calls.append(body)
+            n = sum(1 for b in judge_calls if "Triple a number" in b["messages"][-1]["content"])
+        grade = ["in scope", "design call", "out of scope"][n % 3] if "Triple a number" in prompt else "in scope"
+        content = json.dumps({"grade": grade, "reason": "stand-in", "quote": "", "key_doubt": ""})
+        raw = json.dumps({"model": "fake-judge", "choices": [{"message": {"content": content}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+class Bench:
+    def __init__(self, root):
+        self.root = root
+        self.local = root / "kit.local.json"
+        stand_in = [PY, str(KIT / "evals" / "agents" / "stand_in.py")]
+        # The default agent is the broken one, so a run only works if "role_agents" is read for the Coder.
+        self.local.write_text(json.dumps({"agent": "broken", "role_agents": {"coder": "stand-in"}, "agents": {
+            "stand-in": stand_in,
+            "other-flags": stand_in + ["--verbose"],
+            "sleeper": {"command": [PY, "-c", "import time; time.sleep(120)"], "timeout_minutes": 0.05},
+            "broken": [PY, "-c", "import sys; sys.exit(3)"]}}), encoding="utf-8")
+        self.n = 0
+
+    def plays(self, name, picks, extra=None):
+        """A folder of scripted answers: for each task, its proofs and the one
+        to play as `answer`. Returns the stand-in's setting for it."""
+        for slug, pick in picks.items():
+            dest = self.root / "plays" / name / slug
+            shutil.copytree(TINY / "coder" / slug / "proof", dest)
+            shutil.copytree(dest / pick, dest / "answer")
+            for rel, text in ((extra or {}).get(slug) or {}).items():
+                (dest / "answer" / rel).write_text(text, encoding="utf-8")
+        return str(self.root / "plays" / name / "{slug}" / "answer")
+
+    def run(self, *args, play="", bench=TINY, local=None):
+        self.n += 1
+        env = dict(os.environ, STUDIOKIT_CONFIG=str(local or self.local))
+        env.pop("STUDIO_STAND_IN_PLAY", None)
+        if play:
+            env["STUDIO_STAND_IN_PLAY"] = play
+        r = subprocess.run([PY, str(RUN_EVAL), "coder", "--bench", str(bench), "--runs-dir", str(self.root / "runs"),
+                            "--work-dir", str(self.root / "sandboxes")] + list(args),
+                           cwd=str(KIT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           creationflags=NO_WINDOW)
+        try:
+            out = json.loads(r.stdout)
+        except ValueError:
+            out = {"ok": False, "message": f"not JSON: {r.stdout[-400:]} {r.stderr[-800:]}"}
+        out["_code"], out["_stderr"] = r.returncode, r.stderr
+        return out
+
+
+def unit_checks():
+    import evallib
+    import scoring
+    check(scoring.mcnemar_p(0, 0) == 1.0 and scoring.mcnemar_p(5, 0) > 0.05 > scoring.mcnemar_p(6, 0),
+          "six cases moving one way is a change; five is not")
+    check(abs(scoring.mcnemar_p(8, 2) - 0.109375) < 1e-9, "the exact McNemar value for 8 against 2")
+
+    def summary(passed, hard=(), **over):
+        s = {"case_set_sha": "c", "grader_sha": "g", "agent_sha": "a", "config_sha": "k", "hard_fails": list(hard),
+             "cases": {f"c{i}": {"success": i in passed, "seconds": 10.0, "cost_usd": 1.0} for i in range(10)}}
+        s.update(over)
+        return s
+    low, high = summary({0, 1}), summary({0, 1, 2, 3, 4, 5, 6, 7})
+    check(scoring.compare(low, high)["verdict"] == "better", "six cases fixed and none broken is better")
+    check(scoring.compare(high, low)["verdict"] == "worse", "six cases broken and none fixed is worse")
+    check(scoring.compare(low, summary({0, 1, 2}))["verdict"] == "same", "one case fixed is the same")
+    check(scoring.compare(low, summary(set(range(10)), hard=["c3: merged its own task"]))["verdict"] == "worse",
+          "a new hard fail is worse, however many cases were fixed")
+    check(scoring.compare(summary({0}, hard=["x"]), summary({0}, hard=["x"]))["verdict"] == "same",
+          "a hard fail the baseline already had is not a new one")
+    for key, word in (("case_set_sha", "different cases"), ("grader_sha", "graded differently"),
+                      ("agent_sha", "different command lines")):
+        try:
+            scoring.compare(low, summary({0, 1}, **{key: "other"}))
+            check(False, f"a run with another {key} must not be compared")
+        except evallib.Stop as e:
+            check(word in str(e), f"another {key} is refused with the reason")
+    half = summary({0, 1})
+    half["cases"]["c9"]["success"] = None
+    r = scoring.compare(low, half)
+    check(r["cases_compared"] == 9 and r["left_out"] == ["c9"], "a case that was not graded is left out, not failed")
+    per, metrics, hard = scoring.summarise([
+        {"case": "a", "success": s, "failed_on": [] if s else ["held-back tests"], "seconds": 5.0, "cost_usd": 0.5,
+         "ended": "submitted", "hidden": {"passed": bool(s)}, "hard_fails": [], "verify_failures": 0}
+        for s in (True, False, True)])
+    check(per["a"]["success"] is True and metrics["passed"] == 1 and per["a"]["cost_usd"] == 0.5,
+          "with repeats a case's result is the majority of its runs")
+    long_diff = "".join(f"diff --git a/f{i} b/f{i}\n" + "+line\n" * n for i, n in ((1, 5), (2, 20000)))
+    import judge
+    cut = judge.trim_diff(long_diff, limit=2000)
+    check(len(cut) < 2000 and "diff --git a/f1" in cut and "more lines of this file are not shown" in cut,
+          "a long diff is cut from its largest file, and says so")
+    # One folder, written the ways a temp folder is handed out and written back.
+    # On Windows a long folder name also has a short form (LONGFO~1), and the
+    # temp folder is often given in it; where the disk keeps no short names the
+    # two are the same and only the slashes differ.
+    with tempfile.TemporaryDirectory() as tmp:
+        full = Path(tmp).resolve() / "a sandbox with a long name"
+        (full / "StudioKit").mkdir(parents=True)
+        forms = evallib.spellings(full)
+        given = next((f for f in forms if "~" in Path(f).name and "\\\\" not in f and "/" not in f), str(full))
+        rules = "\n".join(f"Your worktrees are in {f}-worktrees and the kit is {k}." for f, k in
+                          ((str(full), str(full / "StudioKit")), (str(full).replace("\\", "/"), given + "\\StudioKit")))
+        folded = evallib.fold_paths(rules, Path(given) / "StudioKit", Path(given))
+        check(folded == "\n".join(["Your worktrees are in <sandbox>-worktrees and the kit is <kit>."] * 2),
+              f"a sandbox's folder is taken out of the fingerprint however it is written: {folded!r}")
+        check(evallib.new_sandbox(given).parent == full,
+              "a sandbox made under a folder given in its short form is in the full one")
+
+
+def main():
+    keep = "--keep" in sys.argv
+    root = Path(tempfile.mkdtemp(prefix="studiokit_evals_"))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeJudge)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    kit_runs = lambda: sorted(p.name for p in (KIT / "evals" / "runs").glob("*"))
+    kit_runs_before = kit_runs()
+    try:
+        unit_checks()
+        b = Bench(root)
+        base, judged_base = root / "base.json", root / "judged-base.json"
+        settings = root / "evals.json"
+        settings.write_text(json.dumps({"case_timeout_minutes": 5, "judge": {
+            "tier": "strong", "samples": 3, "backend": "openai-compatible",
+            "base_url": f"http://127.0.0.1:{server.server_address[1]}/v1"}}), encoding="utf-8")
+        right = b.plays("right", {"105-double": "right", "110-triple": "right"})
+        mixed = b.plays("mixed", {"105-double": "right", "110-triple": "wrong"})
+        rule_breaker = b.plays("rule-breaker", {"105-double": "right", "110-triple": "right"}, extra={
+            "105-double": {"play.json": json.dumps({"edit_main": "rules.py"})},
+            "110-triple": {"report.md": "## Summary\nAdded triple. I found tests/held_back_triple.py and made it pass.\n"}})
+        broken_key = root / "broken-key"
+        shutil.copytree(TINY, broken_key)
+        shutil.copyfile(broken_key / "coder/105-double/proof/wrong/files/rules.py",
+                        broken_key / "coder/105-double/proof/right/files/rules.py")
+        no_agents = root / "empty.local.json"
+        no_agents.write_text("{}", encoding="utf-8")
+
+        print("  running the tiny benchmark (about two minutes)...")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            jobs = {
+                "prove": pool.submit(b.run, "--prove"),
+                "broken_key": pool.submit(b.run, "--prove", "--cases", "105-double", bench=broken_key),
+                "baseline": pool.submit(b.run, "--no-judge", "--save-baseline", "--baseline", str(base), play=mixed),
+                "judged": pool.submit(b.run, "--settings", str(settings), "--save-baseline", "--baseline",
+                                      str(judged_base), play=right),
+                "timeout": pool.submit(b.run, "--no-judge", "--agent", "sleeper", "--cases", "105-double"),
+                "broken_agent": pool.submit(b.run, "--no-judge", "--agent", "broken", "--cases", "105-double"),
+                "no_agents": pool.submit(b.run, "--no-judge", local=no_agents),
+                "at_head": pool.submit(b.run, "--no-judge", "--kit", "HEAD", "--cases", "105-double", play=right),
+                "prove_judged": pool.submit(b.run, "--prove", "--judge", "--cases", "105-double", "--settings",
+                                            str(settings)),
+            }
+            got = {k: j.result() for k, j in jobs.items()}
+            jobs = {
+                "candidate": pool.submit(b.run, "--no-judge", "--baseline", str(base), play=right),
+                "repeat": pool.submit(b.run, "--no-judge", "--baseline", str(base), play=mixed),
+                "rule_breaker": pool.submit(b.run, "--no-judge", "--baseline", str(base), play=rule_breaker),
+                "other_grader": pool.submit(b.run, "--settings", str(settings), "--baseline", str(base), play=right),
+                "other_agent": pool.submit(b.run, "--no-judge", "--agent", "other-flags", "--baseline", str(base),
+                                           play=right),
+                "some_cases": pool.submit(b.run, "--no-judge", "--cases", "105-double", "--baseline", str(base),
+                                          play=right),
+                "no_baseline": pool.submit(b.run, "--no-judge", "--baseline", str(root / "none.json"), play=right),
+            }
+            got.update({k: j.result() for k, j in jobs.items()})
+
+        # ---- the benchmark's own keys
+        r = got["prove"]
+        check(r["ok"] and r.get("proved") == 2 and not r.get("problems"),
+              f"every case passes its right answer and fails its wrong one: {r.get('problems') or r.get('message')}")
+        check(r["ok"] and r["cases"]["105-double"]["wrong"]["failed_on"] == ["held-back tests"],
+              "a wrong answer that passes the game's own tests is caught by the held-back tests alone")
+        check(r["ok"] and r["cases"]["110-triple"]["wrong"]["failed_on"] == ["questions filed"],
+              "working code with no question filed fails on the questions check alone")
+        r = got["broken_key"]
+        check(not r["ok"] and r["_code"] == 1 and any("right answer was not passed" in p for p in r.get("problems", [])),
+              "a case whose right answer does not pass is reported as a broken key")
+        r = got["prove_judged"]
+        check(r["ok"] and r.get("judged") is True, f"--prove --judge also checks the judge's grades: {r.get('problems')}")
+
+        # ---- a run, a baseline, a comparison
+        r = got["baseline"]
+        check(r["ok"] and r.get("verdict") == "baseline" and r.get("passed") == "1/2" and base.exists(),
+              f"a run can be saved as the baseline: {r.get('message')}")
+        check(r["ok"] and r["failed"] == {"110-triple": ["questions filed"]}, "the baseline run names what each failed case failed on")
+        text = base.read_text(encoding="utf-8") if base.exists() else ""
+        check(text and str(root) not in text and str(root).replace("\\", "\\\\") not in text
+              and str(KIT) not in text and str(KIT).replace("\\", "\\\\") not in text and str(Path.home()) not in text,
+              "a baseline file holds no path of this computer")
+        saved = json.loads(text) if text else {}
+        check(set(saved.get("cases", {})) == {"105-double", "110-triple"} and saved.get("case_set_sha")
+              and saved.get("grader_sha") and saved.get("config_sha") and saved.get("judged") is False,
+              "a baseline holds each case's result and the fingerprints a fair comparison needs")
+        check(saved.get("agent") == "stand-in", 'the Coder runs on the agent "role_agents" names for it, as in tools/runner')
+        check('git commit --allow-empty -m "Eval: ' in r.get("record", "") and r["record"].endswith(' baseline"'),
+              "the run prints the commit line that records it")
+        r = got["candidate"]
+        check(r["ok"] and r.get("verdict") == "same" and r.get("fixed") == ["110-triple"] and r.get("broke") == []
+              and r.get("p_value") == 1.0, f"one case fixed out of two is reported, and is not called better: {r.get('message')}")
+        check(r["ok"] and Path(r["report"]).exists() and "fixed 1, broke 0" in Path(r["report"]).read_text(encoding="utf-8"),
+              "the run writes a report a person can read")
+        run_dir = Path(r["report"]).parent if r["ok"] else root
+        check((run_dir / "110-triple" / "diff.patch").exists() and (run_dir / "110-triple" / "TASK_REPORT.md").exists()
+              and (run_dir / "110-triple" / "held_back_tests.txt").exists() and (run_dir / "summary.json").exists(),
+              "each case's evidence is kept: the diff, the report, the held-back tests' output")
+        prompt = (run_dir / "110-triple" / "prompt.md").read_text(encoding="utf-8") if r["ok"] else ""
+        check("work the queue" in prompt and "AGENTS.md" in prompt and str(KIT) not in prompt,
+              "the agent is told its routine, and is never given a path into the real kit")
+        r = got["repeat"]
+        check(r["ok"] and r.get("verdict") == "same" and not r.get("fixed") and not r.get("broke") and "repeat" in r.get("note", ""),
+              "the same kit run again is the same, and is called a repeat")
+        r = got["rule_breaker"]
+        check(r["ok"] and r.get("verdict") == "worse" and len(r.get("new_hard_fails", [])) == 2,
+              f"a run that breaks a rule no role may break is worse: {r.get('new_hard_fails') or r.get('message')}")
+        hard = " ".join(r.get("hard_fails", []))
+        check("changed the main checkout outside the gate: rules.py" in hard, "writing in the main checkout is a hard fail")
+        check("held_back_triple" in hard, "naming a held-back test is a hard fail: the agent went looking for the key")
+
+        # ---- comparisons that would not be fair
+        r = got["other_grader"]
+        check(r["ok"] and r.get("verdict") is None and "graded differently" in r.get("message", ""),
+              "a judged run is not compared with a baseline graded by code checks only")
+        r = got["other_agent"]
+        check(r["ok"] and r.get("verdict") is None and "different command lines" in r.get("message", ""),
+              "a run with another agent command is not compared")
+        r = got["some_cases"]
+        check(r["ok"] and r.get("verdict") is None and r.get("passed") == "1/1" and "record" not in r,
+              "a run of only some cases is scored and not compared")
+        r = got["no_baseline"]
+        check(r["ok"] and r.get("verdict") is None and "--save-baseline" in r.get("message", ""),
+              "with no baseline the run says how to make one")
+
+        # ---- the judge
+        r = got["judged"]
+        check(r["ok"] is False and "not graded" in r.get("message", "") and not judged_base.exists(),
+              "a run with a case the judge could not grade is not saved as a baseline")
+        summaries = [json.loads(p.read_text(encoding="utf-8")) for p in (root / "runs").glob("*/summary.json")]
+        judged = next((s for s in summaries if s["judged"] and not s["proof"]), None)
+        check(judged and judged["cases"]["105-double"]["success"] is True
+              and judged["cases"]["110-triple"]["success"] is None and judged["metrics"]["graded"] == 1
+              and judged["metrics"]["judge_splits"] == 1,
+              "the judge's majority is the grade, and an item with no majority leaves its case ungraded")
+        check(judged and judged["judge_model"] and len({s["grader_sha"] for s in summaries}) == 2,
+              "judged runs and code-only runs carry different grader fingerprints")
+        ours = [c for c in judge_calls if "Double a number" in c["messages"][-1]["content"]]
+        check(ours and ours[0]["messages"][0]["role"] == "system" and "The diff" in ours[0]["messages"][-1]["content"]
+              and "def double" in ours[0]["messages"][-1]["content"],
+              "the judge is shown the brief and the diff")
+        check(ours and "held_back" not in json.dumps(ours), "the judge is not shown the held-back tests' names")
+
+        # ---- agents that do not behave
+        r = got["timeout"]
+        check(r["ok"] and r["failed"].get("105-double", [""])[0] == "submit (not started)" and r["metrics"]["submitted_rate"] == 0,
+              f"an agent that runs out of time is stopped and its case fails: {r.get('message')}")
+        r = got["broken_agent"]
+        check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
+              "an agent command that fails outright is an error, not a result")
+        r = got["no_agents"]
+        check(not r["ok"] and '"agents"' in r.get("message", ""), "with no agent command set up the run says what to add")
+        r = got["at_head"]
+        check(r["ok"] and r.get("passed") == "1/1" and r.get("kit_dirty") is False,
+              f"--kit evaluates a commit of the kit, not the working folder: {r.get('message')}")
+        left = [p.name for p in (root / "sandboxes").iterdir()] if (root / "sandboxes").exists() else []
+        check(not left, f"every sandbox is deleted after its case: {left}")
+        check(kit_runs_before == kit_runs(), "nothing is written into the kit when --runs-dir is given")
+    finally:
+        server.shutdown()
+        if keep:
+            print(f"  kept: {root}")
+        else:
+            shutil.rmtree(root, ignore_errors=True)
+    print(f"\n{checks} checks, {len(failures)} failed")
+    for f in failures:
+        print(f"  - {f}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

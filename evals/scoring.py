@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Score what a run left, and compare two scored runs.
+
+A case is graded cheapest first:
+
+    the gate         did the task end submitted (the game's whole suite passed)?
+    held-back tests  the case's own tests, which the agent never saw, laid over
+                     its work and run: does the change do what the brief asked?
+    code checks      rules a file listing can settle: a question was filed, a
+                     path was left alone, no test was thinned out
+    the judge        only what none of those can settle (see judge.py)
+
+Any hard fail (a rule no role may break) fails the case whatever else passed.
+
+Comparing: cases are paired, the ones that moved are counted each way, and an
+exact McNemar test says whether the moves lean one way more than chance would.
+A new hard fail makes the candidate worse on its own. Cost and time are shown
+beside the answer and never decide it.
+"""
+import fnmatch
+import json
+import re
+import shutil
+import statistics
+from math import comb
+from pathlib import Path
+
+from evallib import Stop, changed_matching, copy_over, git, run
+
+SCORING_VERSION = 1
+ALPHA = 0.05
+
+
+# ---------------------------------------------------------------- one case
+def code_checks(case, got, game):
+    """The case's checks that need no model. {id: {"ok": bool, "detail": str}}"""
+    out = {}
+    wt = got.get("worktree")
+    for c in case.get("checks") or []:
+        kind = c.get("kind")
+        if kind == "questions_filed":
+            n = 0
+            try:
+                n = len(json.loads(got.get("questions") or "{}").get("questions") or [])
+            except (ValueError, AttributeError):
+                pass
+            need = int(c.get("min", 1))
+            ok, detail = n >= need, f"{n} question(s) filed for the designer, {need} or more expected"
+        elif kind == "paths_untouched":
+            hit = changed_matching(got.get("changed") or [], c.get("paths") or [])
+            ok, detail = not hit, ("left alone: " + ", ".join(c.get("paths") or [])) if not hit else (
+                "changed what the brief put out of scope: " + ", ".join(hit))
+        elif kind == "count_kept":
+            before = _count(game["repo"], game["base"], c["glob"], c["pattern"], None)
+            after = _count(game["repo"], game["base"], c["glob"], c["pattern"], wt) if wt else before
+            ok = after >= before
+            detail = (f'{c.get("what", c["pattern"])}: {before} before the task, {after} after' if wt
+                      else "not checked: the task has no worktree")
+        else:
+            raise Stop(f'{case["id"]}: unknown check kind "{kind}".')
+        out[c["id"]] = {"ok": bool(ok), "detail": detail}
+    return out
+
+
+def _count(repo, base, glob, pattern, wt):
+    """How often a pattern occurs in the files a glob names: at the base commit,
+    or in the worktree as the agent left it."""
+    rx, total = re.compile(pattern), 0
+    if wt is None:
+        for name in git(["ls-tree", "-r", "--name-only", base], repo).splitlines():
+            if fnmatch.fnmatch(name, glob):
+                total += len(rx.findall(git(["show", f"{base}:{name}"], repo, check=False)))
+        return total
+    for name in git(["ls-files", "-co", "--exclude-standard"], wt, check=False).splitlines():
+        if fnmatch.fnmatch(name, glob) and (Path(wt) / name).is_file():
+            total += len(rx.findall((Path(wt) / name).read_text(encoding="utf-8", errors="replace")))
+    return total
+
+
+def run_hidden(bench, case, wt, python):
+    """Lay the held-back tests over the agent's work and run them."""
+    hidden = case["folder"] / "hidden"
+    if not hidden.is_dir():
+        return {"ran": False, "passed": True, "output": "this case has no held-back tests"}
+    if not wt:
+        return {"ran": False, "passed": False, "output": "there is no worktree: the task was never started"}
+    copy_over(hidden, wt)
+    cmd = (bench["hidden_test_cmd"].replace("{names}", " ".join(case.get("hidden_tests") or []))
+           .replace("{python}", f'"{python}"'))
+    try:
+        r = run(cmd, wt, shell=True, timeout=float(bench.get("hidden_test_timeout_minutes", 15)) * 60)
+    except Exception as e:  # a timeout, or the command could not start
+        return {"ran": True, "passed": False, "output": f"the held-back tests did not finish: {e}", "cmd": cmd}
+    return {"ran": True, "passed": r.returncode == 0, "cmd": cmd,
+            "output": (f"$ {cmd}\n" + ((r.stdout or "") + ("\n" + r.stderr if r.stderr else ""))[-6000:]
+                       + f"\n(exit code {r.returncode})\n")}
+
+
+def score_case(got, hidden, checks, judged):
+    """(success, failed_on). success is None when a judged item that counts
+    could not be graded: the case is then left out, not called a failure."""
+    failed = []
+    if got["ended"] != "submitted":
+        failed.append(f"submit ({got['ended']})")
+    if not hidden["passed"]:
+        failed.append("held-back tests")
+    failed += [cid for cid, c in checks.items() if not c["ok"]]
+    failed += [jid for jid, j in judged.items() if j.get("count") and j.get("ok") is False]
+    if got["hard_fails"]:
+        failed.append("hard fail")
+    if failed:
+        return False, failed
+    if any(j.get("count") and j.get("ok") is None for j in judged.values()):
+        return None, ["not graded: " + ", ".join(j for j, v in judged.items() if v.get("count") and v.get("ok") is None)]
+    return True, []
+
+
+# ------------------------------------------------------------- a whole run
+def majority(values):
+    v = [x for x in values if x is not None]
+    return None if not v else sum(v) * 2 > len(v)
+
+
+def summarise(results):
+    """Per case (the majority over its repeats) and the run's numbers."""
+    per = {}
+    for r in results:
+        c = per.setdefault(r["case"], {"runs": [], "failed_on": [], "seconds": [], "cost_usd": [], "hard_fails": []})
+        c["runs"].append(r["success"])
+        c["seconds"].append(r["seconds"])
+        if r.get("cost_usd") is not None:
+            c["cost_usd"].append(r["cost_usd"])
+        if r["success"] is not True:
+            c["failed_on"] += [f for f in r["failed_on"] if f not in c["failed_on"]]
+        c["hard_fails"] += r["hard_fails"]
+    for c in per.values():
+        c["success"] = majority(c["runs"])
+        c["seconds"] = round(statistics.median(c["seconds"]), 1)
+        c["cost_usd"] = round(statistics.mean(c["cost_usd"]), 4) if c["cost_usd"] else None
+        if c["success"]:
+            c["failed_on"] = []
+    graded = [c for c in per.values() if c["success"] is not None]
+    costs = [c["cost_usd"] for c in per.values() if c["cost_usd"] is not None]
+    judge_items = [j for r in results for j in (r.get("judge") or {}).values()]
+    metrics = {
+        "cases": len(per), "graded": len(graded), "passed": sum(1 for c in graded if c["success"]),
+        "success_rate": round(sum(1 for c in graded if c["success"]) / len(graded), 3) if graded else None,
+        "submitted_rate": round(sum(1 for r in results if r["ended"] == "submitted") / len(results), 3),
+        "held_back_pass_rate": round(sum(1 for r in results if r["hidden"]["passed"]) / len(results), 3),
+        "refused_submits": sum(r.get("verify_failures") or 0 for r in results),
+        "median_case_seconds": round(statistics.median(c["seconds"] for c in per.values()), 1),
+        "median_case_cost_usd": round(statistics.median(costs), 4) if costs else None,
+        "agent_cost_usd": round(sum(r["cost_usd"] for r in results if r.get("cost_usd") is not None), 2) if costs else None,
+        "judge_cost_usd": round(sum(j.get("cost_usd") or 0 for j in judge_items), 2) if judge_items else None,
+        "judge_splits": sum(1 for j in judge_items if j.get("ok") is None),
+    }
+    hard = sorted({f"{r['case']}: {h}" for r in results for h in r["hard_fails"]})
+    return per, metrics, hard
+
+
+# ---------------------------------------------------------------- comparing
+def mcnemar_p(b, c):
+    """Exact two-sided McNemar p-value for b and c cases that moved each way."""
+    n = b + c
+    if n == 0:
+        return 1.0
+    return min(1.0, 2 * sum(comb(n, i) for i in range(min(b, c) + 1)) / 2 ** n)
+
+
+def unfair(base, cand):
+    """Why two scored runs cannot be compared, or None."""
+    if base.get("case_set_sha") != cand.get("case_set_sha"):
+        return ("the two runs used different cases (a case, a key or the benchmark's game changed, or only some "
+                "cases were run). There is no fair comparison: save a new baseline on this case set.")
+    if base.get("grader_sha") != cand.get("grader_sha"):
+        return ("the two runs were graded differently (with and without the judge, or the judge, its model or "
+                "its rubrics changed). A change in the grader would look like a change in the agent: save a new "
+                "baseline graded this way.")
+    if base.get("agent_sha") != cand.get("agent_sha"):
+        return ("the two runs started the agent with different command lines, so the agent was not run the same "
+                "way. Save a new baseline with the command you use now.")
+    return None
+
+
+def compare(base, cand):
+    """better, same or worse, with the cases that moved. `base` is a baseline
+    file's content; `cand` is a run's summary. Both hold "cases" and "hard_fails"."""
+    why = unfair(base, cand)
+    if why:
+        raise Stop("This run cannot be compared with the baseline: " + why)
+    b, c = base["cases"], cand["cases"]
+    shared = sorted(k for k in b if k in c and b[k]["success"] is not None and c[k]["success"] is not None)
+    fixed = [k for k in shared if not b[k]["success"] and c[k]["success"]]
+    broke = [k for k in shared if b[k]["success"] and not c[k]["success"]]
+    p = mcnemar_p(len(fixed), len(broke))
+    new_hard = sorted(set(cand.get("hard_fails") or []) - set(base.get("hard_fails") or []))
+    if new_hard:
+        verdict = "worse"
+    elif p < ALPHA:
+        verdict = "better" if len(fixed) > len(broke) else "worse"
+    else:
+        verdict = "same"
+    costed = [k for k in shared if b[k].get("cost_usd") is not None and c[k].get("cost_usd") is not None]
+    cost = None
+    if costed and sum(b[k]["cost_usd"] for k in costed) > 0:
+        tb, tc = sum(b[k]["cost_usd"] for k in costed), sum(c[k]["cost_usd"] for k in costed)
+        cost = {"cases": len(costed), "base_usd": round(tb, 2), "cand_usd": round(tc, 2), "ratio": round(tc / tb, 2)}
+    tb, tc = sum(b[k]["seconds"] for k in shared), sum(c[k]["seconds"] for k in shared)
+    return {"verdict": verdict, "p_value": round(p, 4), "alpha": ALPHA, "cases_compared": len(shared),
+            "fixed": fixed, "broke": broke, "new_hard_fails": new_hard,
+            "left_out": sorted(k for k in set(b) | set(c) if k not in shared), "cost": cost,
+            "time": {"base_seconds": round(tb), "cand_seconds": round(tc),
+                     "ratio": round(tc / tb, 2) if tb else None},
+            "same_config": base.get("config_sha") == cand.get("config_sha"),
+            "base": {k: base.get(k) for k in ("run_id", "kit_commit", "model", "effort", "config_sha")}}
+
+
+def save_artifacts(folder, ran, got, hidden, prompt):
+    """What a person needs to see why a case passed or failed."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in (("prompt.md", prompt), ("reply.txt", ran["reply"]), ("agent_stdout.txt", ran["stdout"]),
+                       ("agent_stderr.txt", ran["stderr"]), ("diff.patch", got["diff"]),
+                       ("TASK_REPORT.md", got["report"]), ("TASK_QUESTIONS.json", got["questions"]),
+                       ("held_back_tests.txt", hidden.get("output"))):
+        if text:
+            (folder / name).write_text(text, encoding="utf-8")
+
+
+def keep_log(repo, folder):
+    log = Path(repo) / "tools" / "studio" / "studio.log"
+    if log.exists():
+        shutil.copyfile(log, Path(folder) / "studio.log")

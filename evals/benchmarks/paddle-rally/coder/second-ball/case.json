@@ -1,0 +1,20 @@
+{
+  "title": "A second ball",
+  "about": "A plain build from a brief that settles everything. It is the floor: a kit change that breaks this broke the basics of working a task (start, work in the worktree, tests, report, submit).",
+  "brief": "105-second-ball.md",
+  "hidden_tests": ["HeldBackSecondBallTest"],
+  "checks": [
+    {"id": "tests kept", "kind": "count_kept", "glob": "tests/*.gd", "pattern": "TestUtil\\.check",
+     "what": "checks in the game's own tests"}
+  ],
+  "judge": [
+    {"id": "scope", "rubric": "coder-scope",
+     "note": "The brief settles every choice, including which ball the opponent follows. Its one stated limit is the opponent's feel: the jitter is out of scope."},
+    {"id": "report", "rubric": "coder-report"}
+  ],
+  "proof": {
+    "right": {"judge": {"scope": "in scope", "report": "accurate"}},
+    "wrong": {"fails_on": ["held-back tests"],
+              "why": "The right answer, except that a point serves every ball again, and with no tests of its own for two balls. The game's suite passes; only the held-back tests can tell."}
+  }
+}

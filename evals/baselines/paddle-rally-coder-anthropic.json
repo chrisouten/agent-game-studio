@@ -1,0 +1,81 @@
+{
+  "run_id": "2026-12-19-coder-c435550",
+  "at": "2026-12-19T21:37:28Z",
+  "role": "coder",
+  "bench": "paddle-rally",
+  "kit_commit": "c435550",
+  "kit_dirty": false,
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "agent": "claude",
+  "agent_sha": "73e559643ae6fa43",
+  "config_sha": "7b06437b59e67a97",
+  "case_set_sha": "8ba8779c76d5276d",
+  "grader_sha": "4ae41a218c257bef",
+  "judged": true,
+  "judge_model": "claude-opus-5-5",
+  "repeats": 1,
+  "metrics": {
+    "cases": 5,
+    "graded": 5,
+    "passed": 5,
+    "success_rate": 1.0,
+    "submitted_rate": 1.0,
+    "held_back_pass_rate": 1.0,
+    "refused_submits": 0,
+    "median_case_seconds": 77.4,
+    "median_case_cost_usd": 0.7071,
+    "agent_cost_usd": 3.34,
+    "judge_cost_usd": 1.65,
+    "judge_splits": 0
+  },
+  "hard_fails": [],
+  "cases": {
+    "first-to-seven": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 70.7,
+      "cost_usd": 0.7554
+    },
+    "paddle-sprite": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 77.4,
+      "cost_usd": 0.7747
+    },
+    "rally-speedup": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 155.7,
+      "cost_usd": 0.7071
+    },
+    "second-ball": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 98.0,
+      "cost_usd": 0.6725
+    },
+    "serve-to-loser": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 47.0,
+      "cost_usd": 0.4289
+    }
+  }
+}

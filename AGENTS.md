@@ -78,6 +78,7 @@ Run the dry runs. They need no Godot, no harness and no network:
     py -3 tests\test_ask_model.py
     py -3 tests\test_runner.py
     py -3 tests\test_security_scan.py
+    py -3 tests\test_evals.py
 
 The same tests and the same scan run on GitHub for every push and pull
 request.

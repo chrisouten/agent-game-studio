@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/held_back_second_ball_test.gd" id="1"]
+
+[node name="HeldBackSecondBallTest" type="Node"]
+script = ExtResource("1")
