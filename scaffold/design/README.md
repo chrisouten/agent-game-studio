@@ -1,6 +1,6 @@
 # Design
 
-Everything here is the designer's. Agents draft; the designer decides.
+Everything here is the designer's. Agents draft and the designer decides.
 
 - `pitch.md`: the one-page pitch the game was started from.
 - One folder per design area (for example `combat/`, `economy/`, `art/`), each with:

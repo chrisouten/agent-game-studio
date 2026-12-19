@@ -23,8 +23,7 @@ List the decisions a player makes. Each becomes one method on a policy class:
 - `AiPolicy extends BotPolicy` overrides the decisions worth asking a model
   about, and calls `super` for the rest and on any failure.
 
-The rules ask the policy; the UI is just another thing that answers the same
-questions for a human.
+The rules ask the policy. For a human, the UI answers the same questions.
 
 ## 3. The harness: `run.cmd playtest`
 

@@ -7,9 +7,8 @@ a task gate that every change has to pass through, the rules for each agent,
 their skills and their schedules. A team can be rebuilt from this repo, and a
 change to how a role works is a reviewable diff.
 
-The idea behind it is simple. Agents do the work. You make every design call.
-Rules that must never be skipped are code in the gate, not instructions an
-agent can forget.
+Agents do the work and you make every design call. A rule that must never be
+skipped is code in the gate, because an agent can forget an instruction.
 
     you            pitch a game, answer questions on one local page
     Producer       turns your decisions into briefs and queues them
@@ -17,18 +16,18 @@ agent can forget.
     QA             reviews each task against its brief before it merges
     Playtester     runs a bot or an AI through the game and reports
     Art and Audio  makes candidates for you to choose from
-    the gate       tests, review, merge, record. In that order, every time.
+    the gate       runs tests, review, merge and record, in that order, every time
 
 ## Is this for you?
 
-Read this part first. The kit is opinionated and it expects a certain setup.
+The kit was built on one setup and expects it:
 
 - **Windows.** The launchers are `.cmd` files and the paths use backslashes.
   The gate itself is plain Python and may run elsewhere, but nothing else has
   been tried on macOS or Linux.
-- **Godot 4.7 and GDScript.** The scaffold is a Godot project. The gate does
-  not care what it guards, so another engine is possible, but you would be
-  replacing the scaffold.
+- **Godot 4.7 and GDScript.** The scaffold is a Godot project. The gate only
+  runs the two commands named in its config, so another engine is possible,
+  but you would be replacing the scaffold.
 - **Python 3.11 or newer** (the `py` launcher) and **git**. `gh` is optional.
 - **Something to run the agents.** The kit was built on
   [OpenBot](#harnesses) and works best there today. Without it, the kit's own
@@ -36,11 +35,11 @@ Read this part first. The kit is opinionated and it expects a certain setup.
   or Codex. See [Harnesses](#harnesses) for what each way gives you, and
   [Without OpenBot](#without-openbot) for the setup.
 - **A model subscription or API key.** Any provider your harness supports.
-  The kit names model tiers, not models. See
-  [Models and providers](#models-and-providers).
+  The kit names three model tiers and you say which model each one means.
+  See [Models and providers](#models-and-providers).
 
-It costs real usage to run. Please read [What it costs](#what-it-costs) before
-you start a team.
+A team uses your model allowance every hour, with or without work to do.
+Please read [What it costs](#what-it-costs) before you start one.
 
 ## What is here
 
@@ -85,7 +84,7 @@ you start a team.
    provider's column in `models.json` and name the provider in
    `kit.local.json`.
 
-5. **Run the dry run.** It needs none of the above except Python and git:
+5. **Run the dry runs.** They need none of the above except Python and git:
 
        py -3 tests\test_gate.py
        py -3 tests\test_ask_model.py
@@ -286,7 +285,7 @@ what OpenBot does is missing.
   role files give the fallback (reply with exactly `[[no-update]]`), and the
   runner tells each agent to use it.
 
-Adapters for other harnesses are very welcome.
+Adapters for other harnesses are welcome.
 
 ## Without OpenBot
 
@@ -433,7 +432,8 @@ To mix providers, set single tiers in `kit.local.json`:
     "models": {"standard": "your-cheaper-model-id"}
 
 QA is on the same tier as the Coder on purpose. Its independence comes from
-its role and from coming to the task fresh, not from being a different model.
+its role and from coming to the task fresh, so it does not need a different
+model.
 
 **The AI playtester** is separate from the agents. It is a script,
 `tools/ai_player/ask_model.py`, that asks a model for one decision at a time.
@@ -482,8 +482,6 @@ Art and Audio role is idle until you hand it a brief.
 
 ## What it costs
 
-Please do not skip this one.
-
 - A team is six agents, and three of them (Coder, QA, Producer) run on a
   schedule. The default is hourly as a safety net, plus a run on every
   handoff. Most scheduled runs find nothing to do and end at once, but they
@@ -518,8 +516,8 @@ finishes. **Resume** removes the file and starts the Coder if a task is ready.
 
 ## Changing the kit
 
-Read `AGENTS.md` first. It has the one rule that is not optional: the
-security scan runs before every commit and every push.
+Read `AGENTS.md` first. Its first rule is that the security scan runs before
+every commit and every push.
 
 Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
 `ask_model.py`, `kit_config.py`, `tools/runner/` or the scan:
