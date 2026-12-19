@@ -126,7 +126,9 @@ def wait_for(cond, seconds):
 
 def main():
     keep = "--keep" in sys.argv
-    root = Path(tempfile.mkdtemp(prefix="studiokit_runner_"))
+    # resolve(): the temp folder can have a Windows short name (RUNNER~1), and the
+    # kit prints full names. The paths below are compared with what it prints.
+    root = Path(tempfile.mkdtemp(prefix="studiokit_runner_")).resolve()
     print(f"Throwaway folder: {root}")
     # Never reach the real OpenBot, and never read this computer's own settings.
     os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-runner")
