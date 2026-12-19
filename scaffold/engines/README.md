@@ -7,7 +7,7 @@ A new game repo is two folders laid on top of each other:
     scaffold/engines/<name>/   one engine: the project, its launcher, its test
                                runner, and the rules that only fit that engine
 
-`py -3 new_game.py <slug> --name "..." --engine <name>` picks the second one.
+`py -3 new_game.py <slug> --name "<Name>" --engine <name>` picks the second one.
 The default is `godot`.
 
 | Template | What it is | Needs |
@@ -28,7 +28,7 @@ in the kit's own tests, so it is known to work.
         gitattributes     optional: rules added under the shared .gitattributes
         roles/            optional: what each agent role must know about this engine
 
-The folder name is the template's name: lowercase words joined by hyphens.
+The folder name is the template's name. Use lowercase words joined by hyphens.
 
 ### engine.json
 
@@ -48,8 +48,8 @@ The folder name is the template's name: lowercase words joined by hyphens.
 | `copy_ignore` | Optional. File or folder names never copied into a game, such as an engine's cache folder. |
 
 The two gate commands land in the game's `tools/studio/studio.config.json`.
-They run through the shell with the worktree as the current folder. The gate
-does not know or care what they start.
+They run through the shell with the worktree as the current folder, so they
+can start any program.
 
 ### files/
 
@@ -80,7 +80,7 @@ The shared files leave named places for engine text, written
     Text for the Commands section of AGENTS.md.
 
     <!-- section: main_checkout -->
-    ...
+    Text for the main checkout bullet of AGENTS.md.
 
 Text above the first marker is a note for whoever edits the file. Every
 section below must be there, and no others.
@@ -95,7 +95,7 @@ section below must be there, and no others.
 | `rule_feel` | `AGENTS.md`, rule 8 | How the designer gets to see and tune the game. Start it `8. `. |
 | `conventions` | `AGENTS.md`, Code conventions | Bullets: typing, naming, comments. |
 | `tests` | `AGENTS.md`, Tests | Bullets: what a test is, and what makes the runner fail one. |
-| `gotchas` | `AGENTS.md`, Gotchas | Bullets: traps this engine has already sprung. |
+| `gotchas` | `AGENTS.md`, Gotchas | Bullets: problems already found with this engine. |
 | `playtest_rules` | `docs/playtest_hooks.md`, part 1 | How the harness reaches the rules without the presentation. |
 | `playtest_policy` | `docs/playtest_hooks.md`, part 2 | The policy class in this engine's language, then the bot and AI policies. |
 | `playtest_harness` | `docs/playtest_hooks.md`, part 3 | One line: the harness file, leading into the argument list. |
@@ -139,5 +139,5 @@ because of how this engine behaves.
    tests can run with nothing installed beyond Python.
 
 A template whose engine cannot run in the kit's tests, such as `godot`, is
-still generated and checked for leftovers there. Its real check is
+still generated there and checked for unfilled placeholders. Its real check is
 `new_game.py` on a computer that has the engine.

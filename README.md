@@ -27,11 +27,11 @@ Read this part first. The kit is opinionated and it expects a certain setup.
   The gate itself is plain Python and may run elsewhere, but nothing else has
   been tried on macOS or Linux.
 - **A game engine, or none.** Every game starts from an engine template. The
-  kit has two. `godot` is a Godot 4.7 project in GDScript, and is the one the
-  kit grew up on. `python` is a headless game in plain Python, and needs
-  nothing installed beyond the Python the kit already uses. The gate does not
-  care what it guards, so another engine is one more template. See
-  [Engine templates](#engine-templates).
+  kit has two. `godot` is a Godot 4.7 project in GDScript, and is the template
+  the kit was first built for. `python` is a headless game in plain Python,
+  and needs nothing installed beyond the Python the kit already uses. The gate
+  runs whatever commands a template names, so another engine is one more
+  template. See [Engine templates](#engine-templates).
 - **Python 3.11 or newer** (the `py` launcher) and **git**. `gh` is optional.
   Godot 4.7 only if you make Godot games.
 - **Something to run the agents.** The kit was built on
@@ -164,7 +164,7 @@ A `python` game gets instead, from `scaffold/engines/python/files/`:
 
 ## Engine templates
 
-An engine template is a folder under `scaffold/engines/`. It holds four things:
+An engine template is a folder under `scaffold/engines/`. It holds:
 
 - `files/`: the project, its launcher and its test runner.
 - `engine.json`: the commands the gate runs in a task worktree
@@ -181,14 +181,15 @@ To add one, copy `scaffold/engines/python/`, replace what is in it, and run:
     py -3 engines.py
     py -3 new_game.py try-it --name "Try It" --engine <name> --dest <a scratch folder>
 
-`engines.py` says what a template is missing. `new_game.py` prints
+`engines.py` lists what a template is missing. `new_game.py` prints
 `"check": "tests passed"` when the new repo runs its own tests.
 `scaffold/engines/README.md` has every key and section, and what a template
 must give a game: a test command that fails loudly, rules that run headless,
-one seeded source of randomness, and a policy interface for player decisions.
+one seeded source of randomness, a policy interface for player decisions, and
+one passing test.
 
-The engine is fixed when the game is made. It is recorded in the game's
-`tools/studio/studio.config.json`.
+A game keeps the engine it was made with. `new_game.py` records it in the
+game's `tools/studio/studio.config.json`.
 
 ## The inbox
 

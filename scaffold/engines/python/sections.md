@@ -80,7 +80,7 @@ The rules call `policy.decide("<decision>", view, options)`, which finds the
 method and refuses an answer that was not on offer (`game/core/policy.py`).
 
 - `BotPolicy(PlayPolicy)` is the scripted bot. The scaffold's one picks any
-  legal option by seed; teach it to play first. It is the balance instrument,
+  legal option by seed. Teach it to play first. It is the balance instrument,
   and the fallback when the AI's answer is unusable.
 - `AiPolicy(BotPolicy)` overrides the decisions worth asking a model about,
   and calls `super()` for the rest and on any failure.
