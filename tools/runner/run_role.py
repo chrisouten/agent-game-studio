@@ -19,7 +19,9 @@ team whose repo is in the STUDIO_REPO environment variable is used.
 
 As the gate's wake command (harness "command"), it needs no arguments at all:
 
-    "wake_command": "py -3 \\"<kit>\\\\tools\\\\runner\\\\run_role.py\\""
+    "wake_command": "pyw -3 \\"<kit>\\\\tools\\\\runner\\\\run_role.py\\""
+
+(`pyw`, so that no terminal window opens each time a role is woken.)
 
 The gate puts the role, the routine and the reason in STUDIO_WAKE_ROLE,
 STUDIO_WAKE_ROUTINE and STUDIO_WAKE_REASON, and the game in STUDIO_REPO.

@@ -22,6 +22,10 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
 PY = sys.executable
+# For the runs the gate starts: the same Python with no console, so the test
+# opens no terminal windows on Windows.
+PYW = Path(PY).with_name("pythonw.exe")
+WAKE_PY = str(PYW) if sys.platform == "win32" and PYW.exists() else PY
 RUNNER = KIT / "tools" / "runner" / "run_role.py"
 SETUP = KIT / "tools" / "runner" / "setup_team.py"
 checks = 0
@@ -230,6 +234,8 @@ def main():
               and out["roles"]["qa"] == {"agent": "by-stdin", "model": "stand-in-strong"}
               and out["roles"]["producer"] == {"agent": "by-file", "model": tiers["standard"]},
               "each role gets its agent, and that agent's own model for its tier when it has one")
+        check(sys.platform != "win32" or cfg["wake_command"].startswith("pyw -3 "),
+              "on Windows the wake command uses pyw, so waking a role opens no terminal window")
         check(cfg["harness"] == "command" and "run_role.py" in cfg["wake_command"] and "--game dry-run" in cfg["wake_command"]
               and out["gate"]["changed"] == ["wake_command"] and out["gate"]["commit"].startswith("committed "),
               "the game's wake command becomes the runner")
@@ -258,7 +264,7 @@ def main():
         out = run_json(setup_args)
         check(out.get("ok") and out["gate"]["changed"] == [], "setting the team up twice changes nothing the second time")
         # From here the gate must start this test's Python, whatever `py -3` is on this computer.
-        set_config(wake_command=f'"{PY}" "{RUNNER}" --game dry-run')
+        set_config(wake_command=f'"{WAKE_PY}" "{RUNNER}" --game dry-run')
 
         print("== one run of one role")
         out = runner("--game", "dry-run", "--role", "coder", "--dry-run")

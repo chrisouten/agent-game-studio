@@ -52,10 +52,13 @@ def stop(message, **extra):
 
 
 def runner_command(slug, windowless=False):
+    """The command line that runs the runner for this game. `windowless` is for
+    a run nobody starts by hand (the gate's wake, a timer): on Windows `pyw`
+    has no console, so no terminal window opens on the designer's screen."""
     script = KIT / "tools" / "runner" / "run_role.py"
     if sys.platform == "win32":
         return f'{"pyw" if windowless else "py"} -3 "{script}" --game {slug}'
-    return f'python3 "{script}" --game {slug}'
+    return f'python3 "{script}" --game {slug}'  # off Windows there is no `py` launcher
 
 
 def set_gate_config(repo, harness, wake_command):
@@ -211,7 +214,7 @@ def main():
         finally:
             run_role.release(ws)
 
-    wake_command = runner_command(a.slug) if cfg["harness"] == "command" else None
+    wake_command = runner_command(a.slug, windowless=True) if cfg["harness"] == "command" else None
     changed = set_gate_config(repo, cfg["harness"], wake_command)
     gate = {"harness": cfg["harness"], "wake_command": wake_command, "changed": changed}
     if changed:
