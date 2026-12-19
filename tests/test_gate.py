@@ -32,9 +32,13 @@ def check(cond, msg):
     return cond
 
 
+# Started from a parent with no console, a program started without this gets a terminal window of its own.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+
 def run(cmd, cwd, env=None, ok=None):
     r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", env=env)
+                       errors="replace", env=env, creationflags=NO_WINDOW)
     if ok is not None and (r.returncode == 0) != ok:
         print(f"  unexpected exit {r.returncode}: {' '.join(map(str, cmd))}\n{r.stdout}\n{r.stderr}")
     return r

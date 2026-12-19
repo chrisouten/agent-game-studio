@@ -26,6 +26,8 @@ PY = sys.executable
 # opens no terminal windows on Windows.
 PYW = Path(PY).with_name("pythonw.exe")
 WAKE_PY = str(PYW) if sys.platform == "win32" and PYW.exists() else PY
+# Started from a parent with no console, a program started without this gets a terminal window of its own.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 RUNNER = KIT / "tools" / "runner" / "run_role.py"
 SETUP = KIT / "tools" / "runner" / "setup_team.py"
 checks = 0
@@ -106,7 +108,7 @@ def check(cond, msg):
 
 def run(cmd, cwd=KIT, env=None):
     return subprocess.run([str(c) for c in cmd], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", env=env)
+                          errors="replace", env=env, creationflags=NO_WINDOW)
 
 
 def run_json(cmd, cwd=KIT, env=None):
@@ -349,7 +351,7 @@ def main():
         (root / "HOLD-coder").touch()
         before = len(records("coder"))
         first = subprocess.Popen([PY, str(RUNNER), "--game", "dry-run", "--role", "coder"], cwd=str(KIT),
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
         lock = ws / "coder" / ".runner" / "run.lock"
         check(wait_for(lock.exists, 20), "a run takes the role's lock")
         out = runner("--game", "dry-run", "--role", "coder")

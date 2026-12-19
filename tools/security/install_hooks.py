@@ -13,8 +13,9 @@ before the scanner existed:
     pre-push     scans every commit about to leave this computer
 
 Each hook runs tools/security/scan.py from the worktree being committed, or,
-on a branch that does not have it, a copy kept beside the hooks. If no Python
-can be found the hook stops the commit: a scan that cannot run is a failure.
+on a branch that does not have it, a copy kept beside the hooks. It looks for
+Python as `py -3`, then `python3`, then `python`. If none is found the hook
+stops the commit: a scan that cannot run is a failure.
 
 It also makes an empty private terms list at .git/info/security-scan-private.txt
 if there is none. Put your user name, real name, email addresses and private
@@ -45,7 +46,8 @@ if [ ! -f "$scan" ]; then
   echo "security scan: the scanner is missing. Run: py -3 tools/security/install_hooks.py" >&2
   exit 1
 fi
-for py in python3 python "py -3"; do
+# "py -3" first: on Windows it is the user's own Python, where plain "python" can be another program's.
+for py in "py -3" python3 python; do
   if $py -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
     exec $py "$scan" {mode}
   fi
@@ -72,8 +74,12 @@ def unix(path):
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0  # never open a terminal window for git
+
+
 def git(args):
-    r = subprocess.run(["git"] + args, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(["git"] + args, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=NO_WINDOW)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip())
     return r.stdout.strip()
@@ -89,7 +95,7 @@ def main():
         common = Path(git(["rev-parse", "--git-common-dir"]))
         common = common if common.is_absolute() else (HERE / common).resolve()
         custom = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=str(HERE), capture_output=True,
-                                text=True).stdout.strip()
+                                text=True, creationflags=NO_WINDOW).stdout.strip()
     except (RuntimeError, OSError) as e:
         return stop(f"This is not a git clone, or git is not installed: {e}")
     if custom:
