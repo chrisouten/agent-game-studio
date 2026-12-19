@@ -126,8 +126,10 @@ gave with its reason.
 
 ## The agent command
 
-The kit has no agent of its own. You give the command that starts one, in
-`kit.local.json`, as a list of arguments:
+The kit has no agent of its own. You give the command that starts one under
+`agents` in `kit.local.json`, as a list of arguments. This is the same setting
+`tools/runner` uses to run a team with no OpenBot, so an entry you already
+have there works here, and `role_agents` picks a role's agent here too.
 
     "agent": "claude",
     "agents": {

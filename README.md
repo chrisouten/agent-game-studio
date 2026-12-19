@@ -34,9 +34,10 @@ The kit was built on one setup and expects it:
 - **Python 3.11 or newer** (the `py` launcher) and **git**. `gh` is optional.
   Godot 4.7 only if you make Godot games.
 - **Something to run the agents.** The kit was built on
-  [OpenBot](#harnesses) and works best there today. It also has a setting for
-  running your own command when a role should wake up, and a setting for no
-  harness at all. See [Harnesses](#harnesses) for what each one gives you.
+  [OpenBot](#harnesses) and works best there today. Without it, the kit's own
+  runner starts each role on a command-line coding agent such as Claude Code
+  or Codex. See [Harnesses](#harnesses) for what each way gives you, and
+  [Without OpenBot](#without-openbot) for the setup.
 - **A model subscription or API key.** Any provider your harness supports.
   The kit names three model tiers and you say which model each one means.
   See [Models and providers](#models-and-providers).
@@ -57,13 +58,14 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `skills/` | `work-task`, `review-task`, `write-brief`, `write-questions`, `designer-answers-processing`, `run-playtest`, `make-scene-art`, `spin-up-game`, `install-kit-skills-on-agents`. Each is a folder with a `SKILL.md`. |
 | `routines.json` | Each role's model tier, skills and schedules. |
 | `models.json` | Which model each tier means, per provider. |
-| `kit_config.py`, `kit.local.example.json` | This computer's own settings: where games live, which harness, which provider. |
+| `kit_config.py`, `kit.local.example.json` | This computer's own settings: where games live, which harness, which provider, and the command line of each agent the runner may start. |
+| `tools/runner/` | For running a team with no OpenBot. `run_role.py` runs one role once on a command-line coding agent. `setup_team.py` sets a game's team up for it. See [Without OpenBot](#without-openbot). |
 | `games/<slug>/` | One game's own additions, so its team can be rebuilt exactly. `games/example-game/` shows the shape. |
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
 | `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
-| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. |
+| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. |
 | `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). |
 
 ## Setting up
@@ -94,6 +96,7 @@ Please read [What it costs](#what-it-costs) before you start one.
        py -3 tests\test_gate.py
        py -3 tests\test_engines.py
        py -3 tests\test_ask_model.py
+       py -3 tests\test_runner.py
        py -3 tests\test_security_scan.py
        py -3 tests\test_evals.py
 
@@ -101,21 +104,30 @@ Please read [What it costs](#what-it-costs) before you start one.
 
        py -3 tools/security/install_hooks.py
 
-6. **Create the two studio agents** in your harness: the Game Manager, who
-   builds teams, and the studio Design Partner, who helps you get an idea to
-   a pitch. Their rules files come from:
+6. **Create the two studio agents** in OpenBot: the Game Manager, who builds
+   teams, and the studio Design Partner, who helps you get an idea to a
+   pitch. Their rules files come from:
 
        py -3 render_roles.py --studio-only --out <a folder>
 
-   `team.json` in that folder lists each one's model and skills.
+   `team.json` in that folder lists each one's model and skills. With no
+   OpenBot, skip this step: `setup_team.py` does the Game Manager's part, and
+   you write the pitch with any assistant you like.
 
 ## Starting a game
 
 With OpenBot, hand a pitch to the Game Manager and it follows the skill
-`spin-up-game`. By hand, or with another harness, it is two commands and
-then creating the agents `team.json` lists:
+`spin-up-game`.
+
+With command-line agents, it is two commands. [Without OpenBot](#without-openbot)
+walks through them:
 
     py -3 new_game.py lantern-shift --name "Lantern Shift" --pitch pitch.md
+    py -3 tools\runner\setup_team.py --name "Lantern Shift" --slug lantern-shift --repo <repo>
+
+With any other harness, render the team's files and create the agents
+`team.json` lists by hand:
+
     py -3 render_roles.py --name "Lantern Shift" --slug lantern-shift --repo <repo> --out <shared folder>\team
 
 `new_game.py` prints the repo path and the shared folder. Each agent gets its
@@ -298,24 +310,173 @@ and that is the `harness` setting (`kit.local.json` for new games,
 | `harness` | What the gate does on a handoff | What you need |
 |---|---|---|
 | `openbot` | Starts the next role's routine through OpenBot's Local scripts API. The inbox page messages the Producer the same way. | OpenBot running, with **Local scripts** turned on for the Coder, QA and Producer (the agent's settings, Permissions). |
-| `command` | Runs `wake_command` from `studio.config.json` and does not wait for it. The role, the reason and the repo arrive as environment variables (`STUDIO_WAKE_ROLE`, `STUDIO_WAKE_REASON`, `STUDIO_REPO` and others, listed in `studio_task.py`). | A command of your own that starts that role's agent, for example a script that runs a coding agent's command line with the role's `AGENTS.md`. |
-| `none` | Nothing. Each role finds its work on its own schedule. | Something that runs each role on a timer, such as Task Scheduler. Handoffs then take as long as the timer. |
+| `command` | Runs `wake_command` from `studio.config.json` and does not wait for it. The role, the reason and the repo arrive as environment variables (`STUDIO_WAKE_ROLE`, `STUDIO_WAKE_REASON`, `STUDIO_REPO` and others, listed in `studio_task.py`). | The kit's runner, `tools/runner/run_role.py`, which starts that role on a command-line coding agent. `setup_team.py` sets it as the wake command. A command of your own works too. |
+| `none` | Nothing. Each role finds its work on its own schedule. | Something that runs each role on a timer. `setup_team.py` writes the Task Scheduler commands that call the runner. Handoffs then take as long as the timer. |
 
 Set `"wake": false` in a game's `studio.config.json` to turn waking off for
 that game whatever the harness.
 
-**Where the kit still assumes OpenBot.** Four parts do:
+**What only works with OpenBot.** The runner covers what the gate needs: a
+workspace, the rules, the skills, and a run when there is work. The rest of
+what OpenBot does is missing.
 
-- `skills/spin-up-game` and `skills/install-kit-skills-on-agents` use
-  OpenBot's tools to create agents, channels, routines and skills. On another
-  harness you do those steps by hand from `team.json`.
-- The role files mention a `routine_no_update` tool for ending a quiet run.
-  Each mention also gives the fallback (reply with exactly `[[no-update]]`).
-- The Game Manager and Art and Audio roles keep a small registry and a shared
-  quota in OpenBot's shared data tables.
-- `computerUse` in `routines.json` is an OpenBot setting.
+- **No channel and no chat.** In OpenBot a team has a channel, and you can
+  talk to any role, also from your phone. With the runner a role's reply goes
+  to its run log and nowhere else. You read it with `run_role.py --last`.
+  Where a role file says to post in the game's channel, nothing carries that
+  post. No work is lost, because tasks, questions and answers all travel
+  through the gate and the inbox page. You have to go and read the
+  Producer's digest yourself.
+- **No Game Manager.** `skills/spin-up-game` and
+  `skills/install-kit-skills-on-agents` use OpenBot's tools to create agents,
+  channels, routines and skills. `setup_team.py` does the same job for
+  command-line agents. On any other harness you do those steps by hand from
+  `team.json`.
+- **No shared tables.** The Game Manager's list of games and the Art and
+  Audio role's daily voice quota are rows in OpenBot's shared data tables.
+  Without them, you keep track of your games, and the voice quota is not
+  counted across games.
+- **Only the Coder, QA and Producer have been run through the runner,** and
+  almost always with a stand-in agent in the tests. The one real run so far
+  was the Coder on Claude Code, with one small task, on Windows. Codex has
+  had no real run. The Playtester, Art and Audio and the Design Partner get
+  a workspace and can be started with `--message`, but nobody has tried them
+  that way yet.
+- **Some settings in `routines.json` are OpenBot's:** `computerUse`,
+  `runIn`, `limitPolicy` and `missedPolicy`. The runner ignores them. A
+  `linked` schedule ("run when that other routine ends") needs no timer: the
+  gate's wake does that job, and the timer uses the `fallback_schedule`.
+- **`routine_no_update`** is an OpenBot tool for ending a quiet run. The
+  role files give the fallback (reply with exactly `[[no-update]]`), and the
+  runner tells each agent to use it.
 
 Adapters for other harnesses are welcome.
+
+## Without OpenBot
+
+You can run the Coder, QA and the Producer on a command-line coding agent.
+The kit's runner, `tools/runner/run_role.py`, starts one run of one role: it
+gives the role a workspace folder with its `AGENTS.md` and its skills, then
+starts the agent there with the routine's instruction. The gate calls it at
+every handoff, and Task Scheduler can call it on a timer.
+
+**1. Install the agent's command line and sign in to it.** Run it once by
+hand so you know it answers. The kit never sees a key or a login. A sign-in
+can run out. A run that nobody watches then fails, and you only see it in
+the role's log under `.runner\logs`. Claude Code has `claude setup-token`, a
+long-lived sign-in for unattended runs.
+
+**2. Tell the kit how to start it.** In `kit.local.json`:
+
+    "harness": "command",
+    "agent": "claude",
+    "agents": {
+      "claude": ["claude", "-p", "{prompt}", "--model", "{model}", "--effort", "{effort}",
+                 "--permission-mode", "bypassPermissions", "--add-dir", "{repo}", "{worktrees}", "{shared}"]
+    }
+
+Each entry under `agents` is the command line for one unattended run, as a
+list of arguments. The runner fills in the parts in braces: `{prompt}`,
+`{model}` (the role's tier, from `models.json`), `{effort}`, `{repo}`,
+`{worktrees}`, `{shared}`, `{workspace}` and a few more, listed in
+`kit_config.py`. If the command has no `{prompt}`, the prompt is written to
+the agent's standard input, or to a file if the command has `{prompt_file}`.
+
+That entry is for Claude Code. `kit.local.example.json` also has one for
+OpenAI's Codex:
+
+    "codex": {
+      "command": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "danger-full-access",
+                  "--model", "{model}", "-"],
+      "models": {"strong": "<a model id>", "standard": "<a model id>"}
+    }
+
+An agent's own `models` are its ids for the tiers, so two agents from
+different providers can share one team. To put one role on another agent:
+
+    "role_agents": {"qa": "codex"}
+
+Any other agent works the same way, if it can take a prompt and run with
+nobody watching. The two examples were checked against Claude Code 2.1 and
+Codex CLI 0.154. Flags change, so if a run does not start, check
+`claude --help` or `codex exec --help`.
+
+**Both examples let the agent run commands and change files without
+asking.** Nobody is there to ask, and a role has to run the gate, git and the
+game's tests. So the agent can do whatever your user account can. The role
+files say where it may write, and the gate guards `main`, but those are
+rules the agent can break. Both tools have tighter settings (permission rules
+in Claude Code, a sandbox in Codex). If you use them, the agent still has to
+write to the game's repo, its worktrees folder, the game's shared folder and
+the gate's lock file in your home folder (`lock_path` in
+`studio.config.json`), and it needs the network to push.
+
+**3. Create the game and its team.**
+
+    py -3 new_game.py lantern-shift --name "Lantern Shift" --pitch pitch.md
+    py -3 tools\runner\setup_team.py --name "Lantern Shift" --slug lantern-shift --repo <repo>
+
+`new_game.py` prints the repo path. For a template other than Godot, add
+`--engine` to it, for example `--engine python`. `setup_team.py` reads the
+engine from the repo, so its command stays the same. It then:
+
+- renders the team's files into `<shared folder>\lantern-shift\team`,
+- checks that each role's agent is set up and its program is installed,
+- gives each role a workspace in `<shared folder>\lantern-shift\workspaces`,
+- sets the runner as the game's `wake_command` and commits that one change
+  on the game's `main`,
+- writes `timers.cmd` into the team folder. It does not run it.
+
+Run `setup_team.py` again after you change a role file, a skill,
+`routines.json` or the game's own additions. It is safe to run twice.
+
+**4. Try one role.** The first command starts nothing. It prints the command
+line and the prompt the runner would use. The second is a real run and uses
+your model: with an empty queue the Coder should reply `[[no-update]]`.
+
+    py -3 tools\runner\run_role.py --game lantern-shift --role coder --dry-run
+    py -3 tools\runner\run_role.py --game lantern-shift --role coder
+
+**5. Start the work.** Ask the Producer for the first briefs:
+
+    py -3 tools\runner\run_role.py --game lantern-shift --role producer --message "Write the first briefs from design/pitch.md and queue them."
+
+From there the gate starts each role in turn. Queueing a brief starts the
+Coder, and its `submit` starts QA. The merge starts the Producer, and the
+Coder again if another task is ready. Questions come to you on the inbox page
+as before, and "Send to the team" starts the Producer through the same
+command.
+
+**6. Add the timers.** Run `timers.cmd` from the team folder. It creates one
+Task Scheduler task per routine, on the schedules in `routines.json`:
+hourly for the Coder, QA and the Producer, and the Producer's daily digest.
+With `"harness": "command"` they are the safety net: if a run dies, the next
+timed run picks the task up. With `"harness": "none"` they are the only
+thing that starts a role. `remove-timers.cmd` takes them away. Each timed
+run uses your model even when it finds nothing to do, so read
+[What it costs](#what-it-costs) before you add them.
+
+**Where things are**
+
+| What | Where |
+|---|---|
+| A role's workspace | `<shared folder>\<slug>\workspaces\<role>\`. `AGENTS.md`, a `CLAUDE.md` that points to it, and the skills under `.agents\skills\` and `.claude\skills\`. Brought up to date at the start of every run. |
+| What a role said | `.runner\logs\` in its workspace, one file per run. `run_role.py --game <slug> --role <role> --last` prints the latest. |
+| Every run, and every wake that did not start one | `<shared folder>\runner.log`, one line each. Look here first when nothing seems to happen: a woken run has no window to show an error in. |
+
+**Two runs of one role never overlap.** Each role has a lock in its
+workspace. If the gate wakes a role that is already running, the runner
+leaves a note, and the run that is going does one more run when it finishes.
+A timed run that finds the role busy ends and leaves no note. The runner
+stops a run after 180 minutes (`timeout_minutes` on the agent's entry changes
+that).
+
+**To talk to a role yourself,** open a terminal in its workspace folder and
+start your agent there the usual way. Its rules and skills are already in
+the folder. This is how you work with the Design Partner.
+
+**To pause a game,** drop an empty file at `tasks\STOP` in its repo, as
+always. To stop the timed runs as well, run `remove-timers.cmd`.
 
 ## Models and providers
 
@@ -356,6 +517,7 @@ Art and Audio role is idle until you hand it a brief.
 - **No key is ever written to a file.** The kit reads keys from environment
   variables only (`GEMINI_API_KEY`, and whichever variable `ai_player.json`
   names). OpenBot's local token is read from OpenBot's own folder at run time.
+  A command-line agent started by the runner uses its own login.
 - **Machine paths stay out of the repo.** They live in `kit.local.json`
   (gitignored) and in the `GODOT_DIR` environment variable.
 - **A security scan runs before every commit and every push** to this repo.
@@ -396,6 +558,10 @@ Art and Audio role is idle until you hand it a brief.
 - Start with one game. Watch a day of usage before you start a second.
 - To spend less: lengthen the intervals in `routines.json` before spin-up,
   put a cheaper model on the `standard` tier, or pause a game (below).
+- With command-line agents the same holds. Every timer in `timers.cmd` is a
+  run, also when it finds nothing to do. With `"harness": "command"` you can
+  leave the timers out and pay only for handoffs. No timed run then picks
+  up a task whose run died.
 - An AI playtest is one model call per decision. The default batch is three
   seeds, and anything larger needs your approval by the Playtester's rules.
 - Paid image generation is counted. `gen_image.py` refuses past 25 paid
@@ -421,12 +587,13 @@ Read `AGENTS.md` first. Its first rule is that the security scan runs before
 every commit and every push.
 
 Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
-`ask_model.py`, `new_game.py`, `render_roles.py`, the scan, or anything under
-`scaffold/` or `evals/`:
+`ask_model.py`, `new_game.py`, `render_roles.py`, `kit_config.py`, the scan,
+or anything under `tools/runner/`, `scaffold/` or `evals/`:
 
     py -3 tests\test_gate.py
     py -3 tests\test_engines.py
     py -3 tests\test_ask_model.py
+    py -3 tests\test_runner.py
     py -3 tests\test_security_scan.py
     py -3 tests\test_evals.py
 

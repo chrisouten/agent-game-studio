@@ -18,6 +18,27 @@ optional; a missing file means every default.
     models         tier -> model id, overriding models.json for this machine,
                    e.g. {"standard": "some-cheaper-model"}
 
+For running roles on a command-line coding agent (tools/runner/run_role.py;
+see README, "Without OpenBot"):
+
+    agents         name -> the command line that starts one run of that agent.
+                   A list of arguments, never one string, so nothing passes
+                   through a shell. Or an object: {"command": [...], "models":
+                   {tier: model id}, "timeout_minutes": n}, where "models" is
+                   this agent's own ids for the tiers.
+                   These are filled in, in any argument: {prompt} {prompt_file}
+                   {model} {effort} {workspace} {repo} {worktrees} {shared}
+                   {kit} {role} {agent_name} {game} {slug}. With neither
+                   {prompt} nor {prompt_file} in the command, the prompt is
+                   written to the agent's standard input.
+    agent          which of "agents" every role runs on
+                   (default: the only one, when there is only one)
+    role_agents    role -> agent name, for roles that run on another one,
+                   e.g. {"qa": "codex"}
+
+The file is kit.local.json unless the STUDIOKIT_CONFIG environment variable
+names another one (the tests do this, so they never read yours).
+
     py -3 kit_config.py        print the settings in effect
 """
 import json
@@ -26,7 +47,7 @@ import sys
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
-LOCAL = KIT / "kit.local.json"
+LOCAL = Path(os.environ.get("STUDIOKIT_CONFIG") or KIT / "kit.local.json")
 HARNESSES = ("openbot", "command", "none")
 
 
@@ -57,8 +78,46 @@ def load():
     models = raw.get("models") or {}
     if not isinstance(models, dict):
         raise ValueError(f'"models" in {LOCAL.name} must be an object of tier to model id.')
+    agents = _agents(raw.get("agents") or {})
+    agent = str(raw.get("agent") or (next(iter(agents)) if len(agents) == 1 else ""))
+    role_agents = raw.get("role_agents") or {}
+    if not isinstance(role_agents, dict):
+        raise ValueError(f'"role_agents" in {LOCAL.name} must be an object of role to agent name.')
+    for where, name in [("agent", agent)] + [(f'role_agents["{r}"]', str(n)) for r, n in role_agents.items()]:
+        if name and name not in agents:
+            raise ValueError(f'{where} in {LOCAL.name} names "{name}", which is not under "agents". '
+                             + (f'It has: {", ".join(sorted(agents))}.' if agents else '"agents" is empty.'))
     return {"projects_dir": projects, "harness": harness, "shared_dir": shared,
-            "provider": str(raw.get("provider") or ""), "models": models}
+            "provider": str(raw.get("provider") or ""), "models": models,
+            "agents": agents, "agent": agent,
+            "role_agents": {str(r): str(n) for r, n in role_agents.items()}}
+
+
+def _agents(raw):
+    """name -> {"command": [...], "models": {...}, "timeout_minutes": n or None}, checked."""
+    if not isinstance(raw, dict):
+        raise ValueError(f'"agents" in {LOCAL.name} must be an object of name to command.')
+    agents = {}
+    for name, spec in raw.items():
+        if str(name).startswith("_"):
+            continue  # a note to the reader, like "_about"
+        spec = {"command": spec} if isinstance(spec, list) else spec
+        if not isinstance(spec, dict):
+            raise ValueError(f'The agent "{name}" in {LOCAL.name} must be a list of arguments, or an object '
+                             'with "command". One string is not accepted: nothing passes through a shell.')
+        command = spec.get("command")
+        if not isinstance(command, list) or not command or not all(isinstance(x, str) and x for x in command):
+            raise ValueError(f'The agent "{name}" in {LOCAL.name} needs "command": a list of arguments, '
+                             'the program first, e.g. ["claude", "-p", "{prompt}"].')
+        models = spec.get("models") or {}
+        if not isinstance(models, dict):
+            raise ValueError(f'"models" of the agent "{name}" in {LOCAL.name} must be an object of tier to model id.')
+        timeout = spec.get("timeout_minutes")
+        if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0):
+            raise ValueError(f'"timeout_minutes" of the agent "{name}" in {LOCAL.name} must be a number above 0.')
+        agents[str(name)] = {"command": list(command), "models": {str(k): str(v) for k, v in models.items() if v},
+                             "timeout_minutes": timeout}
+    return agents
 
 
 def resolve_models(cfg, provider=""):
@@ -82,4 +141,6 @@ if __name__ == "__main__":
         sys.exit(1)
     print(json.dumps({"ok": True, "local_file": str(LOCAL) if LOCAL.exists() else None,
                       "projects_dir": str(c["projects_dir"]), "harness": c["harness"],
-                      "shared_dir": str(c["shared_dir"]), "provider": provider, "models": tiers}, indent=2))
+                      "shared_dir": str(c["shared_dir"]), "provider": provider, "models": tiers,
+                      "agent": c["agent"] or None, "agents": {k: v["command"] for k, v in c["agents"].items()},
+                      "role_agents": c["role_agents"]}, indent=2))

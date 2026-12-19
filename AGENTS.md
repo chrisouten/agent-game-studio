@@ -76,6 +76,7 @@ Run the dry runs. They need no Godot, no harness and no network:
     py -3 tests\test_gate.py
     py -3 tests\test_engines.py
     py -3 tests\test_ask_model.py
+    py -3 tests\test_runner.py
     py -3 tests\test_security_scan.py
     py -3 tests\test_evals.py
 

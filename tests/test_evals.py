@@ -69,7 +69,8 @@ class Bench:
         self.root = root
         self.local = root / "kit.local.json"
         stand_in = [PY, str(KIT / "evals" / "agents" / "stand_in.py")]
-        self.local.write_text(json.dumps({"agent": "stand-in", "agents": {
+        # The default agent is the broken one, so a run only works if "role_agents" is read for the Coder.
+        self.local.write_text(json.dumps({"agent": "broken", "role_agents": {"coder": "stand-in"}, "agents": {
             "stand-in": stand_in,
             "other-flags": stand_in + ["--verbose"],
             "sleeper": {"command": [PY, "-c", "import time; time.sleep(120)"], "timeout_minutes": 0.05},
@@ -232,6 +233,7 @@ def main():
         check(set(saved.get("cases", {})) == {"105-double", "110-triple"} and saved.get("case_set_sha")
               and saved.get("grader_sha") and saved.get("config_sha") and saved.get("judged") is False,
               "a baseline holds each case's result and the fingerprints a fair comparison needs")
+        check(saved.get("agent") == "stand-in", 'the Coder runs on the agent "role_agents" names for it, as in tools/runner')
         check('git commit --allow-empty -m "Eval: ' in r.get("record", "") and r["record"].endswith(' baseline"'),
               "the run prints the commit line that records it")
         r = got["candidate"]

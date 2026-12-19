@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+"""Dry run of the command-line runner with a stand-in agent. No model, no network, no OpenBot.
+
+    py -3 tests/test_runner.py [--keep]
+
+Builds a game from the scaffold in a temp folder, with its own settings file
+(STUDIOKIT_CONFIG, so yours is never read), sets its team up with
+tools/runner/setup_team.py, and runs roles with tools/runner/run_role.py. The
+"agent" is a small script that plays each role through the real gate: the
+Coder starts and submits a task, QA passes it, the Producer reads the status.
+The last part is the whole chain with nobody driving it: a queued brief wakes
+the Coder, its submit wakes QA, and the merge wakes the Producer.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parent.parent
+PY = sys.executable
+# For the runs the gate starts: the same Python with no console, so the test
+# opens no terminal windows on Windows.
+PYW = Path(PY).with_name("pythonw.exe")
+WAKE_PY = str(PYW) if sys.platform == "win32" and PYW.exists() else PY
+# Started from a parent with no console, a program started without this gets a terminal window of its own.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+RUNNER = KIT / "tools" / "runner" / "run_role.py"
+SETUP = KIT / "tools" / "runner" / "setup_team.py"
+checks = 0
+failures = []
+sys.path.insert(0, str(RUNNER.parent))
+import run_role  # noqa: E402  (for pid_alive; importing it reads no settings)
+
+# The stand-in agent. Its arguments are the record file, then what the runner
+# filled in: the role, the repo, the model, and how the prompt arrives.
+STAND_IN = r'''
+import json, os, subprocess, sys, time
+from pathlib import Path
+
+record, role, repo, model, how = sys.argv[1:6]
+if how == "arg":
+    prompt = sys.argv[6]
+elif how == "file":
+    prompt = Path(sys.argv[6]).read_text(encoding="utf-8")
+else:
+    prompt = sys.stdin.buffer.read().decode("utf-8")
+root = Path(record).parent
+started = time.time()
+while (root / ("HOLD-" + role)).exists():
+    time.sleep(0.1)
+if (root / "SLEEP").exists():
+    (root / "sleeper.pid").write_text(str(os.getpid()), encoding="utf-8")
+    time.sleep(120)
+
+
+def gate(*args):
+    r = subprocess.run([sys.executable, str(Path(repo) / "tools" / "studio" / "studio_task.py")] + list(args),
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        return json.loads(r.stdout)
+    except Exception:
+        return {"action": "unparseable", "message": r.stdout + r.stderr}
+
+
+did = []
+if "Routine:" in prompt and not (root / "NO-GATE").exists():
+    if role == "coder":
+        out = gate("next"); did.append(out.get("action"))
+        if out.get("action") == "start":
+            out = gate("start"); wt = Path(out["worktree"])
+            (wt / (out["slug"] + ".txt")).write_text("made by the stand-in coder\n", encoding="utf-8")
+            (wt / "TASK_REPORT.md").write_text(
+                "## Summary\nThe file for " + out["slug"] + " exists.\n\n## Changes\n- one file\n\n"
+                "## Designer checks\nNone\n\n## Issues\nNone\n\n## Follow-ups\nNone\n", encoding="utf-8")
+            out = gate("submit"); did.append(out.get("action"))
+    elif role == "qa":
+        out = gate("next", "--role", "qa"); did.append(out.get("action"))
+        if out.get("action") == "review":
+            out = gate("verdict", "pass", "--notes", "The file is there."); did.append(out.get("action"))
+    elif role == "producer":
+        out = gate("status"); did.append("completed=%s" % out.get("completed"))
+skills = {base: sorted(p.name for p in Path(base).iterdir()) if Path(base).is_dir() else []
+          for base in (".agents/skills", ".claude/skills")}
+with open(record, "a", encoding="utf-8") as f:
+    f.write(json.dumps({"role": role, "model": model, "how": how, "cwd": os.getcwd(), "prompt": prompt,
+                        "did": did, "started": started, "ended": time.time(),
+                        "studio_task": os.environ.get("STUDIO_TASK"), "wake_role": os.environ.get("STUDIO_WAKE_ROLE"),
+                        "agents_md": Path("AGENTS.md").read_text(encoding="utf-8") if Path("AGENTS.md").exists() else None,
+                        "claude_md": Path("CLAUDE.md").read_text(encoding="utf-8") if Path("CLAUDE.md").exists() else None,
+                        "skills": skills}) + "\n")
+quiet = not did or did[-1] in ("idle", "wait")
+print("[[no-update]]" if quiet and "Routine:" in prompt else "The stand-in " + role + " did: " + ", ".join(map(str, did)))
+'''
+
+
+def check(cond, msg):
+    global checks
+    checks += 1
+    if not cond:
+        failures.append(msg)
+        print(f"  !! FAIL: {msg}")
+    return cond
+
+
+def run(cmd, cwd=KIT, env=None):
+    return subprocess.run([str(c) for c in cmd], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=env, creationflags=NO_WINDOW)
+
+
+def run_json(cmd, cwd=KIT, env=None):
+    r = run(cmd, cwd, env)
+    try:
+        out = json.loads(r.stdout)
+    except Exception:
+        out = {"ok": False, "action": "unparseable", "message": r.stdout + r.stderr}
+    out["_code"] = r.returncode
+    return out
+
+
+def wait_for(cond, seconds):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if cond():
+            return True
+        time.sleep(0.2)
+    return bool(cond())
+
+
+def main():
+    keep = "--keep" in sys.argv
+    # resolve(): the temp folder can have a Windows short name (RUNNER~1), and the
+    # kit prints full names. The paths below are compared with what it prints.
+    root = Path(tempfile.mkdtemp(prefix="studiokit_runner_")).resolve()
+    print(f"Throwaway folder: {root}")
+    # Never reach the real OpenBot, and never read this computer's own settings.
+    os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-runner")
+    settings = root / "kit.local.json"
+    os.environ["STUDIOKIT_CONFIG"] = str(settings)
+    # The plain Python template's launcher starts this Python, as tests/test_engines.py has it.
+    os.environ["STUDIO_PYTHON"] = PY
+    for name in [k for k in os.environ if k.startswith("STUDIO_WAKE_")] + ["STUDIO_REPO", "STUDIO_TASK"]:
+        os.environ.pop(name, None)
+    shared = root / "shared"
+    record = root / "runs.jsonl"
+    stand_in = root / "stand_in_agent.py"
+    stand_in.write_text(STAND_IN, encoding="utf-8")
+    front = [PY, str(stand_in), str(record), "{role}", "{repo}", "{model}"]
+    base = {"projects_dir": str(root), "shared_dir": str(shared), "provider": "anthropic", "harness": "command",
+            "agent": "by-argument",
+            "agents": {"_about": "a note, not an agent",
+                       "by-argument": front + ["arg", "{prompt}"],
+                       "by-stdin": {"command": front + ["stdin"], "models": {"strong": "stand-in-strong"}},
+                       "by-file": front + ["file", "{prompt_file}"]},
+            "role_agents": {"qa": "by-stdin", "producer": "by-file"}}
+
+    def write_settings(**changes):
+        settings.write_text(json.dumps(dict(base, **changes), indent=2), encoding="utf-8")
+
+    def records(role=None):
+        if not record.exists():
+            return []
+        rows = [json.loads(ln) for ln in record.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        return [r for r in rows if role in (None, r["role"])]
+
+    def runner(*args, env=None):
+        return run_json([PY, RUNNER, *args], env=env)
+
+    def no_runs_going():
+        return not list(shared.glob("*/workspaces/*/.runner/run.lock"))
+
+    try:
+        print("== this computer's agents setting")
+        write_settings()
+        out = run_json([PY, KIT / "kit_config.py"])
+        check(out.get("ok") and out.get("local_file") == str(settings) and out.get("agent") == "by-argument"
+              and sorted(out.get("agents", {})) == ["by-argument", "by-file", "by-stdin"]
+              and out.get("role_agents") == {"qa": "by-stdin", "producer": "by-file"},
+              "kit_config reads the agents from the file STUDIOKIT_CONFIG names")
+        write_settings(agents={"one-string": "claude -p {prompt}"}, agent="", role_agents={})
+        out = run_json([PY, KIT / "kit_config.py"])
+        check(out["_code"] == 1 and "list of arguments" in out.get("message", ""),
+              "an agent command given as one string is refused: nothing passes through a shell")
+        write_settings(role_agents={"qa": "nobody"})
+        out = run_json([PY, KIT / "kit_config.py"])
+        check(out["_code"] == 1 and "nobody" in out.get("message", ""), "a role given an agent that does not exist is refused")
+        write_settings(agents={"only": front + ["stdin"]}, agent="", role_agents={})
+        out = run_json([PY, KIT / "kit_config.py"])
+        check(out.get("ok") and out.get("agent") == "only", "with one agent set up, it is the one every role runs on")
+        write_settings()
+        tiers = run_json([PY, KIT / "kit_config.py"])["models"]
+
+        print("== a game, and its team set up for the runner")
+        made = run_json([PY, KIT / "new_game.py", "dry-run", "--name", "Dry Run", "--dest", root, "--no-check"])
+        repo = Path(made.get("repo", root / "missing"))
+        check(made.get("ok") and made.get("harness") == "command", "new_game.py makes the game with the command harness")
+        cfg_path = repo / "tools" / "studio" / "studio.config.json"
+        gate_env = dict(os.environ, STUDIO_TASK="1")
+
+        def set_config(**changes):
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg.update(changes)
+            cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+            run(["git", "add", "-A"], repo, gate_env)
+            run(["git", "commit", "-m", "test: config"], repo, gate_env)
+            (repo / "tools" / "studio" / "wake.json").unlink(missing_ok=True)
+
+        def gate(*args):
+            return run_json([PY, repo / "tools" / "studio" / "studio_task.py", *args], cwd=repo)
+
+        def brief(name):
+            p = root / name
+            p.write_text(f"---\npriority: 100\n---\n\n# {name}\n\n## Goal\nA file exists.\n\n"
+                         "## Requirements\n- it exists\n\n## Verification\n- the check passes\n", encoding="utf-8")
+            return str(p)
+
+        (repo / "verify.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+        set_config(verify_cmd=f'"{PY}" verify.py', worktree_init_cmd="", push=False, lock_path=str(root / "coding.lock"))
+        setup_args = [PY, SETUP, "--name", "Dry Run", "--slug", "dry-run", "--repo", repo]
+
+        write_settings(harness="openbot")
+        out = run_json(setup_args)
+        check(out["_code"] == 1 and "openbot" in out.get("message", ""), "setup_team.py leaves an OpenBot studio alone")
+        write_settings(agents={"absent": ["no-such-agent-program-xyz", "{prompt}"]}, agent="absent", role_agents={})
+        out = run_json(setup_args)
+        check(out["_code"] == 1 and len(out.get("problems", [])) == 3 and "PATH" in out["problems"][0]
+              and json.loads(cfg_path.read_text(encoding="utf-8"))["wake_command"] == "",
+              "setup_team.py stops when an agent's program is not installed, before it touches the game")
+        write_settings()
+        out = run_json(setup_args)
+        team_path = shared / "dry-run" / "team" / "team.json"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        check(out.get("ok") and Path(out.get("team", "")) == team_path and team_path.exists(), "setup_team.py renders the team")
+        check(out.get("roles", {}).get("coder") == {"agent": "by-argument", "model": tiers["strong"]}
+              and out["roles"]["qa"] == {"agent": "by-stdin", "model": "stand-in-strong"}
+              and out["roles"]["producer"] == {"agent": "by-file", "model": tiers["standard"]},
+              "each role gets its agent, and that agent's own model for its tier when it has one")
+        check(sys.platform != "win32" or cfg["wake_command"].startswith("pyw -3 "),
+              "on Windows the wake command uses pyw, so waking a role opens no terminal window")
+        check(cfg["harness"] == "command" and "run_role.py" in cfg["wake_command"] and "--game dry-run" in cfg["wake_command"]
+              and out["gate"]["changed"] == ["wake_command"] and out["gate"]["commit"].startswith("committed "),
+              "the game's wake command becomes the runner")
+        check(run(["git", "status", "--porcelain"], repo).stdout.strip() == ""
+              and cfg["protected_paths"] == ["tasks/", "tools/studio/"] and cfg["lock_path"] == str(root / "coding.lock"),
+              "that change is committed, and nothing else in the gate's settings moved")
+        timers = (team_path.parent / "timers.cmd").read_text(encoding="utf-8")
+        check(timers.count("schtasks /Create") == 4 and out["timers"]["count"] == 4
+              and '"StudioKit\\dry-run coder work the queue" /SC MINUTE /MO 60' in timers
+              and '"StudioKit\\dry-run producer daily digest" /SC DAILY /ST 08:30' in timers
+              and '"StudioKit\\dry-run qa review" /SC MINUTE /MO 60' in timers
+              and '--role producer --routine \\"after a task\\"' in timers and "playtester" not in timers,
+              "timers.cmd has one Task Scheduler line per routine of the active roles, and is not run")
+        check((team_path.parent / "remove-timers.cmd").read_text(encoding="utf-8").count("schtasks /Delete") == 4,
+              "remove-timers.cmd takes the same timers away")
+        ws = shared / "dry-run" / "workspaces"
+        rendered = (team_path.parent / "coder" / "AGENTS.md").read_text(encoding="utf-8")
+        check((ws / "coder" / "AGENTS.md").read_text(encoding="utf-8") == rendered
+              and (ws / "coder" / "CLAUDE.md").read_text(encoding="utf-8").strip() == "@AGENTS.md",
+              "the Coder's workspace holds its AGENTS.md and a CLAUDE.md that points to it")
+        check(all((ws / "coder" / base / s / "SKILL.md").exists() for base in (".agents/skills", ".claude/skills")
+                  for s in ("work-task", "write-questions"))
+              and (ws / "qa" / ".agents/skills/review-task/SKILL.md").exists()
+              and (ws / "art-audio" / "AGENTS.md").exists(),
+              "every role has a workspace, with its skills under .agents/skills and .claude/skills")
+        out = run_json(setup_args)
+        check(out.get("ok") and out["gate"]["changed"] == [], "setting the team up twice changes nothing the second time")
+        # From here the gate must start this test's Python, whatever `py -3` is on this computer.
+        set_config(wake_command=f'"{WAKE_PY}" "{RUNNER}" --game dry-run')
+
+        print("== one run of one role")
+        out = runner("--game", "dry-run", "--role", "coder", "--dry-run")
+        check(out.get("action") == "dry_run" and out["command"][-1] == "<the prompt>" and out["prompt_goes_by"] == "argument"
+              and "Work the task queue for Dry Run" in out["prompt"] and not records()
+              and not list((ws / "coder" / ".runner" / "logs").glob("*")),
+              "--dry-run shows the command and the prompt, and starts nothing")
+        out = runner("--game", "dry-run", "--role", "coder", env=dict(os.environ, STUDIO_TASK="1"))
+        got = records("coder")
+        check(out["_code"] == 0 and out.get("action") == "ran" and out.get("quiet") is True and len(got) == 1
+              and got[0]["did"] == ["idle"], "a timed run with an empty queue runs the Coder, which ends quietly")
+        g = got[0] if got else {}
+        check(Path(g.get("cwd", ".")) == ws / "coder" and g.get("agents_md") == rendered and g.get("claude_md", "").strip() == "@AGENTS.md"
+              and g.get("skills") == {".agents/skills": ["work-task", "write-questions"], ".claude/skills": ["work-task", "write-questions"]},
+              "the agent starts in the role's workspace, with its rules and skills there")
+        check("Routine: dry-run: work the queue" in g.get("prompt", "") and "Follow the skill `work-task`" in g["prompt"]
+              and "[[no-update]]" in g["prompt"] and "Why this run was started" not in g["prompt"]
+              and g.get("model") == tiers["strong"] and g.get("how") == "arg",
+              "the prompt is the routine's instruction, and the model is the role's tier")
+        check(g.get("studio_task") is None, "the agent never gets the gate's own permission, even if the runner had it")
+        check(Path(out.get("log", "")).exists() and "[[no-update]]" in out.get("reply", "")
+              and "'dry-run: work the queue' exit=0" in (ws / "coder" / ".runner" / "runs.log").read_text(encoding="utf-8")
+              and "dry-run coder" in (shared / "runner.log").read_text(encoding="utf-8"),
+              "the run is logged in the workspace and in the shared runner.log")
+        out = runner("--game", "dry-run", "--role", "producer")
+        check(out["_code"] == 1 and "daily digest" in out.get("message", "") and "after a task" in out["message"],
+              "a role with two routines says which ones, and runs neither on a guess")
+        out = runner("--game", "dry-run", "--role", "producer", "--routine", "daily digest")
+        got = records("producer")
+        check(out["_code"] == 0 and len(got) == 1 and got[0]["how"] == "file" and got[0]["did"] == ["completed=0"]
+              and "daily digest" in got[0]["prompt"] and got[0]["model"] == tiers["standard"],
+              "a named routine runs, with the prompt in a file for an agent that takes one")
+        out = runner("--game", "dry-run", "--role", "art-audio")
+        check(out["_code"] == 1 and "--message" in out.get("message", ""), "a role with no routine asks for a message")
+        out = runner("--game", "dry-run", "--role", "art-audio", "--message", "Say hello & \"quote\" 100% <ok>.")
+        got = records("art-audio")
+        check(out["_code"] == 0 and len(got) == 1 and "A message from the designer:\nSay hello & \"quote\" 100% <ok>." in got[0]["prompt"]
+              and "Routine:" not in got[0]["prompt"], "--message runs a role with the designer's words, kept exactly")
+        out = runner("--game", "dry-run", "--role", "art-audio", "--last")
+        check(out.get("action") == "last" and "The stand-in art-audio did" in out.get("reply", "") and len(records("art-audio")) == 1,
+              "--last prints the role's latest reply and starts nothing")
+        out = runner("--game", "dry-run", "--role", "director")
+        check(out["_code"] == 1 and "coder" in out.get("message", ""), "an unknown role is refused, with the roles there are")
+        out = runner("--game", "no-such-game", "--role", "coder")
+        check(out["_code"] == 1 and "team" in out.get("message", ""), "an unknown game is refused")
+        out = runner("--game", "dry-run", "--role", "coder", "--agent", "by-stdin", "--dry-run")
+        check(out.get("prompt_goes_by") == "stdin" and "stand-in-strong" in out["command"], "--agent picks another agent for one run")
+        if sys.platform == "win32":
+            (root / "agent.cmd").write_text("@echo off\r\n", encoding="utf-8")
+            write_settings(agents={"batch": [str(root / "agent.cmd"), "{prompt}"]}, agent="batch", role_agents={})
+            out = runner("--game", "dry-run", "--role", "coder", "--dry-run")
+            check(out["_code"] == 1 and "batch file" in out.get("message", ""),
+                  "a prompt is never passed to a Windows batch file as an argument")
+            write_settings()
+        else:
+            check(True, "(the batch file check is for Windows)")
+
+        print("== the workspace follows the kit")
+        team = json.loads(team_path.read_text(encoding="utf-8"))
+        agents_md = team_path.parent / "coder" / "AGENTS.md"
+        agents_md.write_text(rendered + "\nA new rule.\n", encoding="utf-8")
+        (ws / "coder" / ".agents/skills/my-own/SKILL.md").parent.mkdir(parents=True)
+        (ws / "coder" / ".agents/skills/my-own/SKILL.md").write_text("mine", encoding="utf-8")
+        (ws / "coder" / ".agents/skills/work-task/SKILL.md").write_text("edited in place", encoding="utf-8")
+        coder = next(r for r in team["roles"] if r["role"] == "coder")
+        coder["skills"].remove("write-questions"); coder["skill_paths"].pop("write-questions")
+        coder["workspace_files"] = [{"from": str(stand_in), "to": "tools/helper.py"}]
+        team_path.write_text(json.dumps(team, indent=2), encoding="utf-8")
+        out = runner("--game", "dry-run", "--role", "coder")
+        g = records("coder")[-1]
+        check(g["agents_md"].endswith("A new rule.\n") and g["skills"][".agents/skills"] == ["my-own", "work-task"]
+              and g["skills"][".claude/skills"] == ["work-task"]
+              and (ws / "coder" / ".agents/skills/work-task/SKILL.md").read_text(encoding="utf-8") != "edited in place"
+              and (ws / "coder" / "tools" / "helper.py").exists(),
+              "the next run brings in changed rules and skills, drops a skill the role lost, and keeps what is not the kit's")
+        check("AGENTS.md" in out.get("workspace_changed", []) and "removed .agents/skills/write-questions" in out["workspace_changed"],
+              "and says what it changed")
+        run_json(setup_args)  # back to the kit's own team
+
+        print("== two runs of one role never overlap")
+        (root / "NO-GATE").touch()
+        (root / "HOLD-coder").touch()
+        before = len(records("coder"))
+        first = subprocess.Popen([PY, str(RUNNER), "--game", "dry-run", "--role", "coder"], cwd=str(KIT),
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+        lock = ws / "coder" / ".runner" / "run.lock"
+        check(wait_for(lock.exists, 20), "a run takes the role's lock")
+        out = runner("--game", "dry-run", "--role", "coder")
+        check(out["_code"] == 2 and out.get("action") == "busy" and not list((ws / "coder" / ".runner" / "pending").glob("*.json")),
+              "a timed run that finds the role running starts nothing and leaves nothing")
+        out = runner("--game", "dry-run", "--role", "coder", "--reason", "QA asked for changes on task 100-x.")
+        out2 = runner("--game", "dry-run", "--role", "coder", "--reason", "The next task in the queue is ready to start.")
+        check(out["_code"] == 2 and out.get("action") == "noted" and out2.get("action") == "noted"
+              and len(list((ws / "coder" / ".runner" / "pending").glob("*.json"))) == 1,
+              "a woken run that finds the role running leaves one note for it")
+        out = runner("--game", "dry-run", "--role", "qa")
+        check(out["_code"] == 0 and out.get("action") == "ran", "another role is not held up by it")
+        (root / "HOLD-coder").unlink()
+        first_out, _ = first.communicate(timeout=60)
+        first_json = json.loads(first_out.decode("utf-8", errors="replace"))
+        got = records("coder")[before:]
+        check(first.returncode == 0 and len(got) == 2 and len(first_json.get("then", [])) == 1
+              and "Why this run was started" not in got[0]["prompt"]
+              and "Why this run was started: The next task in the queue is ready to start." in got[1]["prompt"],
+              "the run that was going does the noted run when it finishes, once, with the latest reason")
+        check(got[1]["started"] >= got[0]["ended"] and not lock.exists()
+              and not list((ws / "coder" / ".runner" / "pending").glob("*.json")),
+              "one after the other, and the lock and the note are gone afterwards")
+        lock.write_text(json.dumps({"pid": 999999, "time": time.time(), "started": "long ago"}), encoding="utf-8")
+        (ws / "coder" / ".runner" / "pending" / "dry-run-work-the-queue.json").write_text(
+            json.dumps({"routine": "dry-run: work the queue", "reason": "Left for the run that died."}), encoding="utf-8")
+        before = len(records("coder"))
+        out = runner("--game", "dry-run", "--role", "coder")
+        got = records("coder")[before:]
+        check(out["_code"] == 0 and out.get("action") == "ran" and not lock.exists(), "a lock left by a run that died is taken over")
+        check(len(got) == 1 and "Why this run was started: Left for the run that died." in got[0]["prompt"]
+              and "then" not in out and not list((ws / "coder" / ".runner" / "pending").glob("*.json")),
+              "and the note left for that run is covered by this one, not run a second time")
+
+        print("== a run that never ends is stopped")
+        (root / "SLEEP").touch()
+        before = len(records())
+        t0 = time.time()
+        out = runner("--game", "dry-run", "--role", "coder", "--timeout-minutes", "0.05")
+        check(out["_code"] == 1 and out.get("action") == "timed_out" and time.time() - t0 < 60 and not lock.exists(),
+              "an agent past the time limit is stopped, the run fails, and the lock is freed")
+        (root / "SLEEP").unlink()
+        sleeper = int((root / "sleeper.pid").read_text(encoding="utf-8"))
+        check(wait_for(lambda: not run_role.pid_alive(sleeper), 10) and len(records()) == before
+              and "TIMED OUT" in (ws / "coder" / ".runner" / "runs.log").read_text(encoding="utf-8"),
+              "the stopped agent's process is gone, and the log says what happened")
+
+        print("== as the gate's wake command")
+        woken = dict(os.environ, STUDIO_WAKE_ROLE="qa", STUDIO_WAKE_ROUTINE="review", STUDIO_WAKE_EVENT="wait_for_review",
+                     STUDIO_WAKE_REASON="Task 120-x is waiting for review.", STUDIO_WAKE_AGENT="Dry Run QA",
+                     STUDIO_GAME="Dry Run", STUDIO_REPO=str(repo))
+        out = run_json([PY, RUNNER], cwd=Path.home(), env=woken)
+        g = records("qa")[-1]
+        check(out["_code"] == 0 and out.get("role") == "qa" and g["how"] == "stdin" and g["model"] == "stand-in-strong"
+              and "Routine: dry-run: review" in g["prompt"]
+              and "Why this run was started: Task 120-x is waiting for review." in g["prompt"],
+              "with no arguments it takes the game, role, routine and reason from the gate's variables")
+        check(g["wake_role"] is None, "the agent does not inherit the wake variables")
+        out = run_json([PY, RUNNER], cwd=Path.home(), env=dict(woken, STUDIO_REPO=str(root / "Elsewhere")))
+        check(out["_code"] == 1 and "REFUSED" in (shared / "runner.log").read_text(encoding="utf-8").splitlines()[-1],
+              "a wake for a game with no team is refused, and the reason is in runner.log where it can be found")
+        (root / "NO-GATE").unlink()
+
+        print("== the whole chain: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer")
+        record.unlink()
+        out = gate("queue", brief("100-first.md"))
+        check(out.get("woke") == [{"role": "coder", "ok": True}], "queueing a brief wakes the Coder through the runner")
+        gate("queue", brief("105-second.md"))
+
+        def completed():
+            return gate("status").get("completed")
+        check(wait_for(lambda: completed() == 2, 180), "both tasks are built, reviewed and merged with nobody driving")
+        check(wait_for(lambda: any(r["did"] == ["completed=2"] for r in records("producer")) and no_runs_going(), 60),
+              "the Producer is woken after the last merge, and every run ends")
+        rows = records()
+        coder_runs = [r for r in rows if r["role"] == "coder" and r["did"] == ["start", "wait_for_review"]]
+        qa_runs = [r for r in rows if r["role"] == "qa" and r["did"] == ["review", "done"]]
+        check(len(coder_runs) == 2 and len(qa_runs) == 2 and len(records("producer")) >= 1,
+              "the stand-in Coder built each task and the stand-in QA passed each one")
+        check("was queued and nothing is in progress" in coder_runs[0]["prompt"]
+              and all("is waiting for review" in r["prompt"] for r in qa_runs)
+              and any("was merged" in r["prompt"] for r in records("producer")),
+              "each was started with the gate's reason for waking it")
+        check(coder_runs[0]["ended"] <= qa_runs[0]["ended"] <= coder_runs[1]["ended"] <= qa_runs[1]["ended"],
+              "in order: Coder, QA, then the next task")
+        for role in ("coder", "qa", "producer"):
+            mine = sorted(records(role), key=lambda r: r["started"])
+            check(all(b["started"] >= a["ended"] for a, b in zip(mine, mine[1:])), f"no two {role} runs overlapped")
+        check(all(r["studio_task"] is None for r in rows), "no agent in the chain had the gate's own permission")
+        check((repo / "100-first.txt").exists() and (repo / "105-second.txt").exists()
+              and run(["git", "status", "--porcelain"], repo).stdout.strip() == "",
+              "both tasks are on main, and main is clean")
+
+        if sys.platform == "win32":  # the template's check is run.cmd
+            print("== a game from another engine template: plain Python")
+            record.unlink()
+            made2 = run_json([PY, KIT / "new_game.py", "plain-game", "--name", "Plain Game", "--engine", "python",
+                              "--dest", root, "--no-check"])
+            repo2 = Path(made2.get("repo", root / "missing"))
+            cfg2_path = repo2 / "tools" / "studio" / "studio.config.json"
+
+            def set_config2(**changes):
+                cfg2 = json.loads(cfg2_path.read_text(encoding="utf-8"))
+                cfg2.update(changes)
+                cfg2_path.write_text(json.dumps(cfg2, indent=2), encoding="utf-8")
+                run(["git", "add", "-A"], repo2, gate_env)
+                run(["git", "commit", "-m", "test: config"], repo2, gate_env)
+
+            def gate2(*args):
+                return run_json([PY, repo2 / "tools" / "studio" / "studio_task.py", *args], cwd=repo2)
+
+            set_config2(push=False, lock_path=str(root / "plain.lock"))  # the check stays the template's own
+            out = run_json([PY, SETUP, "--name", "Plain Game", "--slug", "plain-game", "--repo", repo2])
+            team2 = shared / "plain-game" / "team" / "team.json"
+            cfg2 = json.loads(cfg2_path.read_text(encoding="utf-8"))
+            check(made2.get("ok") and made2.get("engine") == "python" and out.get("ok")
+                  and json.loads(team2.read_text(encoding="utf-8")).get("engine") == "python"
+                  and cfg2["engine"] == "python" and "--game plain-game" in cfg2["wake_command"]
+                  and "run.cmd test" in cfg2["verify_cmd"],
+                  "setup_team.py sets up a game made with --engine python, and leaves its engine and its check alone")
+            notes = (KIT / "scaffold" / "engines" / "python" / "roles" / "coder.md").read_text(encoding="utf-8")
+            rules = (shared / "plain-game" / "workspaces" / "coder" / "AGENTS.md").read_text(encoding="utf-8")
+            check(notes.strip().splitlines()[1] in rules, "the Coder's workspace has that engine's notes for the Coder")
+            set_config2(wake_command=f'"{WAKE_PY}" "{RUNNER}" --game plain-game')
+            out = gate2("queue", brief("100-plain.md"))
+            check(out.get("woke") == [{"role": "coder", "ok": True}], "queueing a brief in it wakes the Coder")
+            check(wait_for(lambda: gate2("status").get("completed") == 1, 180) and (repo2 / "100-plain.txt").exists(),
+                  "the task is built, passes the template's own tests at the gate, is reviewed and merged")
+            check(wait_for(lambda: bool(records("producer")) and no_runs_going(), 60)
+                  and all(str(shared / "plain-game") in r["cwd"] for r in records()),
+                  "every run was in that game's own workspaces, and every run ends")
+
+        print("== no harness: timers only")
+        write_settings(harness="none")
+        out = run_json(setup_args)
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        check(out.get("ok") and cfg["harness"] == "none" and out["gate"]["changed"] == ["harness"]
+              and "no role ever runs" in out["timers"]["note"], "setup_team.py sets a game to timers only, and says what that means")
+        record.unlink()
+        out = gate("queue", brief("110-third.md"))
+        time.sleep(2)
+        check(out["_code"] == 0 and "woke" not in out and not records(), "then a queued brief wakes nobody")
+        out = runner("--game", "dry-run", "--role", "coder", "--routine", "work the queue")
+        out2 = runner("--game", "dry-run", "--role", "qa", "--routine", "review")
+        check(out["_code"] == 0 and out2["_code"] == 0 and completed() == 3 and not records("producer"),
+              "and each role's timed run finds the work: Coder, then QA, and the task merges")
+        check(no_runs_going(), "nothing is left running")
+    finally:
+        wait_for(lambda: not list(shared.glob("*/workspaces/*/.runner/run.lock")), 30)
+        if keep:
+            print(f"Kept: {root}")
+        else:
+            for _ in range(5):
+                try:
+                    shutil.rmtree(root, onerror=_force)
+                    break
+                except Exception:
+                    time.sleep(1)
+
+    print("\n" + "=" * 60)
+    print(f"  {checks} checks, {len(failures)} failed")
+    for f in failures:
+        print(f"  - {f}")
+    print("=" * 60)
+    return 1 if failures else 0
+
+
+def _force(func, path, _exc):
+    os.chmod(path, 0o700)
+    func(path)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

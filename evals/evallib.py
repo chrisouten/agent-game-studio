@@ -161,45 +161,54 @@ def settings(path=""):
     return s
 
 
-def local_file():
-    return Path(os.environ.get("STUDIOKIT_CONFIG") or KIT / "kit.local.json")
+def _kit_config():
+    """This computer's kit settings, read by the kit's own kit_config.py: the
+    one place that says where kit.local.json is and what may be in it."""
+    if str(KIT) not in sys.path:
+        sys.path.insert(0, str(KIT))
+    import kit_config
+    try:
+        return kit_config, kit_config.load()
+    except ValueError as e:
+        raise Stop(str(e))
 
 
 def kit_models():
     """(provider, {tier: model id}, this computer's tier overrides) from the real kit."""
-    sys.path.insert(0, str(KIT))
-    import kit_config
+    kit_config, cfg = _kit_config()
     try:
-        cfg = kit_config.load()
         provider, tiers = kit_config.resolve_models(cfg)
     except ValueError as e:
         raise Stop(str(e))
     return provider, tiers, {k: v for k, v in (cfg.get("models") or {}).items() if v}
 
 
-def agent_spec(name=""):
-    """(name, {"command": [...], "models": {...}, "timeout_minutes": n or None}) from
-    "agents" in kit.local.json: the same setting a command-line harness uses to
-    run a role, so a role is evaluated on the agent it will really run on."""
-    raw = read_json(local_file(), {}) or {}
-    agents = {k: v for k, v in (raw.get("agents") or {}).items() if not str(k).startswith("_")}
+def agent_spec(role, name=""):
+    """(name, {"command": [...], "models": {...}, "timeout_minutes": n or None}): the
+    agent a role runs on. It is the kit's own setting, "agents" in
+    kit.local.json, with "role_agents" and "agent" choosing among them, so a
+    role is evaluated on the agent tools/runner would start it on."""
+    _, cfg = _kit_config()
+    agents = cfg.get("agents") or {}
     if not agents:
         raise Stop('No agent command is set up on this computer. Add "agents" to kit.local.json: a name and '
                    'the command line that starts one unattended run, as a list of arguments. See evals/README.md, '
                    '"The agent command".')
-    name = name or str(raw.get("agent") or (next(iter(agents)) if len(agents) == 1 else ""))
+    name = name or (cfg.get("role_agents") or {}).get(role) or cfg.get("agent") or ""
     if not name:
-        raise Stop('kit.local.json has more than one entry under "agents". Say which one with --agent.')
+        raise Stop('kit.local.json has more than one entry under "agents". Say which one roles run on with '
+                   '"agent", or pass --agent.')
     if name not in agents:
         raise Stop(f'No agent "{name}" under "agents" in kit.local.json. It has: {", ".join(sorted(agents))}.')
     spec = agents[name]
-    spec = {"command": spec} if isinstance(spec, list) else spec
-    command = spec.get("command") if isinstance(spec, dict) else None
-    if not isinstance(command, list) or not command or not all(isinstance(x, str) and x for x in command):
-        raise Stop(f'The agent "{name}" in kit.local.json needs "command": a list of arguments, the program '
-                   'first, e.g. ["claude", "-p", "{prompt}"]. One string is not accepted.')
-    return name, {"command": list(command), "models": dict(spec.get("models") or {}),
+    return name, {"command": list(spec["command"]), "models": dict(spec.get("models") or {}),
                   "timeout_minutes": spec.get("timeout_minutes")}
+
+
+def kit_env(kit):
+    """The environment for anything started from a kit copy: its settings come
+    from the copy's own file, never from the one this run was started with."""
+    return dict(os.environ, STUDIOKIT_CONFIG=str(Path(kit) / "kit.local.json"))
 
 
 # ------------------------------------------------------------- the kit copy
@@ -336,7 +345,7 @@ def build_case(kit, bench, case, sandbox):
     elif bench["engine"] != "godot" and not (bench.get("config") or {}).get("verify_cmd"):
         raise Stop(f'This benchmark needs the engine template "{bench["engine"]}", and the kit at this commit '
                    "has no engine templates.")
-    r = run(cmd, kit)
+    r = run(cmd, kit, env=kit_env(kit))
     try:
         made = json.loads(r.stdout)
     except ValueError:
@@ -398,7 +407,7 @@ def render_role(kit, bench, role, game, sandbox):
     """The role as render_roles.py makes it from this kit, in a workspace."""
     team_dir = Path(sandbox) / "Shared" / bench["slug"] / "team"
     r = run([sys.executable, str(kit / "render_roles.py"), "--name", bench["name"], "--slug", bench["slug"],
-             "--repo", str(game["repo"]), "--out", str(team_dir)], kit)
+             "--repo", str(game["repo"]), "--out", str(team_dir)], kit, env=kit_env(kit))
     try:
         rendered = json.loads(r.stdout)
     except ValueError:

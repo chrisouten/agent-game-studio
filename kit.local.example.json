@@ -4,5 +4,18 @@
   "harness": "openbot",
   "shared_dir": "~/OpenBot/Shared",
   "provider": "anthropic",
-  "models": {}
+  "models": {},
+
+  "agent": "claude",
+  "agents": {
+    "_about": "Only for running roles on a command-line coding agent (README, 'Without OpenBot'). Delete 'agent', 'agents' and 'role_agents' if you use OpenBot. Each entry is the command line for one unattended run, as a list of arguments. Both examples let the agent run commands and change files without asking, because nobody is there to ask: read the README section before you use them.",
+    "claude": ["claude", "-p", "{prompt}", "--model", "{model}", "--effort", "{effort}",
+               "--permission-mode", "bypassPermissions", "--add-dir", "{repo}", "{worktrees}", "{shared}"],
+    "codex": {
+      "command": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "danger-full-access",
+                  "--model", "{model}", "-"],
+      "models": {"strong": "", "standard": ""}
+    }
+  },
+  "role_agents": {}
 }

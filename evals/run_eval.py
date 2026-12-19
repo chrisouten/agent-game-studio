@@ -19,6 +19,7 @@ Options:
     --cases a,b        only these cases (such a run cannot be compared or saved)
     --kit <git ref>    evaluate that commit of the kit, not the working folder
     --agent <name>     which entry of "agents" in kit.local.json runs the role
+                       (default: the one "role_agents" or "agent" names there)
     --repeats <n>      run every case n times; a case's result is the majority
     --no-judge         code checks only; compares only with a baseline made the same way
     --baseline <file>  compare with this baseline file
@@ -80,7 +81,9 @@ def run_one(ctx, case, rep):
             "worktrees": str(game["worktrees"]), "shared": rendered["team"].get("shared") or "", "kit": str(kit),
             "role": role, "agent_name": spec.get("agent_name") or role, "game": bench["name"],
             "slug": bench["slug"]})
-        extra = {"STUDIO_STAND_IN_PLAY": str(case["folder"] / "proof" / ctx["proof"])} if ctx["proof"] else None
+        extra = {"STUDIOKIT_CONFIG": str(kit / "kit.local.json")}  # the copy's settings, never this computer's
+        if ctx["proof"]:
+            extra["STUDIO_STAND_IN_PLAY"] = str(case["folder"] / "proof" / ctx["proof"])
         minutes = float(case.get("timeout_minutes") or ctx["agent"].get("timeout_minutes")
                         or ctx["settings"].get("case_timeout_minutes", 45))
         say(f"  {tag}: the agent is working (up to {minutes:g} min)...")
@@ -312,7 +315,7 @@ def main():
         if stand_in:
             agent_name, agent = "stand-in", {"command": STAND_IN, "models": {}, "timeout_minutes": 15}
         else:
-            agent_name, agent = agent_spec(a.agent)
+            agent_name, agent = agent_spec(a.role, a.agent)
         use_judge = (a.judge if stand_in else not a.no_judge) and any(c.get("judge") for c in cases)
         js = judge.load(s, tiers) if use_judge else None
         rubrics = {i["rubric"] for c in cases for i in c.get("judge") or []}

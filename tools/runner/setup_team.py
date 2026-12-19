@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Set up one game's team to run on command-line coding agents, with no OpenBot.
+
+    py -3 tools/runner/setup_team.py --name "Game Name" --slug game-slug --repo <repo path>
+                                     [--provider <name>] [--no-commit]
+
+Run it after new_game.py, and again after any change to the kit's roles,
+skills or routines. It is safe to run twice. It does what the Game Manager
+does in OpenBot, as far as a script can:
+
+  1. Renders the team's files into <shared_dir>/<slug>/team (render_roles.py).
+  2. Checks that every role's agent command is set up in kit.local.json and
+     that its program is installed.
+  3. Gives each role a workspace under <shared_dir>/<slug>/workspaces, with
+     its AGENTS.md, skills and workspace files (run_role.py does the same
+     again at the start of every run).
+  4. Points the game's gate at the runner: sets "harness" in the game's
+     tools/studio/studio.config.json to this computer's harness ("command" or
+     "none"), and for "command" sets "wake_command" to the runner. The change
+     is committed on the game's main branch, the way a person commits there.
+  5. Writes timers.cmd and remove-timers.cmd into the team folder: the
+     Task Scheduler commands for each role's schedule from routines.json.
+     It does not run them. Run timers.cmd yourself when you want the timers.
+
+Prints one JSON object: what it made, what it changed, and what is left for
+you. Exit code 1 on any refusal.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+KIT = HERE.parent.parent
+sys.path.insert(0, str(KIT))
+sys.path.insert(0, str(HERE))
+import kit_config  # noqa: E402
+import run_role    # noqa: E402
+
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+WEEKDAYS = {"monday": "MON", "tuesday": "TUE", "wednesday": "WED", "thursday": "THU", "friday": "FRI",
+            "saturday": "SAT", "sunday": "SUN"}
+TASK_RUN_LIMIT = 261  # the longest command Task Scheduler's /TR takes
+
+
+def stop(message, **extra):
+    print(json.dumps(dict({"ok": False, "message": message}, **extra), indent=2, ensure_ascii=False))
+    return 1
+
+
+def runner_command(slug, windowless=False):
+    """The command line that runs the runner for this game. `windowless` is for
+    a run nobody starts by hand (the gate's wake, a timer): on Windows `pyw`
+    has no console, so no terminal window opens on the designer's screen."""
+    script = KIT / "tools" / "runner" / "run_role.py"
+    if sys.platform == "win32":
+        return f'{"pyw" if windowless else "py"} -3 "{script}" --game {slug}'
+    return f'python3 "{script}" --game {slug}'  # off Windows there is no `py` launcher
+
+
+def set_gate_config(repo, harness, wake_command):
+    """Change "harness" and "wake_command" in the game's config, and nothing
+    else in the file. Returns the keys that changed."""
+    path = repo / "tools" / "studio" / "studio.config.json"
+    text = path.read_text(encoding="utf-8")
+    cfg = json.loads(text)
+    want = {"harness": harness}
+    if wake_command is not None:
+        want["wake_command"] = wake_command
+    changed = [k for k, v in want.items() if cfg.get(k) != v]
+    if not changed:
+        return []
+    new = text
+    for key in changed:
+        pattern = r'("%s"\s*:\s*)"(?:[^"\\]|\\.)*"' % key
+        new, n = re.subn(pattern, lambda m: m.group(1) + json.dumps(want[key]), new, count=1)
+        if n != 1:
+            new = None
+            break
+    if new is None or any(json.loads(new).get(k) != v for k, v in want.items()):
+        cfg.update(want)  # the file is not laid out as the scaffold's is: rewrite it whole
+        new = json.dumps(cfg, indent=2) + "\n"
+    path.write_bytes(new.encode("utf-8"))  # bytes, so line endings stay as they were
+    return changed
+
+
+def commit_gate_config(repo):
+    rel = "tools/studio/studio.config.json"
+    env = dict(os.environ, STUDIO_TASK="1")  # a person's commit to main, as README "By hand" describes
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", env=env, creationflags=NO_WINDOW)
+    base = git("config", "studio.base").stdout.strip() or "main"
+    branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if branch != base:
+        return f"not committed: the game's checkout is on {branch}, not {base}. Commit {rel} there yourself."
+    r = git("commit", "-m", "Studio: wake roles through the kit's runner", "--", rel)
+    if r.returncode != 0:
+        return f"not committed: {(r.stderr or r.stdout).strip()[:300]}"
+    return "committed " + git("rev-parse", "--short", "HEAD").stdout.strip()
+
+
+def schedule_args(routine):
+    """The schtasks schedule for a routine, or None when it has none of its own."""
+    s = routine.get("schedule") or {}
+    if s.get("kind") == "linked":  # "runs when that other routine ends": the gate's wake does that; this is the net
+        s = routine.get("fallback_schedule") or {}
+    kind = s.get("kind")
+    if kind == "interval":
+        minutes = int(s.get("amount", 60)) * {"minutes": 1, "hours": 60}.get(s.get("unit", "minutes"), 1)
+        return f"/SC MINUTE /MO {max(1, min(minutes, 1439))}"
+    if kind == "daily":
+        return f"/SC DAILY /ST {s.get('time', '08:00')}"
+    if kind == "weekly":
+        return f"/SC WEEKLY /D {WEEKDAYS.get(str(s.get('weekday', '')).lower(), 'SAT')} /ST {s.get('time', '08:00')}"
+    return None
+
+
+def timers(team, slug):
+    """(lines for timers.cmd, lines for remove-timers.cmd, warnings)."""
+    make, remove, warnings = [], [], []
+    for role in team.get("roles") or []:
+        if not role.get("active"):
+            continue
+        for routine in role.get("routines") or []:
+            when = schedule_args(routine)
+            if not when:
+                continue
+            short = routine["name"].split(":", 1)[-1].strip()
+            name = f"StudioKit\\{slug} {role['role']} {short}"
+            run = f'{runner_command(slug, windowless=True)} --role {role["role"]} --routine "{short}"'
+            if len(run) > TASK_RUN_LIMIT:
+                warnings.append(f"The command for '{name}' is {len(run)} characters, and Task Scheduler takes "
+                                f"{TASK_RUN_LIMIT}. Move the kit to a shorter path, or make this timer by hand.")
+            quoted = run.replace('"', '\\"')
+            make.append(f'schtasks /Create /F /TN "{name}" {when} /TR "{quoted}"')
+            remove.append(f'schtasks /Delete /F /TN "{name}"')
+    return make, remove, warnings
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Set up a game's team to run on command-line coding agents.")
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--slug", required=True)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--provider", default="")
+    ap.add_argument("--no-commit", action="store_true",
+                    help="change the game's studio.config.json and leave the commit to you")
+    a = ap.parse_args()
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+    try:
+        cfg = kit_config.load()
+    except ValueError as e:
+        return stop(str(e))
+    if cfg["harness"] == "openbot":
+        return stop('This computer\'s harness is "openbot" (kit.local.json), and OpenBot builds its own teams: '
+                    'hand the pitch to the Game Manager. To run the team on command-line agents instead, set '
+                    '"harness" to "command" (the gate wakes each role) or "none" (timers only), then run this again.')
+    repo = Path(a.repo).resolve()
+    if not (repo / "tools" / "studio" / "studio.config.json").is_file():
+        return stop(f"{repo} is not a game made by new_game.py: it has no tools/studio/studio.config.json.")
+
+    out = cfg["shared_dir"] / a.slug / "team"
+    cmd = [sys.executable, str(KIT / "render_roles.py"), "--name", a.name, "--slug", a.slug,
+           "--repo", str(repo), "--out", str(out)] + (["--provider", a.provider] if a.provider else [])
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=NO_WINDOW)
+    try:
+        rendered = json.loads(r.stdout)
+    except Exception:
+        rendered = {"ok": False, "message": (r.stdout + r.stderr).strip()[:600]}
+    if not rendered.get("ok"):
+        return stop("render_roles.py stopped: " + str(rendered.get("message", "")))
+    team_path = out / "team.json"
+    team = json.loads(team_path.read_text(encoding="utf-8"))
+
+    # Every role that runs unattended must have a command that can start.
+    agents, problems = {}, []
+    for role in team["roles"]:
+        try:
+            name, agent = run_role.agent_for(cfg, role["role"])
+            ws = out.parent / "workspaces" / role["role"]
+            run_role.build_command(cfg, team, role, ws, name, agent, "check")
+            agents[role["role"]] = {"agent": name, "model": agent["models"].get(role.get("tier", "")) or role["model"]}
+        except run_role.Stop as e:
+            if role.get("active") and role.get("routines"):
+                problems.append(f"{role['role']}: {e}")
+            else:
+                agents[role["role"]] = {"agent": None, "note": str(e)}
+    if problems:
+        return stop("The team was rendered, but it cannot run yet. Nothing in the game's repo was changed.",
+                    team=str(team_path), problems=problems)
+
+    workspaces = {}
+    for role in team["roles"]:
+        ws = out.parent / "workspaces" / role["role"]
+        if not run_role.acquire(ws, run_role.DEFAULT_TIMEOUT_MINUTES * 60):
+            workspaces[role["role"]] = "a run is going: its workspace is brought up to date at its next run"
+            continue
+        try:
+            run_role.setup_workspace(team, role, ws)
+            workspaces[role["role"]] = str(ws)
+        except run_role.Stop as e:
+            return stop(str(e))
+        finally:
+            run_role.release(ws)
+
+    wake_command = runner_command(a.slug, windowless=True) if cfg["harness"] == "command" else None
+    changed = set_gate_config(repo, cfg["harness"], wake_command)
+    gate = {"harness": cfg["harness"], "wake_command": wake_command, "changed": changed}
+    if changed:
+        gate["commit"] = ("left to you (--no-commit): commit tools/studio/studio.config.json on main with "
+                          "STUDIO_TASK=1 (README, \"By hand\")" if a.no_commit else commit_gate_config(repo))
+
+    make, remove, warnings = timers(team, a.slug)
+    if make:
+        (out / "timers.cmd").write_text("@echo off\r\nrem Task Scheduler timers for " + a.name
+                                        + ". Made by setup_team.py. Run remove-timers.cmd to take them away.\r\n"
+                                        + "\r\n".join(make) + "\r\n", encoding="utf-8", newline="")
+        (out / "remove-timers.cmd").write_text("@echo off\r\n" + "\r\n".join(remove) + "\r\n",
+                                               encoding="utf-8", newline="")
+    net = ("The gate wakes each role at every handoff. The timers are the safety net: without them, a run that "
+           "dies leaves its task waiting until you start the role yourself."
+           if cfg["harness"] == "command" else
+           "Nothing wakes a role but its timer: without the timers, no role ever runs.")
+    print(json.dumps({
+        "ok": True, "game": a.name, "slug": a.slug, "repo": str(repo), "team": str(team_path),
+        "roles": agents, "workspaces": workspaces, "gate": gate,
+        "timers": {"file": str(out / "timers.cmd") if make else None, "count": len(make),
+                   "warnings": warnings, "note": net + " Run timers.cmd yourself to create them."},
+        "next": [
+            f'Try one role without starting an agent: {runner_command(a.slug)} --role coder --dry-run',
+            f'Ask the Producer for the first briefs: {runner_command(a.slug)} --role producer --message '
+            '"Write the first briefs from design/pitch.md and queue them."',
+            f'Read a role\'s latest run: {runner_command(a.slug)} --role producer --last',
+        ],
+    }, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
