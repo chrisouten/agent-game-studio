@@ -7,12 +7,16 @@ REM                                process with a timeout. Exit code is non-zero
 REM                                if anything failed.
 REM   run.cmd playtest [args]      headless playtest harness (tools\playtest\playtest.py).
 REM                                Not built yet in a new game: see docs\playtest_hooks.md.
+REM                                Until it is, the exit code is 2.
 REM
 REM Needs Python 3 and nothing else. Python is started through the py launcher
 REM (py -3), which python.org's installer adds. On a computer with no launcher,
 REM set STUDIO_PYTHON to the full path of the python.exe to use. A bare
 REM "python" from PATH is never used, because it can be another program's own.
 setlocal
+REM The game's folder, read now. The "shift" below also moves the name this
+REM file was started by, and after it the folder can no longer be read.
+set "HERE=%~dp0"
 set "RC=1"
 set "PY=py -3"
 if defined STUDIO_PYTHON set PY="%STUDIO_PYTHON%"
@@ -27,7 +31,7 @@ set "REST=%REST% %1"
 goto rest
 
 :run
-pushd "%~dp0"
+pushd "%HERE%"
 if "%CMD%"=="test" goto test
 if "%CMD%"=="playtest" goto playtest
 if "%CMD%"=="" goto play
@@ -39,12 +43,12 @@ goto done
 goto done
 
 :test
-%PY% "%~dp0tools\test_runner.py"%REST%
+%PY% "%HERE%tools\test_runner.py"%REST%
 goto done
 
 :playtest
-if not exist "%~dp0tools\playtest\playtest.py" goto no_playtest
-%PY% "%~dp0tools\playtest\playtest.py"%REST%
+if not exist "%HERE%tools\playtest\playtest.py" goto no_playtest
+%PY% "%HERE%tools\playtest\playtest.py"%REST%
 goto done
 
 :no_playtest

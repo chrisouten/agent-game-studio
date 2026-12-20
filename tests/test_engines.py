@@ -200,6 +200,24 @@ def godot_repo(repo):
     check(".godot/" in ignore and "tasks/**/*.import" in ignore and "captures/" in ignore, "godot: Godot's ignore rules are there")
     attrs = text_of(repo / ".gitattributes").splitlines()
     check("*.tscn text eol=lf" in attrs and "* text=auto" in attrs, "godot: Godot's line-ending rules are there")
+    if WINDOWS:
+        # Started the way an agent or a script starts it, with no "call" in front.
+        # The launcher only checks that the Godot it is given exists, and a new
+        # game has no playtest harness, so it must stop before it starts anything.
+        # "Importing" in the output means it carried on: the stand-in for Godot
+        # would then be started, and could end with any code, 2 among them.
+        env = {k: v for k, v in os.environ.items() if k not in ("GODOT", "GODOT_DIR")}
+        env["GODOT_CONSOLE"] = sys.executable
+        for how, cmd, shell in (("by name", ".\\run.cmd playtest --seeds 1-3", True),
+                                ("through cmd /c", ["cmd", "/c", str(repo / "run.cmd"), "playtest"], False)):
+            r = run(cmd, repo, env=env, shell=shell)
+            check(r.returncode == 2 and "not built yet" in r.stdout and "Importing" not in r.stdout,
+                  f"godot: started {how}, the launcher says the playtest harness is not built and stops there, "
+                  f"with exit code 2 (got {r.returncode})")
+        env.pop("GODOT_CONSOLE")
+        r = run(["cmd", "/c", str(repo / "run.cmd"), "playtest"], repo, env=env)
+        check(r.returncode == 1 and "Godot is not set up" in r.stdout,
+              "godot: with no Godot set up the launcher stops with exit code 1")
 
 
 def python_repo(root):
@@ -255,6 +273,23 @@ def python_repo(root):
         check(r.returncode == 0 and "Python Game" in r.stdout, "the launcher starts the placeholder game")
         r = run(".\\run.cmd playtest --seeds 1-3 --player bot", wt, shell=True)
         check(r.returncode == 2 and "not built yet" in r.stdout, "the launcher says the playtest harness is not built, with exit code 2")
+        # By its full path, from another folder, as a script or a timer starts it.
+        r = run(["cmd", "/c", str(wt / "run.cmd"), "test", "test_smoke"], root)
+        check(r.returncode == 0 and "TEST SUITE PASSED" in r.stdout,
+              f"started from another folder, the launcher still runs the game's own tests: {r.stdout[-200:]}{r.stderr[-200:]}")
+        r = run(["cmd", "/c", str(wt / "run.cmd")], root)
+        check(r.returncode == 0 and "Python Game" in r.stdout, "and still starts the game")
+        # The Playtester's own form: a harness that is built, and a path as the
+        # last argument. A launcher that reads its folder late takes it from that
+        # argument, and says the harness is not built.
+        harness = wt / "tools" / "playtest" / "playtest.py"
+        harness.parent.mkdir()
+        harness.write_text("import sys\nprint('HARNESS', sys.argv[1:])\nsys.exit(5)\n", encoding="utf-8")
+        r = run(f".\\run.cmd playtest --seeds 1-3 --out {root / 'playtest-out' / 'batch'}", wt, shell=True)
+        shutil.rmtree(harness.parent)
+        check(r.returncode == 5 and "HARNESS" in r.stdout and "batch" in r.stdout and "not built yet" not in r.stdout,
+              f"with a path as the last argument the launcher runs the playtest harness and passes its exit code on "
+              f"(got {r.returncode})")
         env = dict(os.environ, STUDIO_PYTHON=str(root / "no such folder" / "python.exe"))
         r = run(".\\run.cmd test", wt, env=env, shell=True)
         check(r.returncode == 1 and "check STUDIO_PYTHON" in r.stdout,
