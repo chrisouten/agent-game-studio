@@ -635,9 +635,10 @@ that name keeps working:
   `STUDIO_KIT_CONFIG`.
 - Timers made by an older `timers.cmd` keep running. They sit in a Task
   Scheduler folder named StudioKit. The next time you run `setup_team.py`
-  for a game, its new `timers.cmd` and `remove-timers.cmd` take that game's
-  old timers away first, so no role runs twice. An empty StudioKit folder
-  may be left in Task Scheduler, and you can delete it there.
+  for a game, it writes a new `timers.cmd` and `remove-timers.cmd`. Running
+  either one takes that game's old timers away first, so no role runs
+  twice. An empty StudioKit folder may be left in Task Scheduler, and you
+  can delete it there.
 - Games made before the change work as they are.
 
 ## License
