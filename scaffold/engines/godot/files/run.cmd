@@ -14,6 +14,7 @@ REM                                (default scene Main, default out captures\<sc
 REM                                Extra --key value args go to the scene's capture_setup.
 REM   run.cmd playtest [args]      headless playtest harness (tools\playtest\Playtest.tscn).
 REM                                Not built yet in a new game: see docs\playtest_hooks.md.
+REM                                Until it is, the exit code is 2.
 REM   run.cmd res://path.tscn      run a specific scene
 REM
 REM Godot 4.7 is found through environment variables, so no path to one
@@ -42,8 +43,8 @@ if "%~1"=="editor" (
 ) else if "%~1"=="playtest" (
   if not exist "%~dp0tools\playtest\Playtest.tscn" (
     echo The playtest harness is not built yet. See docs\playtest_hooks.md.
-    REM Leave through :done. An "exit /b 2" from inside this block came out
-    REM as exit code 0 when the launcher was started without "call".
+    REM Leave through :done. Started without "call", cmd gives exit code 0
+    REM when an "exit /b" has more commands after it in the same block.
     set "RC=2"
     goto done
   )
