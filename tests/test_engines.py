@@ -416,24 +416,57 @@ def roles(root, repos):
     check(stray({"roles": {"x": {"computerUse": True, "openbot": {"runIn": "thread"}}}}) == ["computerUse"],
           "and that check sees one that is not")
 
-    old_shape = [("a role", lambda s: s["roles"]["qa"].update(computerUse=True), "computerUse on qa"),
-                 ("a routine", lambda s: s["roles"]["coder"]["routines"][0].update(limitPolicy="skip"), "limitPolicy on coder's routine"),
-                 ("a value that is no object", lambda s: s["roles"]["qa"].update(openbot=True), "must each be an object")]
-    for what, change, said in old_shape:
+    check(set(render_roles.MOVED["openbot"]) == set(OPENBOT_SETTINGS), "the render looks for every OpenBot setting in its old place")
+    try:
+        render_roles.check_spec(json.loads(text_of(KIT / "routines.json")))
+        message = ""
+    except ValueError as e:
+        message = str(e)
+    check(message == "", f"the kit's own routines.json is accepted: {message}")
+    bad_shapes = [(f"{key} on a role", lambda s, key=key: s["roles"]["qa"].update({key: True}), f"{key} on qa") for key in OPENBOT_SETTINGS]
+    bad_shapes += [
+        ("a setting on a routine", lambda s: s["roles"]["coder"]["routines"][0].update(limitPolicy="skip"),
+         "limitPolicy on coder's routine \"{{GAME_SLUG}}: work the queue\""),
+        ("two settings on a studio role", lambda s: s["studio_roles"]["game-manager"].update(computerUse=True, runIn="thread"),
+         "computerUse and runIn on game-manager"),
+        ("a setting straight under defaults", lambda s: s["defaults"].update(computerUse=False), 'computerUse on "defaults"'),
+        ("openbot on a role that is no object", lambda s: s["roles"]["qa"].update(openbot=True), '"openbot" on qa must be an object'),
+        ("defaults that are no object", lambda s: s.update(defaults="x"), '"defaults" must be an object'),
+        ("a harness under defaults that is no object", lambda s: s["defaults"].update(openbot="x"), '"openbot" on "defaults" must be an object'),
+        ("agent defaults that are no object", lambda s: s["defaults"]["openbot"].update(agent=[1]), '"agent" under "defaults", "openbot" must be'),
+    ]
+    for what, change, said in bad_shapes:
         changed = json.loads(text_of(KIT / "routines.json"))
         change(changed)
         try:
-            for kind, name, own in (("agent", "qa", changed["roles"]["qa"]),
-                                    ("routine", "coder's routine", changed["roles"]["coder"]["routines"][0])):
-                render_roles.harness_settings(changed, "openbot", kind, dict(own), name)
-            message = ""
+            render_roles.check_spec(changed)
+            message = "(accepted)"
         except ValueError as e:
             message = str(e)
-        check(said in message, f"a routines.json with an OpenBot setting in the old place on {what} is refused by name: {message}")
+        except Exception as e:  # a traceback for the person who edited the file
+            message = f"(crashed: {type(e).__name__})"
+        check(said in message, f"routines.json with {what} is refused, and the message says where: {message}")
+    # The whole render, on a file with a setting in the old place: a message, and no file.
+    spec_text, argv, said = render_roles.Path.read_text, sys.argv, io.StringIO()
+    old_file = json.loads(text_of(KIT / "routines.json"))
+    old_file["defaults"]["computerUse"] = False
+    render_roles.Path.read_text = lambda self, *a, **k: (json.dumps(old_file) if self.name == "routines.json"
+                                                         else spec_text(self, *a, **k))
+    sys.argv = ["render_roles.py", "--name", "X", "--slug", "x", "--repo", str(root / "no-such-repo"), "--out",
+                str(root / "team-old-file"), "--engine", "python", "--provider", "anthropic", "--harness", "openbot"]
+    try:
+        with contextlib.redirect_stdout(said):
+            code = render_roles.main()
+    finally:
+        render_roles.Path.read_text, sys.argv = spec_text, argv
+    check(code == 1 and "computerUse on" in said.getvalue() and not (root / "team-old-file").exists(),
+          f"a render from such a file stops with that message and writes nothing: {said.getvalue()[:160]}")
     skill = " ".join(text_of(KIT / "skills" / "spin-up-game" / "SKILL.md").split())
     check(all(w in skill for w in ("`openbot` says `\"computerUse\": false`", "`openbot` says `\"computerUse\": true`",
                                    "`openbot` says `\"channel_lead\": true`", "that the routine's `openbot` gives",
-                                   "`--harness openbot`", "render the team's files again (step 4)")),
+                                   "`--harness openbot`", "render the team's files again (step 4)",
+                                   "says `\"harness\": \"openbot\"`", "still has none, stop and tell the designer",
+                                   "will not wake these agents")),
           "the spin-up skill reads each OpenBot setting from where team.json has it, and renders again when it is not there")
 
     print("== role files: how a run ends quietly is the harness's to say")

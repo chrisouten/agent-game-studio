@@ -72,7 +72,8 @@ a docs pass. Do not add the name of any one harness, or a tool only it has,
 to `roles/`, `skills/` or `routines.json`: that text goes in `harnesses/`. A
 few older passages there still name OpenBot and are waiting to move. One
 thing is meant to stay: in `routines.json`, a setting that only one harness
-has goes under a key with that harness's name, such as `"openbot"`.
+has goes under a key with that harness's name, such as `"openbot"`. A skill
+that only that harness uses may name the key.
 
 ## Before a change is done
 

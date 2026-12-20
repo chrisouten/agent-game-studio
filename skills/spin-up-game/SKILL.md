@@ -65,10 +65,15 @@ an `openbot` key. If not, the file is for another harness or was written by
 an older kit: run the command again with `--harness openbot` added, and use
 the new file. Never guess a setting that is not there.
 
-The model is
-already the right id for the studio's provider; use it as given. If the
-command stops because a tier has no model, tell the designer: that is theirs
-to fill in (`KIT\models.json`). If the kit has a `games\<slug>` folder, the
+If the file said another harness, tell the designer when you hand back:
+`harness` in `KIT\kit.local.json` is not `openbot`, so the game's task gate
+was set up for that other harness in step 2 and will not wake these agents.
+That setting, and `harness` in the game's `tools\studio\studio.config.json`,
+are theirs to change.
+
+The model is already the right id for the studio's provider; use it as
+given. If the command stops because a tier has no model, tell the designer:
+that is theirs to fill in (`KIT\models.json`). If the kit has a `games\<slug>` folder, the
 game's own additions are already in it.
 
 ## 5. Section and agents
@@ -102,7 +107,8 @@ For each role with `"active": true`, create its routines from `team.json`:
 the `name`, `instruction` and `schedule`, on that agent, with the `runIn`,
 `limitPolicy` and `missedPolicy` that the routine's `openbot` gives. A routine
 with no `openbot` key means the file is not a current OpenBot one: go back to
-step 4 and render again.
+step 4 and render again. If the new file still has none, stop and tell the
+designer.
 
 A schedule of kind `linked` means "run when that other role's routine
 finishes": connect the routines if your tools can. If they cannot, use the
@@ -116,7 +122,8 @@ Producer writes the first briefs.
 ## 8. Channel
 
 Create one channel named as the slug, with the six agents as members and, as
-lead, the role whose `openbot` says `"channel_lead": true` (the Producer). Set its instructions to: `This channel is for <Name> only.
+lead, the role whose `openbot` says `"channel_lead": true` (the Producer).
+Set its instructions to: `This channel is for <Name> only.
 The Producer leads. Design questions go to the designer as question files,
 never in this channel.`
 
