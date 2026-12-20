@@ -28,8 +28,9 @@ recorded was made before there were templates, so it is a godot one.
 What a role is told about one harness is in harnesses/<harness>/roles/, or
 harnesses/plain/roles/ for a harness with no folder of its own: _common.md
 there goes to every per-game role and <role>.md to that role. So far that is
-how a run with nothing to report ends, and a role file that points at that
-section must get it, or nothing is written. The harness is the one in
+how a run with nothing to report ends. A role file that names that section
+must get it: if one does not, the render stops and writes no file at all.
+The harness is the one in
 kit.local.json. --harness picks the notes and what team.json records, and
 nothing else: the shared folder still comes from kit.local.json.
 
@@ -82,11 +83,16 @@ def engine_notes(engine, role):
     return "\n\n".join(parts)
 
 
+def notes_folder(harness):
+    """Where one harness's notes are. A harness with no folder of its own gets plain/."""
+    folder = KIT / "harnesses" / harness
+    return (folder if folder.is_dir() else KIT / "harnesses" / "plain") / "roles"
+
+
 def harness_notes(harness, role, common):
     """The text one harness has for one role: its _common.md (per-game roles
-    only), then <role>.md. A harness with no folder of its own gets plain/."""
-    folder = KIT / "harnesses" / harness
-    folder = (folder if folder.is_dir() else KIT / "harnesses" / "plain") / "roles"
+    only), then <role>.md."""
+    folder = notes_folder(harness)
     parts = []
     for name in (["_common"] if common else []) + [role]:
         f = folder / f"{name}.md"
@@ -99,9 +105,18 @@ QUIET_SECTION = "Ending a run quietly"
 
 
 def points_nowhere(text):
-    """True when a role file sends its reader to the quiet-run section and the
-    file has no such section: the harness notes did not bring one."""
-    return QUIET_SECTION.lower() in " ".join(text.lower().split()) and f"## {QUIET_SECTION}" not in text.splitlines()
+    """True when a role file names the quiet-run section and has no heading
+    for it: the harness notes did not bring one. A heading of any level
+    counts. One inside a code block does not."""
+    if QUIET_SECTION.lower() not in " ".join(text.lower().split()):
+        return False
+    fenced = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced and line.startswith("#") and line.lstrip("#").strip().lower() == QUIET_SECTION.lower():
+            return False
+    return True
 
 
 def stop(message):
@@ -168,7 +183,7 @@ def main():
                              f'Fill it in models.json, or under "models" in kit.local.json.')
         return model
 
-    written = []
+    pages = []  # written at the very end, so a stop leaves the folder as it was
     for role in game_roles + studio_roles:
         text = (KIT / "roles" / f"{role}.md").read_text(encoding="utf-8")
         if role in GAME_ROLES:
@@ -184,17 +199,14 @@ def main():
             if extra and extra.exists():
                 text = text.rstrip() + "\n\n" + extra.read_text(encoding="utf-8")
         if points_nowhere(text):
-            return stop(f'{role}.md points at the section "{QUIET_SECTION}", and the notes for the harness '
-                        f'"{harness}" have none. It belongs in roles/_common.md of that harness\'s folder under '
-                        f'harnesses/ (see harnesses/README.md).')
+            where = notes_folder(harness).relative_to(KIT).as_posix()
+            return stop(f'{role}.md names the section "{QUIET_SECTION}", and the notes it gets for the harness '
+                        f'"{harness}" ({where}/) have no such section. Nothing was written. See harnesses/README.md.')
         for k, v in fills.items():
             text = text.replace(k, v)
         if "{{" in text:
             return stop(f"unfilled placeholder left in {role}.md")
-        dest = out / role / "AGENTS.md"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8", newline="\n")
-        written.append(str(dest))
+        pages.append((out / role / "AGENTS.md", text))
 
     team = {"game": a.name, "slug": a.slug, "engine": engine["name"] if engine else None,
             "repo": fills.get("{{REPO}}"),
@@ -235,6 +247,11 @@ def main():
             team["studio_roles"].append(r)
     except ValueError as e:
         return stop(str(e))
+    for dest, text in pages:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8", newline="\n")
+    written = [str(dest) for dest, _ in pages]
+    out.mkdir(parents=True, exist_ok=True)
     (out / "team.json").write_text(json.dumps(team, indent=2), encoding="utf-8")
     print(json.dumps({"ok": True, "written": written, "team": str(out / "team.json"),
                       "provider": provider, "engine": engine["name"] if engine else None}, indent=2))

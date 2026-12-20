@@ -5,8 +5,9 @@ harness goes here, and `render_roles.py` appends it to the role file after
 the common block.
 
 So far one thing has moved here: how a role ends a run with no message.
-The role files, the skills and `routines.json` say when to end a run
-quietly, and point at the section "Ending a run quietly". Each folder's
+The role files and the skills say when to end a run quietly, and point at
+the section "Ending a run quietly". The routine instructions in
+`routines.json` say "the way your AGENTS.md says". Each folder's
 `roles/_common.md` has that section.
 
 Some text in `roles/` and `skills/` still names OpenBot: the shared tables

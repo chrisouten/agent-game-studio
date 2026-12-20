@@ -60,7 +60,8 @@ cannot delete agents; tell the designer which to remove in the app.
   agent for one unless the designer asks for that by name.
 - **You may write:** new game repos through `new_game.py`; other agents'
   `AGENTS.md` at spin-up, and afterwards only when the designer asks for a role
-  change (change the kit's role file first, then copy it out);
+  change (change the kit's role file first, then render again and copy the
+  rendered file out);
   `studio_games`; your own workspace.
 - You make no design call. The pitch is the designer's.
 - Do not use email, calendar or messaging tools.

@@ -14,6 +14,8 @@ engine and checks they name no engine the game does not use.
 Godot itself is never started here. Its template is generated and inspected;
 its real check is new_game.py on a computer that has Godot 4.7.
 """
+import contextlib
+import io
 import json
 import os
 import re
@@ -89,9 +91,11 @@ def tree(folder):
 
 
 def text_of(path):
+    """A file's text, or nothing for a file that is missing or is not text: the
+    check that reads it then fails by name, and the suite carries on."""
     try:
         return path.read_bytes().decode("utf-8")
-    except UnicodeDecodeError:
+    except (OSError, UnicodeDecodeError):
         return ""
 
 
@@ -410,10 +414,36 @@ def roles(root, repos):
     for d in folders:
         check(f"## {section}" in text_of(KIT / "harnesses" / d / "roles" / "_common.md").splitlines(),
               f"harnesses/{d}/roles/_common.md has the section the roles point at")
-    pointer = f'Nothing to report. End the run quietly (see "Ending a run\n   quietly" below).\n'
+    pointer = 'Nothing to report. End the run quietly (see "Ending a run\n   quietly" below).\n'
     check(render_roles.points_nowhere(pointer) and not render_roles.points_nowhere(pointer + f"\n## {section}\n\nReply.\n")
+          and not render_roles.points_nowhere(pointer + f"\n### {section.upper()} \n")
+          and render_roles.points_nowhere(pointer + f"\n```\n## {section}\n```\n")
           and not render_roles.points_nowhere("A role with no scheduled run.\n"),
           "render_roles.py can tell a role file that points at a section it was not given")
+    # The whole render, with notes that bring nothing: it must stop, and leave no file behind.
+    notes, argv, said = render_roles.harness_notes, sys.argv, io.StringIO()
+    render_roles.harness_notes = lambda *a: ""
+    sys.argv = ["render_roles.py", "--name", "X", "--slug", "x", "--repo", str(root / "no-such-repo"), "--out",
+                str(root / "team-no-notes"), "--engine", "python", "--provider", "anthropic", "--harness", "command"]
+    try:
+        with contextlib.redirect_stdout(said):
+            code = render_roles.main()
+    finally:
+        render_roles.harness_notes, sys.argv = notes, argv
+    check(code == 1 and section in said.getvalue() and "harnesses/plain/roles/" in said.getvalue()
+          and not (root / "team-no-notes").exists(),
+          f"a render whose notes lack the section stops, names the folder, and writes nothing: {said.getvalue()[:200]}")
+    spec = json.loads(text_of(KIT / "routines.json"))["roles"]
+    for role in ("producer", "coder", "qa", "playtester"):
+        check(any("end the run quietly, the way your AGENTS.md says" in r["instruction"] for r in spec[role].get("routines", [])),
+              f"{role}: a routine still says to end a run with nothing to report quietly")
+    for skill in ("work-task", "review-task", "run-playtest"):
+        check("end the run quietly" in " ".join(text_of(KIT / "skills" / skill / "SKILL.md").lower().split()),
+              f"the skill {skill} still says to end a run with nothing to report quietly")
+    check("unless your rules, a skill or a routine say to end it quietly" in " ".join(text_of(KIT / "roles" / "_common.md").split()),
+          "the common block's one-line rule makes room for a quiet run, in the section's own words")
+    check("the harness notes" in " ".join(text_of(KIT / "roles" / "game-manager.md").split()),
+          "the Game Manager's recipe for an AGENTS.md names the harness notes")
     plain = "reply with\nexactly `[[no-update]]` and nothing else"
     for harness in kit_config.HARNESSES:
         said, never = ("call the\n`routine_no_update` tool", None) if harness == "openbot" else (plain, "routine_no_update")
