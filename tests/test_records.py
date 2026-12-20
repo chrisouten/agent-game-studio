@@ -71,6 +71,12 @@ def start(*args, folder):
 
 def main():
     root, shared = ROOT, ROOT / "shared"
+    helpers = []
+
+    def helper(*args, **more):
+        p = subprocess.Popen([PY, *map(str, args)], creationflags=NO_WINDOW, **more)
+        helpers.append(p)
+        return p
     try:
         print("== the list of games")
         out, code = tool("games", "list")
@@ -183,8 +189,9 @@ def main():
         days = sorted(json.loads(text_of(shared / "quota.json"))["days"])
         check(len(days) == studio_records.KEEP_DAYS and days[0] == "2026-03-06" and days[-1] == "2026-03-19",
               f"only the last {studio_records.KEEP_DAYS} days are kept: {days[0]} to {days[-1]}")
-        out, code = tool("quota", "book", "voice", 2, today="2026-03-10")
-        check(code == 0 and out["used"] == 3 and "2026-03-19" in json.loads(text_of(shared / "quota.json"))["days"],
+        out, code = tool("quota", "book", "voice", 2, today="2026-03-04")
+        check(code == 0 and out["used"] == 2 and "2026-03-19" in json.loads(text_of(shared / "quota.json"))["days"]
+              and tool("quota", "show", "voice", today="2026-03-04")[0]["used"] == 2,
               "a booking on a day with later days in the file is still recorded (a clock that ran ahead)")
 
         print("== several programs at once")
@@ -213,20 +220,21 @@ def main():
         # the commands that only read take no lock. A writer has to wait, not fail.
         (busy / "quota.json").write_text(json.dumps({"limits": {"voice": 1000}}), encoding="utf-8")
         looker = root / "looker.py"
-        looker.write_text("import sys, time\nfrom pathlib import Path\np, stop = Path(sys.argv[1]), Path(sys.argv[2])\n"
-                          "while not stop.exists():\n    try:\n        p.read_text(encoding='utf-8')\n"
-                          "    except Exception:\n        pass\n", encoding="utf-8")
-        lookers = [subprocess.Popen([PY, str(looker), str(busy / "quota.json"), str(root / "STOP")], creationflags=NO_WINDOW)
-                   for _ in range(2)]
+        # Every helper below ends by itself after two minutes, and is killed when this test ends.
+        looker.write_text("import sys, time\nfrom pathlib import Path\n"
+                          "p, stop, end = Path(sys.argv[1]), Path(sys.argv[2]), time.time() + 120\n"
+                          "while not stop.exists() and time.time() < end:\n    try:\n        p.read_text(encoding='utf-8')\n"
+                          "    except Exception:\n        pass\n    time.sleep(0.001)\n", encoding="utf-8")
+        lookers = [helper(looker, busy / "quota.json", root / "STOP") for _ in range(2)]
         # And two that read the way the script itself reads, counting what goes wrong.
         careful = root / "careful.py"
-        careful.write_text("import sys\nsys.path.insert(0, sys.argv[1])\nimport studio_records\nfrom pathlib import Path\n"
-                           "p, stop, n, bad = Path(sys.argv[2]), Path(sys.argv[3]), 0, []\n"
-                           "while not stop.exists():\n    n += 1\n    try:\n        studio_records.read_quota(p)\n"
-                           "    except Exception as e:\n        bad.append(repr(e))\n"
+        careful.write_text("import sys, time\nsys.path.insert(0, sys.argv[1])\nimport studio_records\nfrom pathlib import Path\n"
+                           "p, stop, n, bad, end = Path(sys.argv[2]), Path(sys.argv[3]), 0, [], time.time() + 120\n"
+                           "while not stop.exists() and time.time() < end:\n    n += 1\n    try:\n        studio_records.read_quota(p)\n"
+                           "    except Exception as e:\n        bad.append(repr(e))\n    time.sleep(0.001)\n"
                            "print(n, len(bad), bad[:1])\n", encoding="utf-8")
-        readers = [subprocess.Popen([PY, str(careful), str(TOOL.parent), str(busy / "quota.json"), str(root / "STOP")],
-                                    stdout=subprocess.PIPE, text=True, creationflags=NO_WINDOW) for _ in range(2)]
+        readers = [helper(careful, TOOL.parent, busy / "quota.json", root / "STOP", stdout=subprocess.PIPE, text=True)
+                   for _ in range(2)]
         time.sleep(1)
         wrote = [tool("quota", "book", "voice", 1, "--game", "g", folder=busy) for _ in range(120)]
         shown = [start("quota", "show", "voice", folder=busy) for _ in range(12)]
@@ -246,23 +254,28 @@ def main():
         holder = root / "holder.py"
         holder.write_text("import sys, time\nsys.path.insert(0, sys.argv[1])\nimport studio_records\nfrom pathlib import Path\n"
                           "with studio_records.Lock(Path(sys.argv[2])):\n    Path(sys.argv[3]).write_text('')\n"
-                          "    time.sleep(float(sys.argv[4]))\n", encoding="utf-8")
+                          "    end = time.time() + 60\n"
+                          "    while not Path(sys.argv[4]).exists() and time.time() < end:\n        time.sleep(0.02)\n", encoding="utf-8")
 
-        def hold(seconds, flag):
-            p = subprocess.Popen([PY, str(holder), str(TOOL.parent), str(busy), str(root / flag), str(seconds)], creationflags=NO_WINDOW)
-            until = time.time() + 20
-            while not (root / flag).exists() and time.time() < until:
-                time.sleep(0.05)
+        def hold(n):
+            """A program that takes the lock and keeps it until LET-GO-<n> appears."""
+            p = helper(holder, TOOL.parent, busy, root / f"HELD-{n}", root / f"LET-GO-{n}")
+            until = time.time() + 30
+            while not (root / f"HELD-{n}").exists() and time.time() < until:
+                time.sleep(0.02)
             return p
-        p = hold(1.5, "HELD-1")
-        started = time.time()
-        out, code = tool("quota", "book", "voice", 1, "--game", "g", folder=busy)
-        took = time.time() - started
+        p = hold(1)
+        waiting = start("quota", "book", "voice", 1, "--game", "g", folder=busy)
+        time.sleep(1.5)
+        still_waiting = waiting.poll() is None
+        (root / "LET-GO-1").write_text("", encoding="utf-8")
+        text, code = waiting.communicate(timeout=60)[0], waiting.returncode
         p.wait(timeout=30)
-        check(code == 0 and out["used"] == 121 and took > 0.5,
-              f"a change waits for a program that holds the lock, and then goes through (waited {took:.1f}s)")
+        out = json.loads(text) if text.strip().startswith("{") else {}
+        check(still_waiting and code == 0 and out.get("used") == 121,
+              f"a change waits for a program that holds the lock, and goes through when it lets go: {text[:120]}")
         patience, studio_records.WAIT = studio_records.WAIT, 1
-        p = hold(6, "HELD-2")
+        p = hold(2)
         out, code = tool("quota", "book", "voice", 1, "--game", "g", folder=busy)
         studio_records.WAIT = patience
         check(code == 1 and "another program has been changing the records" in out["message"] and "Nothing was changed" in out["message"]
@@ -355,6 +368,10 @@ def main():
                       ["games", "list"], ["games", "set"]], f"and those are the seven commands they give: {ran}")
         check(len(tool("games", "list", folder=given)[0]["games"][0].get("agents", {})) == 6, "the skill's add command records six agents")
     finally:
+        for p in helpers:
+            if p.poll() is None:
+                p.kill()
+                p.wait(timeout=30)
         shutil.rmtree(root, ignore_errors=True)
 
     print("\n" + "=" * 60)

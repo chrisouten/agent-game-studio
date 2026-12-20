@@ -27,6 +27,7 @@ command it cannot make sense of exits 2 with the usage on stderr.
 """
 import argparse
 import datetime
+import errno
 import json
 import os
 import re
@@ -75,7 +76,7 @@ class Lock:
 
     def __enter__(self):
         try:
-            self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT)
+            self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
         except OSError as e:
             raise Refused(f"cannot open {self.path} ({e}). This script writes in the shared folder itself, beside "
                           f"the games' own folders, so the program that runs it has to be able to write there.")
@@ -84,11 +85,16 @@ class Lock:
             try:
                 self._lock(True)
                 return self
-            except OSError:
+            except OSError as e:
+                if e.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):  # not "someone has it"
+                    os.close(self.fd)
+                    raise Refused(f"cannot lock {self.path} ({e}). The folder may be on a drive that has no file "
+                                  f"locks. Nothing was changed.")
                 if time.monotonic() > deadline:
                     os.close(self.fd)
                     raise Refused(f"another program has been changing the records in {self.path.parent} for "
-                                  f"{WAIT} seconds. Nothing was changed. Try again.")
+                                  f"{WAIT} seconds. Nothing was changed. Try again. If it keeps happening, a "
+                                  f"program that runs this script has hung.")
                 time.sleep(0.05)
 
     def __exit__(self, *exc):
@@ -158,7 +164,12 @@ def write(path, data):
     """Whole, under another name, then renamed: a reader never sees half a file."""
     part = path.with_name(path.name + ".part")
     part.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    when_free(lambda: os.replace(part, path))
+    try:
+        when_free(lambda: os.replace(part, path))
+    except OSError as e:
+        part.unlink(missing_ok=True)
+        raise Refused(f"could not write {path} after trying for {BUSY} seconds ({e}). Another program has it open, "
+                      f"or it cannot be written. Nothing was changed.")
 
 
 def same(a, b):

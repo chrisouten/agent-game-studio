@@ -15,7 +15,8 @@ tables. They are now two files in the shared folder, kept by
 `tools/records/studio_records.py`, so a role on any harness can use them.
 A studio that has games in the old tables moves over once:
 
-1. Add each game with `py -3 tools\records\studio_records.py games add`.
+1. Add each game with
+   `py -3 tools\records\studio_records.py games add --slug <slug> --name "<Name>" --repo "<repo>"`.
 2. Render each team again and copy the new role files out to its agents.
    Until every game's Art and Audio agent has its new file, some book voice
    requests in the table and some in the file, and neither count is whole.
