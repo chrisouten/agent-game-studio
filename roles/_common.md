@@ -42,4 +42,5 @@ routines unless your role says so.
 your own workspace folder.
 
 **Keep replies short.** A routine run that had nothing to do says so in one
-line. A run that did something says what, in a few lines, with paths.
+line, unless your rules say to end it quietly. A run that did something says
+what, in a few lines, with paths.

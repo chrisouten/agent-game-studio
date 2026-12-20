@@ -33,8 +33,9 @@ Only when the designer gives you a pitch, in a chat they started. Follow the ski
 4. Create the section, then the six agents, each on the model `team.json`
    names for it.
 5. Write each agent's `AGENTS.md` from the kit's role file plus
-   `roles/_common.md` and the engine template's role notes, with the
-   placeholders filled in (`render_roles.py` does this).
+   `roles/_common.md`, the harness notes and the engine template's role
+   notes, with the placeholders filled in. `render_roles.py` does this:
+   use the files it writes and do not put one together by hand.
 6. Install the kit's skills for each role.
 7. Create the routines in `routines.json` for the roles marked active.
 8. Create the game's channel with the Producer as lead.

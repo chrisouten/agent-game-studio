@@ -1,9 +1,17 @@
 # Harness notes
 
-A harness is whatever runs the agents. The role files in `roles/` and the
-skills in `skills/` name no harness. What a role needs to know about one
-harness is here, and `render_roles.py` appends it to the role file after
+A harness is whatever runs the agents. What a role is told about one
+harness goes here, and `render_roles.py` appends it to the role file after
 the common block.
+
+So far one thing has moved here: how a role ends a run with no message.
+The role files, the skills and `routines.json` say when to end a run
+quietly, and point at the section "Ending a run quietly". Each folder's
+`roles/_common.md` has that section.
+
+Some text in `roles/` and `skills/` still names OpenBot: the shared tables
+the Game Manager and the Art and Audio role use, and the two skills that
+build a team with OpenBot's tools. That text is still to move.
 
 | Folder | Used when `harness` is |
 |---|---|
@@ -13,6 +21,15 @@ the common block.
 In each folder, `roles/_common.md` goes to every per-game role and
 `roles/<role>.md` to that one role, studio roles included.
 
-To add a harness, add its name to `HARNESSES` in `kit_config.py` and, if
-its agents need to be told anything `plain/` does not say, a folder here
-with the same name.
+## Adding a harness
+
+A harness with a folder here gets that folder and nothing from `plain/`.
+So a new folder needs its own `roles/_common.md` with the section "Ending
+a run quietly". `render_roles.py` stops if a role points at that section
+and the folder does not have it.
+
+The folder is the small part. The harness's name also has to be in
+`HARNESSES` in `kit_config.py`, and the gate
+(`scaffold/common/tools/studio/studio_task.py`) and the inbox
+(`inbox/inbox_server.py`) each have to learn how to wake a role on it.
+Both refuse a name they do not know.

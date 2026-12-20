@@ -7,9 +7,9 @@
 
 Writes <out>/<role>/AGENTS.md for each per-game role: the role file from roles/,
 then roles/_common.md, then the notes for the harness, then the notes the
-game's engine template has for that role, with {{GAME_NAME}}, {{GAME_SLUG}}, {{REPO}}, {{WORKTREES}}, {{SHARED}},
-{{SHARED_ROOT}}, {{KIT}}, {{PROJECTS}}, {{ENGINE}}, {{ENGINE_TITLE}} and
-{{ENGINES}} filled in. Also writes
+game's engine template has for that role, with {{GAME_NAME}}, {{GAME_SLUG}},
+{{REPO}}, {{WORKTREES}}, {{SHARED}}, {{SHARED_ROOT}}, {{KIT}}, {{PROJECTS}},
+{{ENGINE}}, {{ENGINE_TITLE}} and {{ENGINES}} filled in. Also writes
 <out>/team.json: the roles, their models, Computer Use, skills (with the folder
 to install each from), workspace files and routines, for whoever builds the
 team to work through (the Game Manager agent, or you).
@@ -25,11 +25,13 @@ is the one the game was made with ("engine" in the repo's
 tools/studio/studio.config.json); --engine overrides it. A repo with no engine
 recorded was made before there were templates, so it is a godot one.
 
-The role files and the skills name no harness either. What a role needs to
-know about one is in harnesses/<harness>/roles/, or harnesses/plain/roles/ for
-a harness with no folder of its own: _common.md there goes to every per-game
-role and <role>.md to that role. The harness is the one in kit.local.json;
---harness overrides it.
+What a role is told about one harness is in harnesses/<harness>/roles/, or
+harnesses/plain/roles/ for a harness with no folder of its own: _common.md
+there goes to every per-game role and <role>.md to that role. So far that is
+how a run with nothing to report ends, and a role file that points at that
+section must get it, or nothing is written. The harness is the one in
+kit.local.json. --harness picks the notes and what team.json records, and
+nothing else: the shared folder still comes from kit.local.json.
 
 A game's own additions live in games/<slug>/ (see game.json there):
 roles/<role>.md is appended after the engine notes, skills_extra are added to
@@ -91,6 +93,15 @@ def harness_notes(harness, role, common):
         if f.is_file():
             parts.append(f.read_text(encoding="utf-8").strip())
     return "\n\n".join(parts)
+
+
+QUIET_SECTION = "Ending a run quietly"
+
+
+def points_nowhere(text):
+    """True when a role file sends its reader to the quiet-run section and the
+    file has no such section: the harness notes did not bring one."""
+    return QUIET_SECTION.lower() in " ".join(text.lower().split()) and f"## {QUIET_SECTION}" not in text.splitlines()
 
 
 def stop(message):
@@ -172,6 +183,10 @@ def main():
             extra = game_dir / "roles" / f"{role}.md" if game_dir else None
             if extra and extra.exists():
                 text = text.rstrip() + "\n\n" + extra.read_text(encoding="utf-8")
+        if points_nowhere(text):
+            return stop(f'{role}.md points at the section "{QUIET_SECTION}", and the notes for the harness '
+                        f'"{harness}" have none. It belongs in roles/_common.md of that harness\'s folder under '
+                        f'harnesses/ (see harnesses/README.md).')
         for k, v in fills.items():
             text = text.replace(k, v)
         if "{{" in text:

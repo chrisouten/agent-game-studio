@@ -68,8 +68,9 @@ https://github.com/petergyang/no-ai-slop
 
 The files in `roles/`, `skills/` and `harnesses/*/roles/` are instructions to
 agents. Rewording one changes what an agent does, so do not restyle them in
-a docs pass. Keep the name of any one harness, and any tool only it has, out
-of `roles/` and `skills/`: that text goes in `harnesses/`.
+a docs pass. Do not add the name of any one harness, or a tool only it has,
+to `roles/`, `skills/` or `routines.json`: that text goes in `harnesses/`. A
+few older passages there still name OpenBot and are waiting to move.
 
 ## Before a change is done
 

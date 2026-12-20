@@ -192,8 +192,7 @@ def main():
         routine = {"name": "coder: work the queue", "instruction": "Do the next task."}
         check(run_role.build_prompt({}, role, "WS", {"routine": routine})
               == told + "Routine: coder: work the queue\nDo the next task.\n",
-              "a timed run is told who it is, where its rules and skills are, how to end a quiet run, "
-              "and its routine, word for word")
+              "a timed run is told who it is, where its rules and skills are, and its routine, word for word")
         check(run_role.build_prompt({}, role, "WS", {"routine": routine, "reason": "QA sent 12 back"})
               == told + "Routine: coder: work the queue\nDo the next task.\n\nWhy this run was started: QA sent 12 back\n",
               "a woken run is told why as well")
