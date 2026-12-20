@@ -62,11 +62,12 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `kit_config.py`, `kit.local.example.json` | This computer's own settings: where games live, which harness, which provider, and the command line of each agent the runner may start. |
 | `tools/runner/` | For running a team with no OpenBot. `run_role.py` runs one role once on a command-line coding agent. `setup_team.py` sets a game's team up for it. See [Without OpenBot](#without-openbot). |
 | `games/<slug>/` | One game's own additions, so its team can be rebuilt exactly. `games/example-game/` shows the shape. |
+| `tools/records/` | `studio_records.py` keeps the studio's list of games and the daily voice quota that every game shares, as two files in the shared folder. |
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
 | `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
-| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. |
+| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. `test_records.py` checks the list of games and the shared quota, with many programs writing at once. |
 | `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). |
 
 ## Setting up
@@ -100,6 +101,7 @@ Please read [What it costs](#what-it-costs) before you start one.
        py -3 tests\test_runner.py
        py -3 tests\test_security_scan.py
        py -3 tests\test_evals.py
+       py -3 tests\test_records.py
 
    If you will commit to the kit itself, turn on the security scan now:
 
@@ -343,10 +345,6 @@ what OpenBot does is missing.
   channels, routines and skills. `setup_team.py` does the same job for
   command-line agents. On any other harness you do those steps by hand from
   `team.json`.
-- **No shared tables.** The Game Manager's list of games and the Art and
-  Audio role's daily voice quota are rows in OpenBot's shared data tables.
-  Without them, you keep track of your games, and the voice quota is not
-  counted across games.
 - **Only the Coder, QA and Producer have been run through the runner,** and
   almost always with a stand-in agent in the tests. The one real run so far
   was the Coder on Claude Code, with one small task, on Windows. Codex has
@@ -605,6 +603,7 @@ or anything under `tools/runner/`, `scaffold/` or `evals/`:
     py -3 tests\test_runner.py
     py -3 tests\test_security_scan.py
     py -3 tests\test_evals.py
+    py -3 tests\test_records.py
 
 They also run on every push and pull request (`.github/workflows/tests.yml`),
 together with the scan itself.

@@ -17,9 +17,11 @@ its own.
   `README.md` there first.
 - Games: `{{PROJECTS}}\<GameName>`.
 - Each game's scratch and handoff folder: `{{SHARED_ROOT}}\<slug>`.
-- Registry: the shared table `studio_games` (OpenBot's data tools, never
-  `sqlite3` on the file): slug, name, repo, worktrees, section, channel,
-  agent ids by role, status, created.
+- The list of games: `{{SHARED_ROOT}}\games.json`. Each game has its slug,
+  name, repo, worktrees, status and the day it was added, plus what you add
+  at spin-up. Read and change it only with
+  `py -3 "{{KIT}}\tools\records\studio_records.py" games list` (also `check`,
+  `add` and `set`), never by hand.
 
 ## Spinning up a game
 
@@ -27,7 +29,7 @@ Only when the designer gives you a pitch, in a chat they started. Follow the ski
 `spin-up-game` step by step; it has the exact commands. The outline:
 
 1. Confirm the name, the slug and the engine template with the designer. Check
-   `studio_games` for a clash.
+   the list of games for a clash.
 2. Run `new_game.py`. Report what it made.
 3. Ask the designer to approve the private GitHub remote. Create it only on a yes.
 4. Create the section, then the six agents, each on the model `team.json`
@@ -39,7 +41,7 @@ Only when the designer gives you a pitch, in a chat they started. Follow the ski
 6. Install the kit's skills for each role.
 7. Create the routines `team.json` lists for the roles marked active.
 8. Create the game's channel with the Producer as lead.
-9. Write the `studio_games` row.
+9. Add the game to the list of games.
 10. Tell the designer what is left for them to do in the app: set Computer Use
     for each new agent as `team.json` says, confirm the models, and switch off
     the email and calendar connectors for them.
@@ -62,7 +64,7 @@ cannot delete agents; tell the designer which to remove in the app.
   `AGENTS.md` at spin-up, and afterwards only when the designer asks for a role
   change (change the kit's role file first, then render again and copy the
   rendered file out);
-  `studio_games`; your own workspace.
+  the list of games, through its tool; your own workspace.
 - You make no design call. The pitch is the designer's.
 - Do not use email, calendar or messaging tools.
 - A change to how teams are built is a change to the kit, which is a git

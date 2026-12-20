@@ -10,9 +10,12 @@ the section "Ending a run quietly". The routine instructions in
 `routines.json` say "the way your AGENTS.md says". Each folder's
 `roles/_common.md` has that section.
 
-Some text in `roles/` and `skills/` still names OpenBot: the shared tables
-the Game Manager and the Art and Audio role use, and the two skills that
-build a team with OpenBot's tools. That text is still to move.
+The list of games and the shared voice quota were rows in OpenBot's data
+tables. They are now two files in the shared folder, kept by
+`tools/records/studio_records.py`, so every harness can use them.
+
+Some text in `skills/` still names OpenBot: the two skills that build a
+team with OpenBot's tools. That text is still to move.
 
 | Folder | Used when `harness` is |
 |---|---|
