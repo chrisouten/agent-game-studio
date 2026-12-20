@@ -34,8 +34,8 @@ Steps 4 and 5 are one command, for a team of command-line agents:
 
 It renders the team's files into the team folder,
 `{{SHARED_ROOT}}\<slug>\team`, and gives each role a workspace with its
-rules and skills. It sets the harness and the command that wakes a role in
-the game's `tools\studio\studio.config.json`. When that changed the file,
+rules and skills. It sets the harness, and on `command` the command that
+wakes a role, in the game's `tools\studio\studio.config.json`. When that changed the file,
 it commits the file on the game's main branch. It writes `timers.cmd` and
 `remove-timers.cmd` into the team folder when the team has schedules. If it
 refuses, stop and report what it printed.
@@ -48,9 +48,10 @@ Left for the designer (step 7): pass on what `setup_team.py` printed under
 `timers` and `next`, as printed. Look under `gate` as well. If it has a
 `commit` and that does not start with `committed`, pass it on too, and say
 that the gate refuses every merge until that file is committed. With no
-`commit` there, the file did not change and nothing is owed. Running
-`timers.cmd` is always theirs. It starts each role's scheduled runs. Do not
-run it yourself.
+`commit` there, this run did not change the file. A commit that an earlier
+run said was not made is still owed: running the script again does not
+make it. Running `timers.cmd` is always theirs. It starts each role's
+scheduled runs. Do not run it yourself.
 
 To pause or retire a team, the scheduled runs stop when `remove-timers.cmd`
 in the team folder is run. Ask the designer to run it, or run it if they
