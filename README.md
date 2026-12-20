@@ -628,14 +628,16 @@ read which cases moved.
 
 ## The old name
 
-This kit was called StudioKit until December 2026. Nothing you set up under
-that name needs redoing:
+This kit was called StudioKit until December 2026. What you set up under
+that name keeps working:
 
 - The `STUDIOKIT_CONFIG` variable is still read. Its name is now
   `STUDIO_KIT_CONFIG`.
-- Timers made by an older `timers.cmd` sit in a Task Scheduler folder named
-  StudioKit. Run `setup_team.py` again and then the new `timers.cmd` or
-  `remove-timers.cmd`. Both take the old timers away.
+- Timers made by an older `timers.cmd` keep running. They sit in a Task
+  Scheduler folder named StudioKit. The next time you run `setup_team.py`
+  for a game, its new `timers.cmd` and `remove-timers.cmd` take that game's
+  old timers away first, so no role runs twice. An empty StudioKit folder
+  may be left in Task Scheduler, and you can delete it there.
 - Games made before the change work as they are.
 
 ## License

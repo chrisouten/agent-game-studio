@@ -164,6 +164,9 @@ def unit_checks():
               f"a sandbox's folder is taken out of the fingerprint however it is written: {folded!r}")
         check(evallib.new_sandbox(given).parent == full,
               "a sandbox made under a folder given in its short form is in the full one")
+        env = evallib.kit_env(full / "kit")
+        check(env.get("STUDIO_KIT_CONFIG") == env.get("STUDIOKIT_CONFIG") == str(full / "kit" / "kit.local.json"),
+              "a kit copy is pointed at its own settings under both names of the variable")
 
 
 def main():

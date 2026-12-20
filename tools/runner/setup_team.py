@@ -147,8 +147,10 @@ def timers(team, slug):
             quoted = run.replace('"', '\\"')
             make.append(f'schtasks /Create /F /TN "{name}" {when} /TR "{quoted}"')
             remove.append(f'schtasks /Delete /F /TN "{name}"')
-            # No such timer is the usual case, so these say nothing.
-            old += [f'schtasks /Delete /F /TN "{folder}\\{task}" >nul 2>&1' for folder in OLD_TASK_FOLDERS]
+            # Asked for first, so the usual case of no such timer says nothing, and a
+            # timer that is there is deleted out loud like any other.
+            old += [f'schtasks /Query /TN "{folder}\\{task}" >nul 2>&1 && schtasks /Delete /F /TN "{folder}\\{task}"'
+                    for folder in OLD_TASK_FOLDERS]
     return make, remove, old, warnings
 
 
@@ -236,7 +238,7 @@ def main():
         (out / "timers.cmd").write_text("@echo off\r\nrem Task Scheduler timers for " + a.name
                                         + ". Made by setup_team.py. Run remove-timers.cmd to take them away.\r\n"
                                         + "\r\n".join(old + make) + "\r\n", encoding="utf-8", newline="")
-        (out / "remove-timers.cmd").write_text("@echo off\r\n" + "\r\n".join(remove + old) + "\r\n",
+        (out / "remove-timers.cmd").write_text("@echo off\r\n" + "\r\n".join(old + remove) + "\r\n",
                                                encoding="utf-8", newline="")
     net = ("The gate wakes each role at every handoff. The timers are the safety net: without them, a run that "
            "dies leaves its task waiting until you start the role yourself."

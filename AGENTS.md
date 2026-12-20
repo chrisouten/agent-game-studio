@@ -84,7 +84,7 @@ The same tests and the same scan run on GitHub for every push and pull
 request.
 
 After the dry runs pass, have the change reviewed by someone who did not
-write it, before it merges. If you are an agent, that is a fresh agent that has not seen your
-reasoning. Give it the diff, the issue and this file. Do not give it your
-account of why the change is right. Fix what it finds, or say in the pull
-request why you did not.
+write it, before it merges. If you are an agent, that is a fresh agent that
+has not seen your reasoning. Give it the diff, the issue and this file. Do
+not give it your account of why the change is right. Fix what it finds, or
+say in the pull request why you did not.

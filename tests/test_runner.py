@@ -258,7 +258,8 @@ def main():
               and '"Agent Game Studio\\dry-run qa review" /SC MINUTE /MO 60' in timers
               and '--role producer --routine \\"after a task\\"' in timers and "playtester" not in timers,
               "timers.cmd has one Task Scheduler line per routine of the active roles, and is not run")
-        old_timer = 'schtasks /Delete /F /TN "StudioKit\\dry-run coder work the queue" >nul 2>&1'
+        old_timer = ('schtasks /Query /TN "StudioKit\\dry-run coder work the queue" >nul 2>&1 '
+                     '&& schtasks /Delete /F /TN "StudioKit\\dry-run coder work the queue"')
         check(timers.count('schtasks /Delete /F /TN "StudioKit\\') == 4 and old_timer in timers
               and timers.rindex("schtasks /Delete") < timers.index("schtasks /Create"),
               "timers.cmd first takes away the timers an older kit made under its old name")
@@ -268,7 +269,10 @@ def main():
               "remove-timers.cmd takes the same timers away")
         check(removal.count('schtasks /Delete /F /TN "StudioKit\\') == 4 and old_timer in removal
               and removal.count("schtasks /Delete") == 8,
-              "and the ones under the old name, without a message when there are none")
+              "and the ones under the old name, asked for first so a missing one says nothing")
+        check(removal.rindex('"StudioKit\\') < removal.index('"Agent Game Studio\\')
+              and removal.rstrip().splitlines()[-1].startswith('schtasks /Delete /F /TN "Agent Game Studio\\'),
+              "the old ones go first, so the file ends on the result of the game's own timers")
         ws = shared / "dry-run" / "workspaces"
         rendered = (team_path.parent / "coder" / "AGENTS.md").read_text(encoding="utf-8")
         check((ws / "coder" / "AGENTS.md").read_text(encoding="utf-8") == rendered
