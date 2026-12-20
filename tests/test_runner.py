@@ -180,6 +180,11 @@ def main():
               and sorted(out.get("agents", {})) == ["by-argument", "by-file", "by-stdin"]
               and out.get("role_agents") == {"qa": "by-stdin", "producer": "by-file"},
               "kit_config reads the agents from the file STUDIO_KIT_CONFIG names")
+        old_name = {k: v for k, v in os.environ.items() if k != "STUDIO_KIT_CONFIG"}
+        old_name["STUDIOKIT_CONFIG"] = str(settings)
+        out = run_json([PY, KIT / "kit_config.py"], env=old_name)
+        check(out.get("ok") and out.get("local_file") == str(settings) and out.get("agent") == "by-argument",
+              "and from the file the variable's older name, STUDIOKIT_CONFIG, names")
         write_settings(agents={"one-string": "claude -p {prompt}"}, agent="", role_agents={})
         out = run_json([PY, KIT / "kit_config.py"])
         check(out["_code"] == 1 and "list of arguments" in out.get("message", ""),
@@ -253,8 +258,17 @@ def main():
               and '"Agent Game Studio\\dry-run qa review" /SC MINUTE /MO 60' in timers
               and '--role producer --routine \\"after a task\\"' in timers and "playtester" not in timers,
               "timers.cmd has one Task Scheduler line per routine of the active roles, and is not run")
-        check((team_path.parent / "remove-timers.cmd").read_text(encoding="utf-8").count("schtasks /Delete") == 4,
+        old_timer = 'schtasks /Delete /F /TN "StudioKit\\dry-run coder work the queue" >nul 2>&1'
+        check(timers.count('schtasks /Delete /F /TN "StudioKit\\') == 4 and old_timer in timers
+              and timers.rindex("schtasks /Delete") < timers.index("schtasks /Create"),
+              "timers.cmd first takes away the timers an older kit made under its old name")
+        removal = (team_path.parent / "remove-timers.cmd").read_text(encoding="utf-8")
+        check(removal.count('schtasks /Delete /F /TN "Agent Game Studio\\') == 4
+              and 'schtasks /Delete /F /TN "Agent Game Studio\\dry-run qa review"\n' in removal,
               "remove-timers.cmd takes the same timers away")
+        check(removal.count('schtasks /Delete /F /TN "StudioKit\\') == 4 and old_timer in removal
+              and removal.count("schtasks /Delete") == 8,
+              "and the ones under the old name, without a message when there are none")
         ws = shared / "dry-run" / "workspaces"
         rendered = (team_path.parent / "coder" / "AGENTS.md").read_text(encoding="utf-8")
         check((ws / "coder" / "AGENTS.md").read_text(encoding="utf-8") == rendered

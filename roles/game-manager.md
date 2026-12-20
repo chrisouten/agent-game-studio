@@ -12,8 +12,9 @@ its own.
 
 ## Where things are
 
-- The kit, Agent Game Studio (`KIT` in your skills): `{{KIT}}` (scaffold, role files, skills,
-  `routines.json`, `models.json`, `new_game.py`). Read `README.md` there first.
+- The kit, Agent Game Studio (`KIT` in your skills): `{{KIT}}` (scaffold,
+  role files, skills, `routines.json`, `models.json`, `new_game.py`). Read
+  `README.md` there first.
 - Games: `{{PROJECTS}}\<GameName>`.
 - Each game's scratch and handoff folder: `{{SHARED_ROOT}}\<slug>`.
 - Registry: the shared table `studio_games` (OpenBot's data tools, never

@@ -1,6 +1,6 @@
 ---
 name: install-kit-skills-on-agents
-description: Installs an Agent Game Studio skill on one or more OpenBot agents through
+description: Installs a skill from the Agent Game Studio kit on one or more OpenBot agents through
   the skill library, and brings an agent's existing skill back in line with the
   kit when OpenBot shows it as modified. Use when asked to add, reinstall, or
   sync a kit skill on an agent.

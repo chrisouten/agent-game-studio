@@ -626,6 +626,18 @@ how to add a case.
 Only the Coder has cases so far. Five cases are too few to show `better`, so
 read which cases moved.
 
+## The old name
+
+This kit was called StudioKit until December 2026. Nothing you set up under
+that name needs redoing:
+
+- The `STUDIOKIT_CONFIG` variable is still read. Its name is now
+  `STUDIO_KIT_CONFIG`.
+- Timers made by an older `timers.cmd` sit in a Task Scheduler folder named
+  StudioKit. Run `setup_team.py` again and then the new `timers.cmd` or
+  `remove-timers.cmd`. Both take the old timers away.
+- Games made before the change work as they are.
+
 ## License
 
 MIT. See `LICENSE`.

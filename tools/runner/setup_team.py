@@ -120,9 +120,16 @@ def schedule_args(routine):
     return None
 
 
+# The Task Scheduler folder the timers go in, and the one they went in before
+# the kit was renamed. Timers left in an old folder would run each role twice.
+TASK_FOLDER = "Agent Game Studio"
+OLD_TASK_FOLDERS = ("StudioKit",)
+
+
 def timers(team, slug):
-    """(lines for timers.cmd, lines for remove-timers.cmd, warnings)."""
-    make, remove, warnings = [], [], []
+    """(lines for timers.cmd, lines for remove-timers.cmd, lines that take away
+    timers made under an older name, warnings)."""
+    make, remove, old, warnings = [], [], [], []
     for role in team.get("roles") or []:
         if not role.get("active"):
             continue
@@ -131,7 +138,8 @@ def timers(team, slug):
             if not when:
                 continue
             short = routine["name"].split(":", 1)[-1].strip()
-            name = f"Agent Game Studio\\{slug} {role['role']} {short}"
+            task = f"{slug} {role['role']} {short}"
+            name = f"{TASK_FOLDER}\\{task}"
             run = f'{runner_command(slug, windowless=True)} --role {role["role"]} --routine "{short}"'
             if len(run) > TASK_RUN_LIMIT:
                 warnings.append(f"The command for '{name}' is {len(run)} characters, and Task Scheduler takes "
@@ -139,7 +147,9 @@ def timers(team, slug):
             quoted = run.replace('"', '\\"')
             make.append(f'schtasks /Create /F /TN "{name}" {when} /TR "{quoted}"')
             remove.append(f'schtasks /Delete /F /TN "{name}"')
-    return make, remove, warnings
+            # No such timer is the usual case, so these say nothing.
+            old += [f'schtasks /Delete /F /TN "{folder}\\{task}" >nul 2>&1' for folder in OLD_TASK_FOLDERS]
+    return make, remove, old, warnings
 
 
 def main():
@@ -221,12 +231,12 @@ def main():
         gate["commit"] = ("left to you (--no-commit): commit tools/studio/studio.config.json on main with "
                           "STUDIO_TASK=1 (README, \"By hand\")" if a.no_commit else commit_gate_config(repo))
 
-    make, remove, warnings = timers(team, a.slug)
+    make, remove, old, warnings = timers(team, a.slug)
     if make:
         (out / "timers.cmd").write_text("@echo off\r\nrem Task Scheduler timers for " + a.name
                                         + ". Made by setup_team.py. Run remove-timers.cmd to take them away.\r\n"
-                                        + "\r\n".join(make) + "\r\n", encoding="utf-8", newline="")
-        (out / "remove-timers.cmd").write_text("@echo off\r\n" + "\r\n".join(remove) + "\r\n",
+                                        + "\r\n".join(old + make) + "\r\n", encoding="utf-8", newline="")
+        (out / "remove-timers.cmd").write_text("@echo off\r\n" + "\r\n".join(remove + old) + "\r\n",
                                                encoding="utf-8", newline="")
     net = ("The gate wakes each role at every handoff. The timers are the safety net: without them, a run that "
            "dies leaves its task waiting until you start the role yourself."

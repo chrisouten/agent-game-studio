@@ -81,7 +81,8 @@ def run_one(ctx, case, rep):
             "worktrees": str(game["worktrees"]), "shared": rendered["team"].get("shared") or "", "kit": str(kit),
             "role": role, "agent_name": spec.get("agent_name") or role, "game": bench["name"],
             "slug": bench["slug"]})
-        extra = {"STUDIO_KIT_CONFIG": str(kit / "kit.local.json")}  # the copy's settings, never this computer's
+        # The copy's settings, never this computer's. Both names, as in evallib.kit_env.
+        extra = {name: str(kit / "kit.local.json") for name in ("STUDIO_KIT_CONFIG", "STUDIOKIT_CONFIG")}
         if ctx["proof"]:
             extra["STUDIO_STAND_IN_PLAY"] = str(case["folder"] / "proof" / ctx["proof"])
         minutes = float(case.get("timeout_minutes") or ctx["agent"].get("timeout_minutes")

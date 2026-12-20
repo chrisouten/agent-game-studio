@@ -31,10 +31,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCANNER = HERE / "scan.py"
-MARK = "# agent-game-studio-security-scan"
-# Marks from before the kit was renamed. A hook that carries one is this
-# installer's own, and the next install rewrites it with the new mark.
-OLD_MARKS = ("# studiokit-security-scan",)
+# How the installer knows a hook as its own. It keeps the kit's old name on
+# purpose: hooks are shared by every worktree of a clone, and an installer on
+# an older branch must still know them.
+MARK = "# studiokit-security-scan"
 HOOKS = {"pre-commit": "--staged", "pre-push": "--push"}
 
 SHIM = """#!/bin/sh
@@ -112,8 +112,7 @@ def main():
     for name in HOOKS:
         p = hooks_dir / name
         text = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
-        ours = any(mark in text for mark in (MARK,) + OLD_MARKS)
-        state[name] = "ours" if ours else ("someone else's" if text.strip() else "missing")
+        state[name] = "ours" if MARK in text else ("someone else's" if text.strip() else "missing")
     copy = hooks_dir / "security_scan.py"
     current = copy.exists() and unix(copy) == unix(SCANNER)
     n_terms = len([ln for ln in terms.read_text(encoding="utf-8-sig").splitlines()

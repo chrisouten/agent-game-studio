@@ -37,7 +37,8 @@ see README, "Without OpenBot"):
                    e.g. {"qa": "codex"}
 
 The file is kit.local.json unless the STUDIO_KIT_CONFIG environment variable
-names another one (the tests do this, so they never read yours).
+names another one (the tests do this, so they never read yours). The
+variable's older name, STUDIOKIT_CONFIG, is read when the new one is not set.
 
     py -3 kit_config.py        print the settings in effect
 """
@@ -47,7 +48,7 @@ import sys
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
-LOCAL = Path(os.environ.get("STUDIO_KIT_CONFIG") or KIT / "kit.local.json")
+LOCAL = Path(os.environ.get("STUDIO_KIT_CONFIG") or os.environ.get("STUDIOKIT_CONFIG") or KIT / "kit.local.json")
 HARNESSES = ("openbot", "command", "none")
 
 

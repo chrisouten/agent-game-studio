@@ -205,7 +205,7 @@ function render() {
   const y = window.scrollY;
   main.replaceChildren();
   let waiting = 0;
-  if (!data.games.length) main.append($("p", {class: "empty"}, "No games found beside the kit's folder."));
+  if (!data.games.length) main.append($("p", {class: "empty"}, "No games made from the kit were found beside its folder."));
   for (const game of data.games) {
     const todo = game.sets.filter(s => s.state === "open"), sent = game.sets.filter(s => s.state === "sent"), done = game.sets.filter(s => s.state === "recorded");
     waiting += todo.length;
