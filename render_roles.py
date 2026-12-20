@@ -10,9 +10,11 @@ then roles/_common.md, then the notes for the harness, then the notes the
 game's engine template has for that role, with {{GAME_NAME}}, {{GAME_SLUG}},
 {{REPO}}, {{WORKTREES}}, {{SHARED}}, {{SHARED_ROOT}}, {{KIT}}, {{PROJECTS}},
 {{ENGINE}}, {{ENGINE_TITLE}} and {{ENGINES}} filled in. Also writes
-<out>/team.json: the roles, their models, Computer Use, skills (with the folder
-to install each from), workspace files and routines, for whoever builds the
-team to work through (the Game Manager agent, or you).
+<out>/team.json: the roles, their models, skills (with the folder to install
+each from), workspace files and routines, for whoever builds the team to work
+through (the Game Manager agent, or you). Settings that only one harness has
+(routines.json keeps them under that harness's name) are in team.json only
+when the team is for that harness, filled in from its defaults.
 
 Models: routines.json gives each role a tier. The tier becomes a model id from
 models.json for the provider in kit.local.json (or --provider), with any
@@ -121,6 +123,21 @@ def points_nowhere(text):
     return True
 
 
+def harness_settings(spec, harness, kind, own):
+    """Take every harness's own settings out of one role or routine from
+    routines.json, and put back the ones for this harness, filled in from
+    its defaults. kind is "agent" or "routine". A team for another harness
+    never sees them."""
+    theirs = {}
+    for name in kit_config.HARNESSES:
+        found = own.pop(name, None)
+        if name == harness:
+            theirs = {**spec.get("defaults", {}).get(name, {}).get(kind, {}), **(found or {})}
+    if theirs:
+        own[harness] = theirs
+    return own
+
+
 def stop(message):
     print(json.dumps({"ok": False, "message": message}))
     return 1
@@ -217,12 +234,11 @@ def main():
             "game_additions": str(game_dir) if game_dir else None, "roles": [], "studio_roles": []}
     try:
         for role in game_roles:
-            r = dict(spec["roles"][role])
+            r = harness_settings(spec, harness, "agent", dict(spec["roles"][role]))
             r["role"] = role
             r["agent_name"] = f"{a.name} {r['title']}"
             r["agents_md"] = str(out / role / "AGENTS.md")
             r["model"] = model_for(role, r)
-            r["computerUse"] = r.get("computerUse", spec["defaults"].get("computerUse", False))
             r["skills"] = list(r.get("skills", [])) + list(game.get("roles", {}).get(role, {}).get("skills_extra", []))
             paths = {}
             for s in r["skills"]:
@@ -234,17 +250,17 @@ def main():
             ws = game_dir / "workspace" / role if game_dir else None
             r["workspace_files"] = [{"from": str(f), "to": f.relative_to(ws).as_posix()}
                                     for f in sorted(ws.rglob("*")) if f.is_file()] if ws and ws.is_dir() else []
-            r["routines"] = [dict(x, name=x["name"].replace("{{GAME_SLUG}}", a.slug),
-                                  instruction=x["instruction"].replace("{{GAME_NAME}}", a.name))
+            r["routines"] = [harness_settings(spec, harness, "routine",
+                                              dict(x, name=x["name"].replace("{{GAME_SLUG}}", a.slug),
+                                                   instruction=x["instruction"].replace("{{GAME_NAME}}", a.name)))
                              for x in r.get("routines", [])]
             team["roles"].append(r)
         for role in studio_roles:
-            r = dict(spec["studio_roles"][role])
+            r = harness_settings(spec, harness, "agent", dict(spec["studio_roles"][role]))
             r["role"] = role
             r["agent_name"] = r["title"] if role == "game-manager" else f"Studio {r['title']}"
             r["agents_md"] = str(out / role / "AGENTS.md")
             r["model"] = model_for(role, r)
-            r["computerUse"] = r.get("computerUse", spec["defaults"].get("computerUse", False))
             r["skill_paths"] = {s: str(skill_path(s, None)) for s in r.get("skills", [])}
             team["studio_roles"].append(r)
     except ValueError as e:

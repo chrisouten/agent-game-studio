@@ -71,7 +71,7 @@ game's own additions are already in it.
 3. Copy that role's rendered `AGENTS.md` into the new agent's workspace folder
    (the creation result gives the path), replacing any file there.
 4. Assign the agent to the game's section.
-5. If the role's `computerUse` is false, turn Computer Use off for the agent
+5. If `computerUse` under the role's `openbot` is false, turn Computer Use off for the agent
    if your tools allow restricting it. Only the designer can turn it on.
 6. Copy each of the role's `workspace_files` (`from`) into the agent's
    workspace folder at the path `to`.
@@ -88,8 +88,8 @@ from the `SKILL.md` text).
 ## 7. Routines
 
 For each role with `"active": true`, create its routines from `team.json`:
-the `name`, `instruction` and `schedule`, on that agent, with `runIn: thread`,
-`limitPolicy: wait`, `missedPolicy: run-once` unless the routine says otherwise.
+the `name`, `instruction` and `schedule`, on that agent, with the `runIn`,
+`limitPolicy` and `missedPolicy` given under the routine's `openbot`.
 
 A schedule of kind `linked` means "run when that other role's routine
 finishes": connect the routines if your tools can. If they cannot, use the
@@ -117,7 +117,7 @@ exist): `slug`, `name`, `repo`, `worktrees`, `section`, `channel`, `agents`
 
 List what you made, then what is theirs to do in the app:
 
-- Turn Computer Use on for each new agent whose `computerUse` is true (only
+- Turn Computer Use on for each new agent whose `openbot` `computerUse` is true (only
   the designer can), and off for the others, if you could not.
 - Switch off the email and calendar connectors for the new agents.
 - Confirm each agent's model.

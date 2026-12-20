@@ -322,6 +322,11 @@ say when to end a run quietly, and `harnesses/` says how: a tool call on
 OpenBot, and the reply `[[no-update]]` everywhere else, which the runner
 looks for. `render_roles.py` adds the right text to each role file.
 
+Settings that only one harness has are kept under that harness's name in
+`routines.json`. OpenBot's are `computerUse`, `channel_lead`, `runIn`,
+`limitPolicy` and `missedPolicy`, under `openbot`. They reach `team.json`
+only when the team is for OpenBot.
+
 **What only works with OpenBot.** The runner covers what the gate needs: a
 workspace, the rules, the skills, and a run when there is work. The rest of
 what OpenBot does is missing.
@@ -348,9 +353,8 @@ what OpenBot does is missing.
   had no real run. The Playtester, Art and Audio and the Design Partner get
   a workspace and can be started with `--message`, but nobody has tried them
   that way yet.
-- **Some settings in `routines.json` are OpenBot's:** `computerUse`,
-  `runIn`, `limitPolicy` and `missedPolicy`. The runner ignores them. A
-  `linked` schedule ("run when that other routine ends") needs no timer: the
+- **A `linked` schedule in `routines.json`** ("run when that other routine
+  ends") is something OpenBot does. The runner needs no timer for it: the
   gate's wake does that job, and the timer uses the `fallback_schedule`.
 
 Adapters for other harnesses are welcome. `harnesses/README.md` says what
