@@ -48,7 +48,7 @@ STATUSES = ("active", "paused", "retired")
 LIMITS = {"voice": 100}
 KEEP_DAYS = 14
 WAIT = 20  # seconds to wait for another program to finish its change
-BUSY = 3   # seconds to keep trying a file that another program has open
+BUSY = 10  # seconds to keep trying a file that another program has open
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 # What "games set --set" may not touch: these are given once, or have their own option.
 FIXED = ("slug", "name", "status", "created")
@@ -100,8 +100,9 @@ class Lock:
 
 def when_free(action):
     """Windows will not replace a file, and sometimes will not read one, while
-    another program has it open. Readers here take no lock, so try again for a
-    few seconds before giving up."""
+    another program has it open. Readers here take no lock, so try again, often
+    and for a while: with several programs reading without a pause, the moments
+    when nobody has the file open are short and few."""
     deadline = time.monotonic() + BUSY
     while True:
         try:
@@ -109,7 +110,7 @@ def when_free(action):
         except PermissionError:
             if time.monotonic() > deadline:
                 raise
-            time.sleep(0.02)
+            time.sleep(0.005)
 
 
 def wrong(path, what):

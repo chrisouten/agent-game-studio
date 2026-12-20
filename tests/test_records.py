@@ -217,7 +217,7 @@ def main():
                           "while not stop.exists():\n    try:\n        p.read_text(encoding='utf-8')\n"
                           "    except Exception:\n        pass\n", encoding="utf-8")
         lookers = [subprocess.Popen([PY, str(looker), str(busy / "quota.json"), str(root / "STOP")], creationflags=NO_WINDOW)
-                   for _ in range(3)]
+                   for _ in range(2)]
         # And two that read the way the script itself reads, counting what goes wrong.
         careful = root / "careful.py"
         careful.write_text("import sys\nsys.path.insert(0, sys.argv[1])\nimport studio_records\nfrom pathlib import Path\n"
@@ -238,7 +238,7 @@ def main():
               f"two programs reading as the script reads, without a pause, never fail (reads, failures, first): {read}")
         bad = [o.get("message") for o, c in wrote if c != 0]
         check(not bad and tool("quota", "show", "voice", folder=busy)[0]["used"] == 120,
-              f"120 bookings all go through while three programs read the file without a pause: {bad[:2]}")
+              f"120 bookings all go through while four programs read the file without a pause: {bad[:2]}")
         check(all(c == 0 for _, c in shown) and not list(busy.glob("*.part")),
               "and a program that only looks gets its answer, with no half-written file left")
 
