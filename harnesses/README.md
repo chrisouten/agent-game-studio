@@ -17,6 +17,9 @@ A studio that has games in the old tables moves over once:
 
 1. Add each game with
    `py -3 tools\records\studio_records.py games add --slug <slug> --name "<Name>" --repo "<repo>"`.
+   Step 9 of `skills/spin-up-game` has the whole command, with the worktrees,
+   section, channel and agent ids. Add `--status paused` or `--status retired`
+   for a game that is not active.
 2. Render each team again and copy the new role files out to its agents.
    Until every game's Art and Audio agent has its new file, some book voice
    requests in the table and some in the file, and neither count is whole.

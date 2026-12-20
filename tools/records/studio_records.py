@@ -168,8 +168,8 @@ def write(path, data):
         when_free(lambda: os.replace(part, path))
     except OSError as e:
         part.unlink(missing_ok=True)
-        raise Refused(f"could not write {path} after trying for {BUSY} seconds ({e}). Another program has it open, "
-                      f"or it cannot be written. Nothing was changed.")
+        raise Refused(f"could not write {path} ({e}). Another program kept it open, or it cannot be written. "
+                      f"Nothing was changed.")
 
 
 def same(a, b):
