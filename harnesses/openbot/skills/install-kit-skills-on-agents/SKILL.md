@@ -8,7 +8,7 @@ description: Installs a skill from the Agent Game Studio kit on one or more Open
 
 ## Procedure
 
-1. **Locate the kit skill.** Open the skill folder in the kit's `skills` directory (one folder per skill, with `SKILL.md`). Read `SKILL.md` to confirm the name and that the text is the version to install. Do not edit it.
+1. **Locate the kit skill.** Each skill is one folder with a `SKILL.md`. Most are in the kit's `skills` directory. The ones only OpenBot can use are in `harnesses\openbot\skills`. A team's `team.json` gives every skill's folder under `skill_paths`. Read `SKILL.md` to confirm the name and that the text is the version to install. Do not edit it.
 
 2. **Check the target agent's current state in OpenBot.** Look at the agent's installed skills and their status.
    - If the skill is not installed, go to step 3.

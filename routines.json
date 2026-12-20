@@ -1,5 +1,5 @@
 {
-  "_about": "Each role's settings and routines, read by render_roles.py and the Game Manager at spin-up. A role names a model tier (frontier, strong or standard), never a model id: models.json and kit.local.json turn the tier into the id for your provider. 'effort' is passed on to harnesses that have such a setting and ignored by the rest. The task gate starts the Coder, QA and Producer routines itself when work is handed over (it finds them by the text 'work the queue', 'review' and 'after a task' in their names), so their schedules are only a slow safety net; with the OpenBot harness those three agents need Local scripts turned on. 'active' roles get their routines at spin-up; the others are created with none. Settings that only one harness has sit under a key with that harness's name, on a role or on a routine, and 'defaults' gives that harness's starting values for an agent and for a routine. So far only 'openbot' has any: Computer Use, which agent leads the channel, and how a routine runs (in its own thread, never the agent's main chat). render_roles.py fills them in and puts them in team.json only when the team is for that harness. A game's own additions (extra skills, rules, workspace files) are in games/<slug>/.",
+  "_about": "Each role's settings and routines, read by render_roles.py and the Game Manager at spin-up. A role names a model tier (frontier, strong or standard), never a model id: models.json and kit.local.json turn the tier into the id for your provider. 'effort' is passed on to harnesses that have such a setting and ignored by the rest. The task gate starts the Coder, QA and Producer routines itself when work is handed over (it finds them by the text 'work the queue', 'review' and 'after a task' in their names), so their schedules are only a slow safety net; with the OpenBot harness those three agents need Local scripts turned on. 'active' roles get their routines at spin-up; the others are created with none. Settings that only one harness has sit under a key with that harness's name, on a role or on a routine, and 'defaults' gives that harness's starting values for an agent and for a routine. So far only 'openbot' has any: Computer Use, which agent leads the channel, how a routine runs (in its own thread, never the agent's main chat), and 'skills' on a role, for the skills in harnesses/openbot/skills/ that only that harness can use. render_roles.py fills them in and puts them in team.json only when the team is for that harness, the skills in the role's one list of skills. A game's own additions (extra skills, rules, workspace files) are in games/<slug>/.",
   "defaults": {
     "openbot": {
       "agent": {"computerUse": false},
@@ -101,8 +101,8 @@
       "description": "Builds and tracks game teams. Used at spin-up and when a team is paused or retired.",
       "tier": "strong",
       "effort": "high",
-      "openbot": {"computerUse": true},
-      "skills": ["spin-up-game", "install-kit-skills-on-agents"],
+      "openbot": {"computerUse": true, "skills": ["spin-up-game", "install-kit-skills-on-agents"]},
+      "skills": [],
       "routines": []
     },
     "design-partner-studio": {

@@ -30,12 +30,17 @@ recorded was made before there were templates, so it is a godot one.
 What a role is told about one harness is in harnesses/<harness>/roles/, or
 harnesses/plain/roles/ for a harness with no folder of its own: _common.md
 there goes to every per-game role and <role>.md to that role. So far that is
-how a run with nothing to report ends. A role file that names that section
-must get it: if one does not, the render stops and writes no file at all.
+how a run with nothing to report ends ("Ending a run quietly") and how the
+Game Manager builds a team ("Building a team"). A role file that names one
+of those sections must get it: if one does not, the render stops and writes
+no file at all. A skill that only one harness uses is in
+harnesses/<harness>/skills/, and routines.json lists it for a role under that
+harness's name. It goes in the role's skills in team.json only when the team
+is for that harness.
 The harness is the one in
-kit.local.json. --harness picks the notes, which harness's settings go in
-team.json and what team.json records, and nothing else: the shared folder
-still comes from kit.local.json.
+kit.local.json. --harness picks the notes, which harness's settings and
+skills go in team.json and what team.json records, and nothing else: the
+shared folder still comes from kit.local.json.
 
 A game's own additions live in games/<slug>/ (see game.json there):
 roles/<role>.md is appended after the engine notes, skills_extra are added to
@@ -59,12 +64,38 @@ GAME_ROLES = ["design-partner", "producer", "coder", "qa", "playtester", "art-au
 STUDIO_ROLES = ["game-manager", "design-partner-studio"]
 
 
-def skill_path(name, game_dir):
-    """The folder a skill is installed from: the game's own, else the kit's."""
-    for base in ([game_dir / "skills"] if game_dir else []) + [KIT / "skills"]:
+def skill_path(name, game_dir, harness=""):
+    """The folder a skill is installed from: the game's own, else one that only
+    this harness has, else the kit's."""
+    bases = [game_dir / "skills"] if game_dir else []
+    if harness:
+        bases.append(notes_folder(harness).parent / "skills")
+    for base in bases + [KIT / "skills"]:
         if (base / name / "SKILL.md").exists():
             return base / name
     return None
+
+
+def skills_for(role, r, harness, game_dir, extra=()):
+    """(names, {name: folder}) of the skills one role gets: its own, the ones
+    routines.json lists for it under this harness's name, and the game's
+    extras. harness_settings has already left only this harness's settings on
+    r. The list comes out of them here, so team.json has one list of skills."""
+    own, block = r.get("skills") or [], r.get(harness) or {}
+    theirs = block.pop("skills", None) or []
+    if harness in r and not block:
+        del r[harness]
+    for where, value in (("skills", own), (f'"skills" under "{harness}"', theirs)):
+        if not isinstance(value, list) or not all(isinstance(s, str) and s for s in value):
+            raise ValueError(f"routines.json: {where} on {role} must be a list of skill names.")
+    names = list(dict.fromkeys([*own, *theirs, *extra]))
+    paths = {}
+    for s in names:
+        p = skill_path(s, game_dir, harness)
+        if p is None:
+            raise ValueError(f"skill {s} for {role} has no SKILL.md in the kit")
+        paths[s] = str(p)
+    return names, paths
 
 
 def engine_of(repo):
@@ -105,13 +136,16 @@ def harness_notes(harness, role, common):
 
 
 QUIET_SECTION = "Ending a run quietly"
+TEAM_SECTION = "Building a team"
+# The sections a role file may point at and the harness notes must bring.
+SECTIONS = (QUIET_SECTION, TEAM_SECTION)
 
 
-def points_nowhere(text):
-    """True when a role file names the quiet-run section and has no heading
-    for it: the harness notes did not bring one. A heading of any level
-    counts. One inside a code block does not."""
-    if QUIET_SECTION.lower() not in " ".join(text.lower().split()):
+def points_nowhere(text, section=QUIET_SECTION):
+    """True when a role file names a section the harness notes are meant to
+    bring and has no heading for it: the notes did not bring one. A heading
+    of any level counts. One inside a code block does not."""
+    if section.lower() not in " ".join(text.lower().split()):
         return False
     fenced = False
     for line in text.splitlines():
@@ -119,7 +153,7 @@ def points_nowhere(text):
         if mark in ("```", "~~~"):
             if line.count(mark) % 2:  # a fence line. Code opened and closed on one line is not one
                 fenced = not fenced
-        elif not fenced and line.startswith("#") and line.lstrip("#").strip().lower() == QUIET_SECTION.lower():
+        elif not fenced and line.startswith("#") and line.lstrip("#").strip().lower() == section.lower():
             return False
     return True
 
@@ -254,10 +288,12 @@ def main():
             extra = game_dir / "roles" / f"{role}.md" if game_dir else None
             if extra and extra.exists():
                 text = text.rstrip() + "\n\n" + extra.read_text(encoding="utf-8")
-        if points_nowhere(text):
-            where = notes_folder(harness).relative_to(KIT).as_posix()
-            return stop(f'{role}.md names the section "{QUIET_SECTION}", and the notes it gets for the harness '
-                        f'"{harness}" ({where}/) have no such section. Nothing was written. See harnesses/README.md.')
+        for section in SECTIONS:
+            if points_nowhere(text, section):
+                where = notes_folder(harness).relative_to(KIT).as_posix()
+                return stop(f'{role}.md names the section "{section}", and the notes it gets for the harness '
+                            f'"{harness}" ({where}/) have no such section. Nothing was written. '
+                            f'See harnesses/README.md.')
         for k, v in fills.items():
             text = text.replace(k, v)
         if "{{" in text:
@@ -277,14 +313,8 @@ def main():
             r["agent_name"] = f"{a.name} {r['title']}"
             r["agents_md"] = str(out / role / "AGENTS.md")
             r["model"] = model_for(role, r)
-            r["skills"] = list(r.get("skills", [])) + list(game.get("roles", {}).get(role, {}).get("skills_extra", []))
-            paths = {}
-            for s in r["skills"]:
-                p = skill_path(s, game_dir)
-                if p is None:
-                    return stop(f"skill {s} for {role} has no SKILL.md in the kit")
-                paths[s] = str(p)
-            r["skill_paths"] = paths
+            r["skills"], r["skill_paths"] = skills_for(
+                role, r, harness, game_dir, game.get("roles", {}).get(role, {}).get("skills_extra", []))
             ws = game_dir / "workspace" / role if game_dir else None
             r["workspace_files"] = [{"from": str(f), "to": f.relative_to(ws).as_posix()}
                                     for f in sorted(ws.rglob("*")) if f.is_file()] if ws and ws.is_dir() else []
@@ -299,7 +329,7 @@ def main():
             r["agent_name"] = r["title"] if role == "game-manager" else f"Studio {r['title']}"
             r["agents_md"] = str(out / role / "AGENTS.md")
             r["model"] = model_for(role, r)
-            r["skill_paths"] = {s: str(skill_path(s, None)) for s in r.get("skills", [])}
+            r["skills"], r["skill_paths"] = skills_for(role, r, harness, None)
             team["studio_roles"].append(r)
     except ValueError as e:
         return stop(str(e))
