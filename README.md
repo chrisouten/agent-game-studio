@@ -430,6 +430,13 @@ engine from the repo, so its command stays the same. It then:
 Run `setup_team.py` again after you change a role file, a skill,
 `routines.json` or the game's own additions. It is safe to run twice.
 
+The gate merges nothing while `tools\studio\studio.config.json` has an
+uncommitted change. So every run looks at that file and reports what it
+finds under `gate`, `commit`. A change to `harness` or `wake_command` that
+an earlier run could not commit, for example because the game's checkout
+was on another branch, is committed now. Any other uncommitted change in
+the file is yours, and the script leaves it for you to commit.
+
 **4. Try one role.** The first command starts nothing. It prints the command
 line and the prompt the runner would use. The second is a real run and uses
 your model: with an empty queue the Coder should reply `[[no-update]]`.

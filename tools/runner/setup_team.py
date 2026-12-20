@@ -18,6 +18,10 @@ does in OpenBot, as far as a script can:
      tools/studio/studio.config.json to this computer's harness ("command" or
      "none"), and for "command" sets "wake_command" to the runner. The change
      is committed on the game's main branch, the way a person commits there.
+     The gate merges nothing while that file has an uncommitted change, so
+     every run looks: a change to those two settings that an earlier run
+     could not commit is committed now, and any other change is left to you
+     and reported under "gate", "commit".
   5. Writes timers.cmd and remove-timers.cmd into the team folder: the
      Task Scheduler commands for each role's schedule from routines.json.
      It does not run them. Run timers.cmd yourself when you want the timers.
@@ -87,8 +91,30 @@ def set_gate_config(repo, harness, wake_command):
     return changed
 
 
+GATE_CONFIG = "tools/studio/studio.config.json"
+OURS = ("harness", "wake_command")  # the settings this script changes there
+
+
+def gate_config_owed(repo):
+    """What the game's config has on disk that its last commit does not: None
+    when the file is committed as it stands, else the settings that differ
+    (none when only the layout does). The change can be from this run, from
+    an earlier run that could not commit, or a person's own."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", creationflags=NO_WINDOW)
+    if not git("status", "--porcelain", "--", GATE_CONFIG).stdout.strip():
+        return None
+    try:
+        old = json.loads(git("show", f"HEAD:{GATE_CONFIG}").stdout)
+        new = json.loads((repo / GATE_CONFIG).read_text(encoding="utf-8"))
+        return sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
+    except (ValueError, OSError, AttributeError, TypeError):
+        return ["the whole file"]  # no committed copy to compare with, or one that is not JSON
+
+
 def commit_gate_config(repo):
-    rel = "tools/studio/studio.config.json"
+    rel = GATE_CONFIG
     env = dict(os.environ, STUDIO_TASK="1")  # a person's commit to main, as README "By hand" describes
 
     def git(*args):
@@ -229,9 +255,19 @@ def main():
     wake_command = runner_command(a.slug, windowless=True) if cfg["harness"] == "command" else None
     changed = set_gate_config(repo, cfg["harness"], wake_command)
     gate = {"harness": cfg["harness"], "wake_command": wake_command, "changed": changed}
-    if changed:
-        gate["commit"] = ("left to you (--no-commit): commit tools/studio/studio.config.json on main with "
-                          "STUDIO_TASK=1 (README, \"By hand\")" if a.no_commit else commit_gate_config(repo))
+    owed = gate_config_owed(repo)
+    if owed is not None:
+        others = [k for k in owed if k not in OURS]
+        if a.no_commit:
+            gate["commit"] = ("left to you (--no-commit): commit tools/studio/studio.config.json on main with "
+                              "STUDIO_TASK=1 (README, \"By hand\")")
+        elif others or not owed:
+            what = "a change to " + ", ".join(others) if others else "a change to its layout"
+            gate["commit"] = (f"not committed: {GATE_CONFIG} has {what} that this script did not make. Commit the "
+                              "file on the game's main branch yourself, with STUDIO_TASK=1 (README, \"By hand\"). "
+                              "The gate merges nothing until it is committed.")
+        else:
+            gate["commit"] = commit_gate_config(repo)
 
     make, remove, old, warnings = timers(team, a.slug)
     if make:

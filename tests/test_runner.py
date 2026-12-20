@@ -563,6 +563,58 @@ def main():
         check(out["_code"] == 0 and out2["_code"] == 0 and completed() == 3 and not records("producer"),
               "and each role's timed run finds the work: Coder, then QA, and the task merges")
         check(no_runs_going(), "nothing is left running")
+
+        print("== the game's settings file: a commit that an earlier run could not make")
+
+        def owed():
+            return run(["git", "status", "--porcelain", "--", "tools/studio/studio.config.json"], repo).stdout.strip()
+
+        def commits():
+            return int(run(["git", "rev-list", "--count", "HEAD"], repo).stdout.strip() or 0)
+        run(["git", "add", "-A"], repo, gate_env)
+        run(["git", "commit", "-m", "test: tidy"], repo, gate_env)
+        before, out = commits(), run_json(setup_args)
+        check(out.get("ok") and out["gate"]["changed"] == [] and "commit" not in out["gate"] and owed() == "" and commits() == before,
+              "a run that finds the file committed as it stands changes nothing and says nothing of a commit")
+        run(["git", "checkout", "-q", "-b", "side"], repo, gate_env)
+        write_settings()  # the command harness again
+        out = run_json(setup_args)
+        check(out.get("ok") and "harness" in out["gate"]["changed"] and owed() != "" and commits() == before
+              and out["gate"].get("commit", "").startswith("not committed: the game's checkout is on side"),
+              f"a run on another branch changes the file, cannot commit it, and says so: {out.get('gate')}")
+        run(["git", "checkout", "-q", "main"], repo, gate_env)
+        check(owed() != "", "(the uncommitted change comes along to main)")
+        out = run_json(setup_args)
+        check(out.get("ok") and out["gate"]["changed"] == [] and out["gate"].get("commit", "").startswith("committed ")
+              and owed() == "" and commits() == before + 1,
+              f"the next run on main has nothing to change, and makes the commit that was owed: {out.get('gate')}")
+        out = run_json(setup_args)
+        check("commit" not in out["gate"] and commits() == before + 1, "and the run after that has nothing to commit")
+        # A person's own edit to the file is theirs to commit, alone or beside a change of this script's.
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        cfg_path.write_text(json.dumps(dict(cfg, wake=False), indent=2), encoding="utf-8")
+        out = run_json(setup_args)
+        check(out["gate"]["changed"] == [] and out["gate"].get("commit", "").startswith("not committed:")
+              and "a change to wake that this script did not make" in out["gate"]["commit"]
+              and owed() != "" and commits() == before + 1,
+              f"a person's own uncommitted setting is reported and left for them: {out['gate'].get('commit')}")
+        write_settings(harness="none")
+        out = run_json(setup_args)
+        now = json.loads(cfg_path.read_text(encoding="utf-8"))
+        check(out["gate"]["changed"] == ["harness"] and now["harness"] == "none" and now["wake"] is False
+              and "a change to wake that" in out["gate"].get("commit", "") and commits() == before + 1,
+              "a change of this script's beside a person's is made and not committed, and theirs is not swept into a commit")
+        out = run_json(setup_args + ["--no-commit"])
+        check(out["gate"].get("commit", "").startswith("left to you (--no-commit)") and commits() == before + 1,
+              "--no-commit says the commit is left to you for as long as it is owed")
+        run(["git", "commit", "-m", "test: by hand", "--", "tools/studio/studio.config.json"], repo, gate_env)
+        cfg_path.write_text(json.dumps(now, indent=4), encoding="utf-8")
+        out = run_json(setup_args)
+        check(owed() != "" and "a change to its layout that this script did not make" in out["gate"].get("commit", ""),
+              f"a file that differs only in its layout is reported too: {out['gate'].get('commit')}")
+        run(["git", "checkout", "--", "tools/studio/studio.config.json"], repo, gate_env)
+        out = run_json(setup_args)
+        check("commit" not in out["gate"] and owed() == "", "once the file is committed as it stands, nothing is owed")
     finally:
         wait_for(lambda: not list(shared.glob("*/workspaces/*/.runner/run.lock")), 30)
         if keep:
