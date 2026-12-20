@@ -279,6 +279,17 @@ def python_repo(root):
               f"started from another folder, the launcher still runs the game's own tests: {r.stdout[-200:]}{r.stderr[-200:]}")
         r = run(["cmd", "/c", str(wt / "run.cmd")], root)
         check(r.returncode == 0 and "Python Game" in r.stdout, "and still starts the game")
+        # The Playtester's own form: a harness that is built, and a path as the
+        # last argument. A launcher that reads its folder late takes it from that
+        # argument, and says the harness is not built.
+        harness = wt / "tools" / "playtest" / "playtest.py"
+        harness.parent.mkdir()
+        harness.write_text("import sys\nprint('HARNESS', sys.argv[1:])\nsys.exit(5)\n", encoding="utf-8")
+        r = run(f".\\run.cmd playtest --seeds 1-3 --out {root / 'playtest-out' / 'batch'}", wt, shell=True)
+        shutil.rmtree(harness.parent)
+        check(r.returncode == 5 and "HARNESS" in r.stdout and "batch" in r.stdout and "not built yet" not in r.stdout,
+              f"with a path as the last argument the launcher runs the playtest harness and passes its exit code on "
+              f"(got {r.returncode})")
         env = dict(os.environ, STUDIO_PYTHON=str(root / "no such folder" / "python.exe"))
         r = run(".\\run.cmd test", wt, env=env, shell=True)
         check(r.returncode == 1 and "check STUDIO_PYTHON" in r.stdout,
