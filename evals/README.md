@@ -22,6 +22,12 @@ You need three things on this computer.
 
        py -3 evals\run_eval.py coder --kit main --save-baseline
 
+   One exception: a change to the prompt in `tools/runner/run_role.py`.
+   `--kit` takes the role's rules and skills from that commit, and the prompt
+   from your working folder, so a baseline made this way already has your
+   new prompt. Make that baseline before you change the file, or from a
+   working folder at the old commit.
+
 Then, with your change in the working folder:
 
     py -3 evals\run_eval.py coder
@@ -61,6 +67,14 @@ For each case, in a fresh folder under your temp folder, the runner does this.
    waits. Nobody answers the agent. It works the task as it would for a real
    team: `next`, `start`, build, test, report, `submit`.
 5. It scores what the agent left, then deletes the sandbox.
+
+Steps 3 and 4 use `tools/runner/run_role.py` from your working folder to set
+up the workspace, write the prompt and fill in the command line. That is the
+code that does it for a real team, so the agent under test gets the same
+workspace, prompt and command line. The eval runner starts the process
+itself, so that it can time the run and read what it cost. With `--kit <git
+ref>` the role's rules and skills come from that commit, and the prompt and
+the command line come from your working folder.
 
 The runner writes only to the sandbox and to `evals/runs/`. The answer keys
 stay in `evals/`, which the kit copy does not have, so they are never on a

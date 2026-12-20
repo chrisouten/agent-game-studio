@@ -243,6 +243,11 @@ def agent_for(cfg, role_name, override=""):
 
 
 def build_prompt(team, role, ws, job):
+    """What one run of a role is told. evals/ starts a role with this text too,
+    so a change here changes what an eval measures. tests/test_runner.py has
+    the expected text written out: change both on purpose, never one by
+    accident, and run the eval against the baseline you have before you
+    replace it. That run is what shows what the change did."""
     lines = [
         f"You are {role.get('agent_name') or role['role']}. This is one unattended run: nobody is watching, "
         "and nobody can answer a question while it runs.",
@@ -263,11 +268,9 @@ def build_prompt(team, role, ws, job):
     return "\n".join(lines) + "\n"
 
 
-def build_command(cfg, team, role, ws, agent_name, agent, prompt):
-    """(argv, how the prompt travels: "argument", "file" or "stdin")."""
-    template = agent["command"]
-    used = {m for arg in template for m in re.findall(r"\{(\w+)\}", arg) if m in FILLS}
-    values = {
+def command_values(team, role, ws, agent, prompt):
+    """What each {name} in an agent's command stands for, for this role."""
+    return {
         "prompt": prompt, "prompt_file": str(ws / ".runner" / "prompt.md"),
         "model": agent["models"].get(role.get("tier", "")) or role.get("model") or "",
         "effort": role.get("effort") or "", "workspace": str(ws), "repo": team.get("repo") or "",
@@ -276,9 +279,16 @@ def build_command(cfg, team, role, ws, agent_name, agent, prompt):
         "agent_name": role.get("agent_name") or role["role"], "game": team.get("game") or "",
         "slug": team.get("slug") or "",
     }
+
+
+def fill_command(agent_name, agent, values):
+    """(argv, how the prompt travels: "argument", "file" or "stdin"), from an
+    agent's command and a value for every name in FILLS."""
+    template = agent["command"]
+    used = {m for arg in template for m in re.findall(r"\{(\w+)\}", arg) if m in FILLS}
     for key in sorted(used):
-        if not values[key]:
-            raise Stop(f'The agent "{agent_name}" uses {{{key}}} in its command, and {role["role"]} has none. '
+        if not values.get(key):
+            raise Stop(f'The agent "{agent_name}" uses {{{key}}} in its command, and {values.get("role") or "this role"} has none. '
                        + ('Fill in the tier in models.json, or under "models" of the agent in kit.local.json.'
                           if key == "model" else "Take it out of the command in kit.local.json."))
     argv = [re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)] if m.group(1) in FILLS else m.group(0), arg)
@@ -293,6 +303,11 @@ def build_command(cfg, team, role, ws, agent_name, agent, prompt):
         raise Stop(f"{program} is a batch file, and Windows cannot pass a prompt to one safely as an argument. "
                    "Take {prompt} out of the command so the prompt goes to standard input, or use {prompt_file}.")
     return argv, how
+
+
+def build_command(cfg, team, role, ws, agent_name, agent, prompt):
+    """(argv, how the prompt travels: "argument", "file" or "stdin")."""
+    return fill_command(agent_name, agent, command_values(team, role, ws, agent, prompt))
 
 
 # ------------------------------------------------------------------- the lock

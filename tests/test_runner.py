@@ -173,6 +173,38 @@ def main():
         return not list(shared.glob("*/workspaces/*/.runner/run.lock"))
 
     try:
+        print("== what a role is told")
+        # The text is written out here on purpose. evals/ starts a role with the
+        # same text, so a change to it changes what an eval measures. If this
+        # check fails, the prompt changed: decide whether you meant it. If you
+        # did, change the text here, then run the eval against the baseline you
+        # already have. Do not make a new baseline first: it would get the new
+        # prompt too, and the change would never be compared with the old one.
+        told = ("You are Demo Coder. This is one unattended run: nobody is watching, and nobody can answer a question "
+                "while it runs.\n"
+                "\n"
+                "Your rules are in AGENTS.md in this folder (WS). Read that file now if it has not been loaded "
+                "for you.\n"
+                "Your skills are folders under .agents/skills in this folder. When an instruction names a "
+                "skill, read its SKILL.md there, unless your tool has already loaded it.\n"
+                "There is no `routine_no_update` tool here. Where your rules say to call it, reply with "
+                "exactly [[no-update]] and nothing else.\n"
+                "\n")
+        role = {"role": "coder", "agent_name": "Demo Coder"}
+        routine = {"name": "coder: work the queue", "instruction": "Do the next task."}
+        check(run_role.build_prompt({}, role, "WS", {"routine": routine})
+              == told + "Routine: coder: work the queue\nDo the next task.\n",
+              "a timed run is told who it is, where its rules and skills are, how to end a quiet run, "
+              "and its routine, word for word")
+        check(run_role.build_prompt({}, role, "WS", {"routine": routine, "reason": "QA sent 12 back"})
+              == told + "Routine: coder: work the queue\nDo the next task.\n\nWhy this run was started: QA sent 12 back\n",
+              "a woken run is told why as well")
+        check(run_role.build_prompt({}, role, "WS", {"message": "Write the first briefs."})
+              == told + "A message from the designer:\nWrite the first briefs.\n",
+              "a run with a message gets the message in place of a routine")
+        check(run_role.build_prompt({}, {"role": "qa"}, "WS", {"routine": routine}).startswith("You are qa. "),
+              "a role with no agent name is called by its role")
+
         print("== this computer's agents setting")
         write_settings()
         out = run_json([PY, KIT / "kit_config.py"])

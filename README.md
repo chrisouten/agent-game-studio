@@ -609,8 +609,8 @@ No test here starts Godot. After a change to `scaffold/engines/godot/`, make
 a game with `new_game.py` on a computer that has Godot 4.7, and read its
 `check` result.
 
-Evaluate a change to a role file, a skill or a role's model tier before it
-goes out to teams:
+Evaluate a change to a role file, a skill, a role's model tier or the prompt
+in `tools/runner/run_role.py` before it goes out to teams:
 
     py -3 evals\run_eval.py coder
 

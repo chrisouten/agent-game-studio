@@ -143,6 +143,42 @@ def unit_checks():
         for s in (True, False, True)])
     check(per["a"]["success"] is True and metrics["passed"] == 1 and per["a"]["cost_usd"] == 0.5,
           "with repeats a case's result is the majority of its runs")
+    # One copy: the evals start a role with the runner's own code.
+    sys.path.insert(0, str(KIT / "tools" / "runner"))
+    import run_role
+    spec = {"role": "coder", "agent_name": "Demo Coder"}
+    routine = {"name": "coder: work the queue", "instruction": "Do the next task."}
+    told = evallib.prompt_for(spec, "WS", routine)
+    check(told == run_role.build_prompt({}, spec, "WS", {"routine": routine}) and told.startswith("You are Demo Coder.")
+          and told.endswith("Routine: coder: work the queue\nDo the next task.\n"),
+          "the agent under test is told what the runner tells a real team's agent")
+    check(not any(hasattr(evallib, name) for name in ("PREFACE", "QUIET", "FILLS", "SKILL_DIRS")),
+          "and the evals keep no copy of that text or of the command's names")
+    stand_in = {"command": [sys.executable, "-c", "pass", "{role}", "{model}"], "models": {}}
+    argv, how = evallib.build_command("stand-in", stand_in, {"role": "coder", "model": "m1", "prompt": "p"})
+    check(argv[3:] == ["coder", "m1"] and how == "stdin"
+          and (argv, how) == run_role.fill_command("stand-in", stand_in, {"role": "coder", "model": "m1", "prompt": "p"}),
+          "its command line is filled in by the runner")
+    rendered = {"team": {"shared": "S", "kit": "THE REAL KIT", "repo": "ANOTHER REPO"}, "workspace": Path("W"),
+                "spec": {"role": "coder", "tier": "strong", "model": "role-model", "effort": "high"}}
+    values = evallib.command_values(rendered, {"repo": "R", "worktrees": "WT"}, "K", {"name": "N", "slug": "s"},
+                                    {"models": {"strong": "m1"}}, "p")
+    check(values == run_role.command_values({"shared": "S", "kit": "K", "repo": "R", "worktrees": "WT", "game": "N",
+                                             "slug": "s"}, rendered["spec"], Path("W"), {"models": {"strong": "m1"}}, "p")
+          and values["model"] == "m1" and values["agent_name"] == "coder" and values["effort"] == "high",
+          "what the command's names stand for, the model among them, is the runner's rule")
+    check((values["kit"], values["repo"], values["worktrees"], values["game"], values["slug"]) == ("K", "R", "WT", "N", "s"),
+          "and the kit, the repo and the game are the sandbox's, whatever the rendered team names")
+    older = evallib.command_values(dict(rendered, team={}), {"repo": "R", "worktrees": "WT"}, "K",
+                                   {"name": "N", "slug": "s"}, {"models": {}}, "p")
+    check(older["kit"] == "K" and older["model"] == "role-model" and not any(str(KIT) in str(v) for v in older.values()),
+          "a team file that names none of them never sends the agent to the real kit")
+    try:
+        evallib.build_command("stand-in", stand_in, {"role": "coder", "model": "", "prompt": "p"})
+        check(False, "a command that names a model the role does not have must stop")
+    except evallib.Stop as e:
+        check("uses {model}" in str(e) and "coder has none" in str(e),
+              "and the runner's reason to stop reaches the person running the eval")
     long_diff = "".join(f"diff --git a/f{i} b/f{i}\n" + "+line\n" * n for i, n in ((1, 5), (2, 20000)))
     import judge
     cut = judge.trim_diff(long_diff, limit=2000)
@@ -317,7 +353,8 @@ def main():
         check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
               "an agent command that fails outright is an error, not a result")
         r = got["no_agents"]
-        check(not r["ok"] and '"agents"' in r.get("message", ""), "with no agent command set up the run says what to add")
+        check(not r["ok"] and '"agents"' in r.get("message", "") and "evals/README.md" in r.get("message", ""),
+              "with no agent command set up the run says what to add, and where the evals' own example is")
         r = got["at_head"]
         check(r["ok"] and r.get("passed") == "1/1" and r.get("kit_dirty") is False,
               f"--kit evaluates a commit of the kit, not the working folder: {r.get('message')}")
