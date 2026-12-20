@@ -65,11 +65,11 @@ an `openbot` key. If not, the file is for another harness or was written by
 an older kit: run the command again with `--harness openbot` added, and use
 the new file. Never guess a setting that is not there.
 
-If the file said another harness, tell the designer when you hand back:
-`harness` in `KIT\kit.local.json` is not `openbot`, so the game's task gate
-was set up for that other harness in step 2 and will not wake these agents.
-That setting, and `harness` in the game's `tools\studio\studio.config.json`,
-are theirs to change.
+If the file said another harness, `harness` in `KIT\kit.local.json` is not
+`openbot`. Read `harness` in the game's `tools\studio\studio.config.json`
+as well: a game made while the kit said another harness has that one there,
+and its task gate will not wake these agents. Tell the designer what both
+files say. Both settings are theirs to change.
 
 The model is already the right id for the studio's provider; use it as
 given. If the command stops because a tier has no model, tell the designer:

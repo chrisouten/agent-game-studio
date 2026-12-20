@@ -434,6 +434,9 @@ def roles(root, repos):
         ("defaults that are no object", lambda s: s.update(defaults="x"), '"defaults" must be an object'),
         ("a harness under defaults that is no object", lambda s: s["defaults"].update(openbot="x"), '"openbot" on "defaults" must be an object'),
         ("agent defaults that are no object", lambda s: s["defaults"]["openbot"].update(agent=[1]), '"agent" under "defaults", "openbot" must be'),
+        ("a note among the roles", lambda s: s["roles"].update(_about="text"), "(accepted)"),
+        ("no studio roles", lambda s: s.update(studio_roles=None), "(accepted)"),
+        ("a studio role with no routines", lambda s: s["studio_roles"]["game-manager"].update(routines=None), "(accepted)"),
     ]
     for what, change, said in bad_shapes:
         changed = json.loads(text_of(KIT / "routines.json"))
@@ -445,7 +448,7 @@ def roles(root, repos):
             message = str(e)
         except Exception as e:  # a traceback for the person who edited the file
             message = f"(crashed: {type(e).__name__})"
-        check(said in message, f"routines.json with {what} is refused, and the message says where: {message}")
+        check(said in message, f"routines.json with {what} is accepted, or refused with a message that says where: {message}")
     # The whole render, on a file with a setting in the old place: a message, and no file.
     spec_text, argv, said = render_roles.Path.read_text, sys.argv, io.StringIO()
     old_file = json.loads(text_of(KIT / "routines.json"))
@@ -466,7 +469,7 @@ def roles(root, repos):
                                    "`openbot` says `\"channel_lead\": true`", "that the routine's `openbot` gives",
                                    "`--harness openbot`", "render the team's files again (step 4)",
                                    "says `\"harness\": \"openbot\"`", "still has none, stop and tell the designer",
-                                   "will not wake these agents")),
+                                   "will not wake these agents", "Tell the designer what both files say")),
           "the spin-up skill reads each OpenBot setting from where team.json has it, and renders again when it is not there")
 
     print("== role files: how a run ends quietly is the harness's to say")

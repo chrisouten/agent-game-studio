@@ -138,14 +138,17 @@ def check_spec(spec):
         raise ValueError('routines.json: "defaults" must be an object.')
     places = [('"defaults"', defaults)]
     for group in ("roles", "studio_roles"):
-        for role, r in spec.get(group, {}).items():
+        for role, r in (spec.get(group) or {}).items():
+            if not isinstance(r, dict):  # a note such as "_about" among the roles
+                continue
             places.append((role, r))
-            places += [(f'{role}\'s routine "{x.get("name", "")}"', x) for x in r.get("routines", [])]
+            places += [(f'{role}\'s routine "{x.get("name", "")}"', x)
+                       for x in r.get("routines") or [] if isinstance(x, dict)]
     for where, node in places:
         for name, keys in MOVED.items():
             old = [k for k in keys if k in node]
             if old:
-                raise ValueError(f'routines.json has {" and ".join(old)} on {where}, where the kit no longer reads it. '
+                raise ValueError(f'routines.json has {" and ".join(old)} on {where}, in the old place. '
                                  f'A setting that only {name} has now goes under a key named "{name}" there. '
                                  f'See "_about" in the file.')
         for name in kit_config.HARNESSES:
