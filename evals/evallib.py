@@ -22,7 +22,6 @@ import hashlib
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -38,25 +37,7 @@ RUNS = EVALS / "runs"
 BASELINES = EVALS / "baselines"
 BENCHMARKS = EVALS / "benchmarks"
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
-QUIET = "[[no-update]]"
-SKILL_DIRS = (".agents/skills", ".claude/skills")
-FILLS = ("prompt", "prompt_file", "model", "effort", "workspace", "repo", "worktrees", "shared",
-         "kit", "role", "agent_name", "game", "slug")
 SCRATCH = ("TASK_REPORT.md", "TASK_QUESTIONS.json")
-# What every run of a role is told before its routine's instruction. It is the
-# text a command-line harness gives a role in production, so the agent under
-# test is started the way a real one is. A change here changes what the agent
-# is told, so it is part of every run's fingerprint.
-PREFACE = (
-    "You are {agent_name}. This is one unattended run: nobody is watching, and nobody can answer a "
-    "question while it runs.\n\n"
-    "Your rules are in AGENTS.md in this folder ({workspace}). Read that file now if it has not been "
-    "loaded for you.\n"
-    "Your skills are folders under {skills} in this folder. When an instruction names a skill, read its "
-    "SKILL.md there, unless your tool has already loaded it.\n"
-    "There is no `routine_no_update` tool here. Where your rules say to call it, reply with exactly "
-    "{quiet} and nothing else.\n\n"
-    "Routine: {routine}\n{instruction}\n")
 
 
 class Stop(Exception):
@@ -161,6 +142,26 @@ def settings(path=""):
     return s
 
 
+def _runner():
+    """tools/runner/run_role.py of this kit: the one copy of how a role's agent
+    is started. The agent under test gets the workspace, the prompt and the
+    command line a real team's agent gets, because the same code makes them."""
+    path = str(KIT / "tools" / "runner")
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    import run_role
+    return run_role
+
+
+def _as_runner(what, *args):
+    """Call one of the runner's functions. Its reasons to stop become ours."""
+    runner = _runner()
+    try:
+        return getattr(runner, what)(*args)
+    except runner.Stop as e:
+        raise Stop(str(e))
+
+
 def _kit_config():
     """This computer's kit settings, read by the kit's own kit_config.py: the
     one place that says where kit.local.json is and what may be in it."""
@@ -189,18 +190,7 @@ def agent_spec(role, name=""):
     kit.local.json, with "role_agents" and "agent" choosing among them, so a
     role is evaluated on the agent tools/runner would start it on."""
     _, cfg = _kit_config()
-    agents = cfg.get("agents") or {}
-    if not agents:
-        raise Stop('No agent command is set up on this computer. Add "agents" to kit.local.json: a name and '
-                   'the command line that starts one unattended run, as a list of arguments. See evals/README.md, '
-                   '"The agent command".')
-    name = name or (cfg.get("role_agents") or {}).get(role) or cfg.get("agent") or ""
-    if not name:
-        raise Stop('kit.local.json has more than one entry under "agents". Say which one roles run on with '
-                   '"agent", or pass --agent.')
-    if name not in agents:
-        raise Stop(f'No agent "{name}" under "agents" in kit.local.json. It has: {", ".join(sorted(agents))}.')
-    spec = agents[name]
+    name, spec = _as_runner("agent_for", cfg, role, name)
     return name, {"command": list(spec["command"]), "models": dict(spec.get("models") or {}),
                   "timeout_minutes": spec.get("timeout_minutes")}
 
@@ -423,17 +413,7 @@ def render_role(kit, bench, role, game, sandbox):
         raise Stop(f'The kit has no per-game role "{role}".')
     ws = team_dir.parent / "workspaces" / role
     ws.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(spec["agents_md"], ws / "AGENTS.md")
-    (ws / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")  # Claude Code reads this name first
-    for name, folder in (spec.get("skill_paths") or {}).items():
-        for base in SKILL_DIRS:
-            shutil.copytree(folder, ws / base / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    for f in spec.get("workspace_files") or []:
-        (ws / f["to"]).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(f["from"], ws / f["to"])
-    for key in ("worktrees", "shared"):
-        if team.get(key):
-            Path(team[key]).mkdir(parents=True, exist_ok=True)
+    _as_runner("setup_workspace", team, spec, ws)
     return {"team": team, "spec": spec, "workspace": ws}
 
 
@@ -446,8 +426,9 @@ def pick_routine(spec, text=""):
 
 
 def prompt_for(spec, ws, routine):
-    return PREFACE.format(agent_name=spec.get("agent_name") or spec["role"], workspace=ws, skills=SKILL_DIRS[0],
-                          quiet=QUIET, routine=routine["name"], instruction=routine["instruction"])
+    """What the agent is told: the text the runner gives a role for a timed run
+    of this routine. It is part of every run's fingerprint."""
+    return _as_runner("build_prompt", None, spec, ws, {"routine": routine})
 
 
 def spellings(path):
@@ -498,25 +479,7 @@ def config_fingerprint(rendered, routine, model, sandbox, kit):
 
 # ------------------------------------------------------------------ the agent
 def build_command(agent_name, agent, values):
-    template = agent["command"]
-    used = {m for arg in template for m in re.findall(r"\{(\w+)\}", arg) if m in FILLS}
-    for key in sorted(used):
-        if not values.get(key):
-            raise Stop(f'The agent "{agent_name}" uses {{{key}}} in its command, and this role has none. '
-                       + ('Fill in the tier in models.json, or under "models" of the agent in kit.local.json.'
-                          if key == "model" else "Take it out of the command in kit.local.json."))
-    argv = [re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)] if m.group(1) in FILLS else m.group(0), arg)
-            for arg in template]
-    program = shutil.which(argv[0])
-    if not program:
-        raise Stop(f'The agent "{agent_name}" starts with `{argv[0]}`, which is not a program on this computer\'s '
-                   "PATH. Install it, or give its full path in kit.local.json.")
-    argv[0] = program
-    how = "argument" if "prompt" in used else "file" if "prompt_file" in used else "stdin"
-    if how == "argument" and sys.platform == "win32" and program.lower().endswith((".cmd", ".bat")):
-        raise Stop(f"{program} is a batch file, and Windows cannot pass a prompt to one safely as an argument. "
-                   "Take {prompt} out of the command so the prompt goes to standard input, or use {prompt_file}.")
-    return argv, how
+    return _as_runner("fill_command", agent_name, agent, values)
 
 
 def kill_tree(proc):

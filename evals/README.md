@@ -62,6 +62,12 @@ For each case, in a fresh folder under your temp folder, the runner does this.
    team: `next`, `start`, build, test, report, `submit`.
 5. It scores what the agent left, then deletes the sandbox.
 
+Steps 3 and 4 use `tools/runner/run_role.py` from your working folder to set
+up the workspace, write the prompt and fill in the command line. That is the
+code that starts a role for a real team, so the agent under test is started
+the same way. With `--kit <git ref>` the role's rules and skills come from
+that commit, and the way it is started comes from your working folder.
+
 The runner writes only to the sandbox and to `evals/runs/`. The answer keys
 stay in `evals/`, which the kit copy does not have, so they are never on a
 path the agent is given.

@@ -143,6 +143,28 @@ def unit_checks():
         for s in (True, False, True)])
     check(per["a"]["success"] is True and metrics["passed"] == 1 and per["a"]["cost_usd"] == 0.5,
           "with repeats a case's result is the majority of its runs")
+    # One copy: the evals start a role with the runner's own code.
+    sys.path.insert(0, str(KIT / "tools" / "runner"))
+    import run_role
+    spec = {"role": "coder", "agent_name": "Demo Coder"}
+    routine = {"name": "coder: work the queue", "instruction": "Do the next task."}
+    told = evallib.prompt_for(spec, "WS", routine)
+    check(told == run_role.build_prompt({}, spec, "WS", {"routine": routine}) and told.startswith("You are Demo Coder.")
+          and told.endswith("Routine: coder: work the queue\nDo the next task.\n"),
+          "the agent under test is told what the runner tells a real team's agent")
+    check(not any(hasattr(evallib, name) for name in ("PREFACE", "QUIET", "FILLS", "SKILL_DIRS")),
+          "and the evals keep no copy of that text or of the command's names")
+    stand_in = {"command": [sys.executable, "-c", "pass", "{role}", "{model}"], "models": {}}
+    argv, how = evallib.build_command("stand-in", stand_in, {"role": "coder", "model": "m1", "prompt": "p"})
+    check(argv[3:] == ["coder", "m1"] and how == "stdin"
+          and (argv, how) == run_role.fill_command("stand-in", stand_in, {"role": "coder", "model": "m1", "prompt": "p"}),
+          "its command line is filled in by the runner")
+    try:
+        evallib.build_command("stand-in", stand_in, {"role": "coder", "model": "", "prompt": "p"})
+        check(False, "a command that names a model the role does not have must stop")
+    except evallib.Stop as e:
+        check("uses {model}" in str(e) and "coder has none" in str(e),
+              "and the runner's reason to stop reaches the person running the eval")
     long_diff = "".join(f"diff --git a/f{i} b/f{i}\n" + "+line\n" * n for i, n in ((1, 5), (2, 20000)))
     import judge
     cut = judge.trim_diff(long_diff, limit=2000)
