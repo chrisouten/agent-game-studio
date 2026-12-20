@@ -159,6 +159,20 @@ def unit_checks():
     check(argv[3:] == ["coder", "m1"] and how == "stdin"
           and (argv, how) == run_role.fill_command("stand-in", stand_in, {"role": "coder", "model": "m1", "prompt": "p"}),
           "its command line is filled in by the runner")
+    rendered = {"team": {"shared": "S", "kit": "THE REAL KIT", "repo": "ANOTHER REPO"}, "workspace": Path("W"),
+                "spec": {"role": "coder", "tier": "strong", "model": "role-model", "effort": "high"}}
+    values = evallib.command_values(rendered, {"repo": "R", "worktrees": "WT"}, "K", {"name": "N", "slug": "s"},
+                                    {"models": {"strong": "m1"}}, "p")
+    check(values == run_role.command_values({"shared": "S", "kit": "K", "repo": "R", "worktrees": "WT", "game": "N",
+                                             "slug": "s"}, rendered["spec"], Path("W"), {"models": {"strong": "m1"}}, "p")
+          and values["model"] == "m1" and values["agent_name"] == "coder" and values["effort"] == "high",
+          "what the command's names stand for, the model among them, is the runner's rule")
+    check((values["kit"], values["repo"], values["worktrees"], values["game"], values["slug"]) == ("K", "R", "WT", "N", "s"),
+          "and the kit, the repo and the game are the sandbox's, whatever the rendered team names")
+    older = evallib.command_values(dict(rendered, team={}), {"repo": "R", "worktrees": "WT"}, "K",
+                                   {"name": "N", "slug": "s"}, {"models": {}}, "p")
+    check(older["kit"] == "K" and older["model"] == "role-model" and str(KIT) not in json.dumps(older),
+          "a team file that names none of them never sends the agent to the real kit")
     try:
         evallib.build_command("stand-in", stand_in, {"role": "coder", "model": "", "prompt": "p"})
         check(False, "a command that names a model the role does not have must stop")
@@ -339,7 +353,8 @@ def main():
         check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
               "an agent command that fails outright is an error, not a result")
         r = got["no_agents"]
-        check(not r["ok"] and '"agents"' in r.get("message", ""), "with no agent command set up the run says what to add")
+        check(not r["ok"] and '"agents"' in r.get("message", "") and "evals/README.md" in r.get("message", ""),
+              "with no agent command set up the run says what to add, and where the evals' own example is")
         r = got["at_head"]
         check(r["ok"] and r.get("passed") == "1/1" and r.get("kit_dirty") is False,
               f"--kit evaluates a commit of the kit, not the working folder: {r.get('message')}")

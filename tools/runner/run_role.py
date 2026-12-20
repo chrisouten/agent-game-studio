@@ -244,9 +244,10 @@ def agent_for(cfg, role_name, override=""):
 
 def build_prompt(team, role, ws, job):
     """What one run of a role is told. evals/ starts a role with this text too,
-    and a stored eval baseline is only comparable while it stays the same, so
-    tests/test_runner.py has the expected text written out. Change both on
-    purpose, never one by accident."""
+    so a change here changes what an eval measures. tests/test_runner.py has
+    the expected text written out: change both on purpose, never one by
+    accident, and run the eval against the baseline you have before you
+    replace it. That run is what shows what the change did."""
     lines = [
         f"You are {role.get('agent_name') or role['role']}. This is one unattended run: nobody is watching, "
         "and nobody can answer a question while it runs.",
@@ -287,7 +288,7 @@ def fill_command(agent_name, agent, values):
     used = {m for arg in template for m in re.findall(r"\{(\w+)\}", arg) if m in FILLS}
     for key in sorted(used):
         if not values.get(key):
-            raise Stop(f'The agent "{agent_name}" uses {{{key}}} in its command, and {values["role"]} has none. '
+            raise Stop(f'The agent "{agent_name}" uses {{{key}}} in its command, and {values.get("role") or "this role"} has none. '
                        + ('Fill in the tier in models.json, or under "models" of the agent in kit.local.json.'
                           if key == "model" else "Take it out of the command in kit.local.json."))
     argv = [re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)] if m.group(1) in FILLS else m.group(0), arg)

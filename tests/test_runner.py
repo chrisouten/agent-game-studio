@@ -175,9 +175,11 @@ def main():
     try:
         print("== what a role is told")
         # The text is written out here on purpose. evals/ starts a role with the
-        # same text, and a stored baseline is only comparable while it stays the
-        # same. If this check fails, the prompt changed: decide whether you meant
-        # it, and if you did, change the text here and make a new baseline.
+        # same text, so a change to it changes what an eval measures. If this
+        # check fails, the prompt changed: decide whether you meant it. If you
+        # did, change the text here, then run the eval against the baseline you
+        # already have. Do not make a new baseline first: it would get the new
+        # prompt too, and the change would never be compared with the old one.
         told = ("You are Demo Coder. This is one unattended run: nobody is watching, and nobody can answer a question "
                 "while it runs.\n"
                 "\n"

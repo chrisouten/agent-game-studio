@@ -64,9 +64,11 @@ For each case, in a fresh folder under your temp folder, the runner does this.
 
 Steps 3 and 4 use `tools/runner/run_role.py` from your working folder to set
 up the workspace, write the prompt and fill in the command line. That is the
-code that starts a role for a real team, so the agent under test is started
-the same way. With `--kit <git ref>` the role's rules and skills come from
-that commit, and the way it is started comes from your working folder.
+code that does it for a real team, so the agent under test gets the same
+workspace, prompt and command line. The eval runner starts the process
+itself, so that it can time the run and read what it cost. With `--kit <git
+ref>` the role's rules and skills come from that commit, and the prompt and
+the command line come from your working folder.
 
 The runner writes only to the sandbox and to `evals/runs/`. The answer keys
 stay in `evals/`, which the kit copy does not have, so they are never on a

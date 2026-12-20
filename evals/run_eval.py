@@ -50,7 +50,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import judge  # noqa: E402
 from evallib import (BASELINES, EVALS, RUNS, Stop, agent_spec, build_case, build_command,  # noqa: E402
-                     case_set_sha, clean_up, collect, config_fingerprint, copy_kit, kit_commit, kit_models, leak,
+                     case_set_sha, clean_up, collect, command_values, config_fingerprint, copy_kit, kit_commit,
+                     kit_models, leak,
                      load_bench, load_cases, new_sandbox, now, pick_routine, prompt_for, read_json, read_text,
                      render_role, run_agent, say, settings, sha, write_json)
 from scoring import (SCORING_VERSION, code_checks, compare, keep_log, run_hidden, save_artifacts,  # noqa: E402
@@ -71,16 +72,12 @@ def run_one(ctx, case, rep):
         rendered = render_role(kit, bench, role, game, sandbox)
         spec, ws = rendered["spec"], rendered["workspace"]
         routine = pick_routine(spec, case.get("routine", ""))
-        model = ctx["agent"]["models"].get(spec.get("tier", "")) or spec.get("model") or ""
+        prompt = prompt_for(spec, ws, routine)
+        values = command_values(rendered, game, kit, bench, ctx["agent"], prompt)
+        model = values["model"]
         fingerprint, parts = config_fingerprint(rendered, routine, model, sandbox, kit)
         ctx["config"].setdefault(fingerprint, dict(parts, effort=spec.get("effort") or ""))
-        prompt = prompt_for(spec, ws, routine)
-        argv, how = build_command(ctx["agent_name"], ctx["agent"], {
-            "prompt": prompt, "prompt_file": str(ws / ".runner" / "prompt.md"), "model": model,
-            "effort": spec.get("effort") or "", "workspace": str(ws), "repo": str(game["repo"]),
-            "worktrees": str(game["worktrees"]), "shared": rendered["team"].get("shared") or "", "kit": str(kit),
-            "role": role, "agent_name": spec.get("agent_name") or role, "game": bench["name"],
-            "slug": bench["slug"]})
+        argv, how = build_command(ctx["agent_name"], ctx["agent"], values)
         # The copy's settings, never this computer's. Both names, as in evallib.kit_env.
         extra = {name: str(kit / "kit.local.json") for name in ("STUDIO_KIT_CONFIG", "STUDIOKIT_CONFIG")}
         if ctx["proof"]:

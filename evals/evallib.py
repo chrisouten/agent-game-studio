@@ -190,6 +190,10 @@ def agent_spec(role, name=""):
     kit.local.json, with "role_agents" and "agent" choosing among them, so a
     role is evaluated on the agent tools/runner would start it on."""
     _, cfg = _kit_config()
+    if not cfg.get("agents"):  # the runner says this too, and points at an example that does not suit an eval
+        raise Stop('No agent command is set up on this computer. Add "agents" to kit.local.json: a name and '
+                   'the command line that starts one unattended run, as a list of arguments. See evals/README.md, '
+                   '"The agent command".')
     name, spec = _as_runner("agent_for", cfg, role, name)
     return name, {"command": list(spec["command"]), "models": dict(spec.get("models") or {}),
                   "timeout_minutes": spec.get("timeout_minutes")}
@@ -428,7 +432,7 @@ def pick_routine(spec, text=""):
 def prompt_for(spec, ws, routine):
     """What the agent is told: the text the runner gives a role for a timed run
     of this routine. It is part of every run's fingerprint."""
-    return _as_runner("build_prompt", None, spec, ws, {"routine": routine})
+    return _as_runner("build_prompt", {}, spec, ws, {"routine": routine})
 
 
 def spellings(path):
@@ -478,6 +482,17 @@ def config_fingerprint(rendered, routine, model, sandbox, kit):
 
 
 # ------------------------------------------------------------------ the agent
+def command_values(rendered, game, kit, bench, agent, prompt):
+    """A value for every name an agent's command may use, by the runner's own
+    rules (which model a role runs on is one of them). The game, the kit and
+    the repo are always the sandbox's, whatever the rendered team says: a kit
+    copy from an older commit may not name them, and the runner would then
+    fall back to the real kit's folder."""
+    team = dict(rendered["team"], repo=str(game["repo"]), worktrees=str(game["worktrees"]), kit=str(kit),
+                game=bench["name"], slug=bench["slug"])
+    return _as_runner("command_values", team, rendered["spec"], rendered["workspace"], agent, prompt)
+
+
 def build_command(agent_name, agent, values):
     return _as_runner("fill_command", agent_name, agent, values)
 
