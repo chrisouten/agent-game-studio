@@ -423,19 +423,22 @@ engine from the repo, so its command stays the same. It then:
 - renders the team's files into `<shared folder>\lantern-shift\team`,
 - checks that each role's agent is set up and its program is installed,
 - gives each role a workspace in `<shared folder>\lantern-shift\workspaces`,
-- sets the runner as the game's `wake_command` and commits that one change
-  on the game's `main`,
+- sets the game's `harness`, and for `command` the runner as its
+  `wake_command`, and commits that change on the game's `main`,
 - writes `timers.cmd` into the team folder. It does not run it.
 
 Run `setup_team.py` again after you change a role file, a skill,
 `routines.json` or the game's own additions. It is safe to run twice.
 
 The gate merges nothing while `tools\studio\studio.config.json` has an
-uncommitted change. So every run looks at that file and reports what it
-finds under `gate`, `commit`. A change to `harness` or `wake_command` that
-an earlier run could not commit, for example because the game's checkout
-was on another branch, is committed now. Any other uncommitted change in
-the file is yours, and the script leaves it for you to commit.
+uncommitted change. So every run looks at that file. When something is
+owed, the JSON the script prints has `commit` under `gate`, and when the
+file is committed as it stands it has none. A change the script itself
+made that an earlier run could not commit, for example because the game's
+checkout was on another branch, is committed now. Any other uncommitted
+change in the file is yours, and the script leaves it for you to commit.
+With `--no-commit` it commits nothing and says so for as long as a commit
+is owed.
 
 **4. Try one role.** The first command starts nothing. It prints the command
 line and the prompt the runner would use. The second is a real run and uses

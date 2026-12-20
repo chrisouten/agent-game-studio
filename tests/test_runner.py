@@ -615,6 +615,28 @@ def main():
         run(["git", "checkout", "--", "tools/studio/studio.config.json"], repo, gate_env)
         out = run_json(setup_args)
         check("commit" not in out["gate"] and owed() == "", "once the file is committed as it stands, nothing is owed")
+        # With no harness the script writes no wake command, so a person's change to it is theirs.
+        settled = cfg_path.read_bytes()
+        cfg_path.write_text(settled.decode("utf-8").replace(json.dumps(now["wake_command"]), '"my own command --x"'), encoding="utf-8")
+        tally, out = commits(), run_json(setup_args)
+        check(owed() != "" and out["gate"]["changed"] == [] and commits() == tally
+              and "a change to wake_command that this script did not make" in out["gate"].get("commit", ""),
+              f"with no harness, a person's own wake command is reported and not committed: {out['gate'].get('commit')}")
+        # A change a person staged, with the file put back on disk: the index holds it, so it is still owed.
+        run(["git", "add", "--", "tools/studio/studio.config.json"], repo, gate_env)
+        cfg_path.write_bytes(settled)
+        out = run_json(setup_args)
+        check(commits() == tally and "a staged change" in out["gate"].get("commit", "")
+              and "my own command" in run(["git", "show", ":tools/studio/studio.config.json"], repo).stdout,
+              f"a change a person staged is reported, and stays staged: {out['gate'].get('commit')}")
+        run(["git", "reset", "-q", "--", "tools/studio/studio.config.json"], repo, gate_env)
+        check(owed() == "", "(the file is as committed again)")
+        # git cannot be asked: the script must say so, not read silence as a committed file.
+        out = run_json(setup_args, env=dict(os.environ, GIT_DIR=str(root / "no-such-git-folder")))
+        check(out.get("ok") and out["gate"].get("commit", "").startswith("not committed: git could not say whether"),
+              f"when git cannot be asked about the file, the script says so: {out.get('gate')}")
+        out = run_json(setup_args + ["--no-commit"])
+        check("commit" not in out["gate"] and commits() == tally, "and with nothing owed, --no-commit has nothing to leave to you")
     finally:
         wait_for(lambda: not list(shared.glob("*/workspaces/*/.runner/run.lock")), 30)
         if keep:
