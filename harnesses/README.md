@@ -56,10 +56,11 @@ folders, and not here and in the kit's `skills/`.
 The two skills were in the kit's `skills/` before. A studio already on
 OpenBot moves over once: render the studio roles again
 (`py -3 render_roles.py --studio-only --out <a folder>`), copy the Game
-Manager's new `AGENTS.md` out to it, and reinstall its two skills from the
-folders the new `team.json` gives. Until then its installed copy of
-`install-kit-skills-on-agents` looks for every skill in `skills/`, and an
-older `team.json` names folders that are gone.
+Manager's new `AGENTS.md` out to it, and reinstall
+`install-kit-skills-on-agents` from the folder the new `team.json` gives.
+Until then its installed copy looks for every skill in `skills/`, and an
+older `team.json` names folders that are gone. `spin-up-game` moved with
+no change to its text.
 
 ## Adding a harness
 

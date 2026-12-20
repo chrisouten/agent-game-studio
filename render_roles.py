@@ -86,19 +86,21 @@ def skills_for(role, r, harness, game_dir, extra=()):
     own, theirs = [] if own is None else own, [] if theirs is None else theirs
     if harness in r and not block:
         del r[harness]
-    for where, value in (("skills", own), (f'"skills" under "{harness}"', theirs)):
-        if not isinstance(value, list) or not all(isinstance(s, str) and s for s in value):
-            raise ValueError(f"routines.json: {where} on {role} must be a list of skill names.")
+    for where, value in (("routines.json: skills", own), (f'routines.json: "skills" under "{harness}"', theirs),
+                         ("game.json: skills_extra", [] if extra is None else extra)):
+        if not isinstance(value, (list, tuple)) or not all(isinstance(s, str) and s for s in value):
+            raise ValueError(f"{where} on {role} must be a list of skill names.")
+    extra = extra or ()
     names = list(dict.fromkeys([*own, *theirs, *extra]))
     paths = {}
     for s in names:
         p = skill_path(s, game_dir, harness)
         if p is None:
-            only = sorted(f.parent.parent.parent.name for f in (KIT / "harnesses").glob(f"*/skills/{s}/SKILL.md"))
-            if only:  # listed for every harness, and only one has it
+            only = sorted(d.name for d in (KIT / "harnesses").iterdir() if (d / "skills" / s / "SKILL.md").is_file())
+            if only:  # asked for on this harness, and another one's folder has it
                 raise ValueError(f'skill {s} for {role} has no SKILL.md in the kit for the harness "{harness}": it is in '
-                                 f'harnesses/{only[0]}/skills/. In routines.json, list it for the role under a key '
-                                 f'with the harness\'s name, not in "skills".')
+                                 f'harnesses/{only[0]}/skills/. A role gets a skill from there when routines.json '
+                                 f'lists it under that harness\'s name.')
             raise ValueError(f"skill {s} for {role} has no SKILL.md in the kit")
         paths[s] = str(p)
     return names, paths

@@ -67,7 +67,8 @@ https://github.com/petergyang/no-ai-slop
 - Fix what is unclear and leave the rest. The writer's voice stays.
 
 The files in `roles/`, `skills/`, `harnesses/*/roles/` and
-`harnesses/*/skills/` are instructions to agents. Rewording one changes what an agent does, so do not restyle them in
+`harnesses/*/skills/` are instructions to agents. Rewording one changes
+what an agent does, so do not restyle them in
 a docs pass. Do not add the name of any one harness, or a tool only it has,
 to `roles/`, `skills/` or `routines.json`: that text goes in `harnesses/`.
 A skill that only one harness can use goes in `harnesses/<harness>/skills/`
