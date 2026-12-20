@@ -200,6 +200,22 @@ def godot_repo(repo):
     check(".godot/" in ignore and "tasks/**/*.import" in ignore and "captures/" in ignore, "godot: Godot's ignore rules are there")
     attrs = text_of(repo / ".gitattributes").splitlines()
     check("*.tscn text eol=lf" in attrs and "* text=auto" in attrs, "godot: Godot's line-ending rules are there")
+    if WINDOWS:
+        # No Godot is started: the launcher only checks that the file it is given
+        # exists, and a new game has no playtest harness to run. Started the way
+        # an agent or a script starts it, with no "call" in front.
+        env = {k: v for k, v in os.environ.items() if k not in ("GODOT", "GODOT_DIR")}
+        env["GODOT_CONSOLE"] = sys.executable
+        for how, cmd, shell in (("by name", ".\\run.cmd playtest --seeds 1-3", True),
+                                ("through cmd /c", ["cmd", "/c", str(repo / "run.cmd"), "playtest"], False)):
+            r = run(cmd, repo, env=env, shell=shell)
+            check(r.returncode == 2 and "not built yet" in r.stdout,
+                  f"godot: started {how}, the launcher says the playtest harness is not built, with exit code 2 "
+                  f"(got {r.returncode})")
+        env.pop("GODOT_CONSOLE")
+        r = run(["cmd", "/c", str(repo / "run.cmd"), "playtest"], repo, env=env)
+        check(r.returncode == 1 and "Godot is not set up" in r.stdout,
+              "godot: with no Godot set up the launcher stops with exit code 1")
 
 
 def python_repo(root):

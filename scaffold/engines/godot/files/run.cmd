@@ -42,9 +42,10 @@ if "%~1"=="editor" (
 ) else if "%~1"=="playtest" (
   if not exist "%~dp0tools\playtest\Playtest.tscn" (
     echo The playtest harness is not built yet. See docs\playtest_hooks.md.
-    popd
-    endlocal
-    exit /b 2
+    REM Leave through :done. An "exit /b 2" from inside this block came out
+    REM as exit code 0 when the launcher was started without "call".
+    set "RC=2"
+    goto done
   )
   call :import_quiet
   "%GODOT_CONSOLE%" --headless --path "%CD%" res://tools/playtest/Playtest.tscn -- %2 %3 %4 %5 %6 %7 %8 %9
@@ -59,6 +60,7 @@ if "%~1"=="editor" (
   "%GODOT%" --path "%CD%" "%~1"
 )
 set "RC=%ERRORLEVEL%"
+:done
 popd
 endlocal & exit /b %RC%
 
