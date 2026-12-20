@@ -418,6 +418,8 @@ def roles(root, repos):
     check(render_roles.points_nowhere(pointer) and not render_roles.points_nowhere(pointer + f"\n## {section}\n\nReply.\n")
           and not render_roles.points_nowhere(pointer + f"\n### {section.upper()} \n")
           and render_roles.points_nowhere(pointer + f"\n```\n## {section}\n```\n")
+          and render_roles.points_nowhere(pointer + f"\n~~~\n## {section}\n~~~\n")
+          and not render_roles.points_nowhere(pointer + f"\n```py -3 x.py```\n\n## {section}\n")
           and not render_roles.points_nowhere("A role with no scheduled run.\n"),
           "render_roles.py can tell a role file that points at a section it was not given")
     # The whole render, with notes that bring nothing: it must stop, and leave no file behind.
@@ -465,7 +467,7 @@ def roles(root, repos):
             check(all(i < at[1] for i in pointers) and (bool(pointers) == (role in quiet_roles)),
                   f"{harness}: every \"below\" in {role} is above the section it points at")
         for role in ("game-manager", "design-partner-studio"):
-            check("## Ending a run quietly" not in text_of(out / role / "AGENTS.md"),
+            check(text_of(out / role / "AGENTS.md").strip() and "## Ending a run quietly" not in text_of(out / role / "AGENTS.md"),
                   f"{harness}: the studio role {role} gets no per-game harness notes")
     r = run([PY, str(KIT / "render_roles.py"), "--name", "X", "--slug", "x", "--repo", str(root / "no-such-repo"),
              "--out", str(root / "team-bad-harness"), "--provider", "anthropic", "--harness", "carrier-pigeon"], KIT)

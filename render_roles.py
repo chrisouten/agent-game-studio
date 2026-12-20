@@ -112,8 +112,10 @@ def points_nowhere(text):
         return False
     fenced = False
     for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
+        mark = line.lstrip()[:3]
+        if mark in ("```", "~~~"):
+            if line.count(mark) % 2:  # a fence line. Code opened and closed on one line is not one
+                fenced = not fenced
         elif not fenced and line.startswith("#") and line.lstrip("#").strip().lower() == QUIET_SECTION.lower():
             return False
     return True
