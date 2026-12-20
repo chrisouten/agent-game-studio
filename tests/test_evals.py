@@ -90,7 +90,7 @@ class Bench:
 
     def run(self, *args, play="", bench=TINY, local=None):
         self.n += 1
-        env = dict(os.environ, STUDIOKIT_CONFIG=str(local or self.local))
+        env = dict(os.environ, STUDIO_KIT_CONFIG=str(local or self.local))
         env.pop("STUDIO_STAND_IN_PLAY", None)
         if play:
             env["STUDIO_STAND_IN_PLAY"] = play
@@ -154,21 +154,24 @@ def unit_checks():
     # two are the same and only the slashes differ.
     with tempfile.TemporaryDirectory() as tmp:
         full = Path(tmp).resolve() / "a sandbox with a long name"
-        (full / "StudioKit").mkdir(parents=True)
+        (full / "kit").mkdir(parents=True)
         forms = evallib.spellings(full)
         given = next((f for f in forms if "~" in Path(f).name and "\\\\" not in f and "/" not in f), str(full))
         rules = "\n".join(f"Your worktrees are in {f}-worktrees and the kit is {k}." for f, k in
-                          ((str(full), str(full / "StudioKit")), (str(full).replace("\\", "/"), given + "\\StudioKit")))
-        folded = evallib.fold_paths(rules, Path(given) / "StudioKit", Path(given))
+                          ((str(full), str(full / "kit")), (str(full).replace("\\", "/"), given + "\\kit")))
+        folded = evallib.fold_paths(rules, Path(given) / "kit", Path(given))
         check(folded == "\n".join(["Your worktrees are in <sandbox>-worktrees and the kit is <kit>."] * 2),
               f"a sandbox's folder is taken out of the fingerprint however it is written: {folded!r}")
         check(evallib.new_sandbox(given).parent == full,
               "a sandbox made under a folder given in its short form is in the full one")
+        env = evallib.kit_env(full / "kit")
+        check(env.get("STUDIO_KIT_CONFIG") == env.get("STUDIOKIT_CONFIG") == str(full / "kit" / "kit.local.json"),
+              "a kit copy is pointed at its own settings under both names of the variable")
 
 
 def main():
     keep = "--keep" in sys.argv
-    root = Path(tempfile.mkdtemp(prefix="studiokit_evals_"))
+    root = Path(tempfile.mkdtemp(prefix="ags_evals_"))
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeJudge)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     kit_runs = lambda: sorted(p.name for p in (KIT / "evals" / "runs").glob("*"))

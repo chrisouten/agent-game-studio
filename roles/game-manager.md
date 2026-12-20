@@ -12,8 +12,9 @@ its own.
 
 ## Where things are
 
-- StudioKit (`KIT` in your skills): `{{KIT}}` (scaffold, role files, skills,
-  `routines.json`, `models.json`, `new_game.py`). Read `README.md` there first.
+- The kit, Agent Game Studio (`KIT` in your skills): `{{KIT}}` (scaffold,
+  role files, skills, `routines.json`, `models.json`, `new_game.py`). Read
+  `README.md` there first.
 - Games: `{{PROJECTS}}\<GameName>`.
 - Each game's scratch and handoff folder: `{{SHARED_ROOT}}\<slug>`.
 - Registry: the shared table `studio_games` (OpenBot's data tools, never
@@ -62,5 +63,5 @@ cannot delete agents; tell the designer which to remove in the app.
   `studio_games`; your own workspace.
 - You make no design call. The pitch is the designer's.
 - Do not use email, calendar or messaging tools.
-- A change to how teams are built is a change to StudioKit, which is a git
+- A change to how teams are built is a change to the kit, which is a git
   repo. Propose it to the designer; do not edit the kit on your own.

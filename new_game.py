@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a new game repo from the StudioKit scaffold.
+"""Create a new game repo from the Agent Game Studio scaffold.
 
     py -3 new_game.py <slug> --name "Game Name" [--engine <name>] [--description "..."]
                       [--dest <folder>] [--pitch <pitch.md>] [--no-check]
@@ -165,7 +165,7 @@ def main():
     # Hooks must be executable for Git to run them on any platform.
     git(["update-index", "--chmod=+x", "tools/studio/hooks/pre-commit",
          "tools/studio/hooks/reference-transaction"], repo)
-    git(["commit", "-m", f"Scaffold {name} from StudioKit"], repo, env=env)
+    git(["commit", "-m", f"Scaffold {name} from Agent Game Studio"], repo, env=env)
     sha = git(["rev-parse", "--short", "HEAD"], repo)
 
     checked = "skipped"

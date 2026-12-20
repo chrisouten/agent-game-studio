@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The designer's inbox: one local page for every StudioKit game's questions.
+"""The designer's inbox: one local page for the questions from every game made from this kit.
 
 Agents file questions with `studio_task.py ask` (or a coding task archives its
 TASK_QUESTIONS.json); they land in <game>/tasks/completed/<slug>/questions.json.
@@ -89,7 +89,7 @@ def write_json(path, data):
 
 
 def games():
-    """Every game made from StudioKit: a folder with tools/studio/studio.config.json."""
+    """Every game made from the kit: a folder with tools/studio/studio.config.json."""
     out = {}
     for cfg_path in sorted(PROJECTS.glob("*/tools/studio/studio.config.json")):
         repo = cfg_path.parent.parent.parent
@@ -564,7 +564,7 @@ def already_running(port):
 
 def main():
     global PROJECTS
-    ap = argparse.ArgumentParser(description="The designer's inbox for StudioKit games.")
+    ap = argparse.ArgumentParser(description="The designer's inbox for games made from Agent Game Studio.")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--open", action="store_true", help="open the page in the browser")
     ap.add_argument("--projects", default="", help="folder that holds the game repos")

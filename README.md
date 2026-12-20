@@ -1,8 +1,8 @@
-# StudioKit
+# Agent Game Studio
 
 A small game studio made of AI agents, with you as the designer.
 
-StudioKit is everything a game team is built from: a new-game repo skeleton,
+This kit is everything a game team is built from: a new-game repo skeleton,
 a task gate that every change has to pass through, the rules for each agent,
 their skills and their schedules. A team can be rebuilt from this repo, and a
 change to how a role works is a reviewable diff.
@@ -625,6 +625,21 @@ how to add a case.
 
 Only the Coder has cases so far. Five cases are too few to show `better`, so
 read which cases moved.
+
+## The old name
+
+This kit was called StudioKit until December 2026. What you set up under
+that name keeps working:
+
+- The `STUDIOKIT_CONFIG` variable is still read. Its name is now
+  `STUDIO_KIT_CONFIG`.
+- Timers made by an older `timers.cmd` keep running. They sit in a Task
+  Scheduler folder named StudioKit. The next time you run `setup_team.py`
+  for a game, it writes a new `timers.cmd` and `remove-timers.cmd`. Running
+  either one takes that game's old timers away first, so no role runs
+  twice. An empty StudioKit folder may be left in Task Scheduler, and you
+  can delete it there.
+- Games made before the change work as they are.
 
 ## License
 

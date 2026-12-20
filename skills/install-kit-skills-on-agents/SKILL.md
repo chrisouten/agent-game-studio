@@ -1,6 +1,6 @@
 ---
 name: install-kit-skills-on-agents
-description: Installs a StudioKit skill on one or more OpenBot agents through
+description: Installs a skill from the Agent Game Studio kit on one or more OpenBot agents through
   the skill library, and brings an agent's existing skill back in line with the
   kit when OpenBot shows it as modified. Use when asked to add, reinstall, or
   sync a kit skill on an agent.
@@ -8,7 +8,7 @@ description: Installs a StudioKit skill on one or more OpenBot agents through
 
 ## Procedure
 
-1. **Locate the kit skill.** Open the skill folder in the StudioKit `skills` directory (one folder per skill, with `SKILL.md`). Read `SKILL.md` to confirm the name and that the text is the version to install. Do not edit it.
+1. **Locate the kit skill.** Open the skill folder in the kit's `skills` directory (one folder per skill, with `SKILL.md`). Read `SKILL.md` to confirm the name and that the text is the version to install. Do not edit it.
 
 2. **Check the target agent's current state in OpenBot.** Look at the agent's installed skills and their status.
    - If the skill is not installed, go to step 3.

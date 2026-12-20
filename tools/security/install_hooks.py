@@ -31,6 +31,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCANNER = HERE / "scan.py"
+# How the installer knows a hook as its own. It keeps the kit's old name on
+# purpose: hooks are shared by every worktree of a clone, and an installer on
+# an older branch must still know them.
 MARK = "# studiokit-security-scan"
 HOOKS = {"pre-commit": "--staged", "pre-push": "--push"}
 

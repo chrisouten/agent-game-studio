@@ -21,7 +21,7 @@ jobs:
           python-version: "3.13"
       - name: Git identity for the throwaway repos the tests create
         run: |
-          git config --global user.name "StudioKit tests"
+          git config --global user.name "Agent Game Studio tests"
           git config --global user.email "tests@example.invalid"
       - name: The task gate and the inbox
         run: python tests/test_gate.py

@@ -70,7 +70,7 @@ def main():
               "required": ["option", "reason"], "additionalProperties": False}
     request = {"backend": "openai-compatible", "base_url": base, "model": "fake-1",
                "system": "You are playing.", "prompt": "Pick a or b.", "schema": schema, "timeout_s": 10}
-    with tempfile.TemporaryDirectory(prefix="studiokit_ai_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="ags_ai_") as tmp:
         folder = Path(tmp)
 
         replies[:] = [(200, '{"option": "b", "reason": "it is better"}')]

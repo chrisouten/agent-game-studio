@@ -100,7 +100,7 @@ REPORT = "## Summary\n{summary}\n\n## Changes\n- one file\n\n## Designer checks\
 
 def main():
     keep = "--keep" in sys.argv
-    root = Path(tempfile.mkdtemp(prefix="studiokit_gate_"))
+    root = Path(tempfile.mkdtemp(prefix="ags_gate_"))
     print(f"Throwaway folder: {root}")
     # The gate wakes agents through OpenBot. Never let a test reach the real one.
     os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-gate")

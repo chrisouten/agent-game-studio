@@ -373,7 +373,7 @@ def roles(root, repos):
 
 def main():
     keep = "--keep" in sys.argv
-    root = Path(tempfile.mkdtemp(prefix="studiokit_engines_"))
+    root = Path(tempfile.mkdtemp(prefix="ags_engines_"))
     print(f"Throwaway folder: {root}")
     # The gate wakes agents through OpenBot. Never let a test reach the real one.
     os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-gate")
