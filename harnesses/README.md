@@ -34,3 +34,9 @@ The folder is the small part. The harness's name also has to be in
 (`scaffold/common/tools/studio/studio_task.py`) and the inbox
 (`inbox/inbox_server.py`) each have to learn how to wake a role on it.
 Both refuse a name they do not know.
+
+Settings that only the new harness has go in `routines.json` under a key
+with its name: on a role, on a routine, and under `defaults` as `agent` and
+`routine` for the starting values. `render_roles.py` puts them in
+`team.json` for that harness's teams and leaves them out for the others.
+It only knows to do that for a name in `HARNESSES`.

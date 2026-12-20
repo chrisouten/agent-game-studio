@@ -91,6 +91,14 @@ def tree(folder):
             if f.is_file() and "__pycache__" not in f.parts}
 
 
+def keys_of(node):
+    """Every key anywhere in a JSON value. A setting is looked for by key, never
+    as text: team.json holds paths, and a folder may be named anything."""
+    if isinstance(node, dict):
+        return set(node) | {k for v in node.values() for k in keys_of(v)}
+    return {k for v in node for k in keys_of(v)} if isinstance(node, list) else set()
+
+
 def text_of(path):
     """A file's text, or nothing for a file that is missing or is not text: the
     check that reads it then fails by name, and the suite carries on."""
@@ -404,10 +412,29 @@ def roles(root, repos):
         return [s for v in node for s in stray(v, inside)] if isinstance(node, list) else []
 
     spec = json.loads(text_of(KIT / "routines.json"))
-    spec.pop("_about")
     check(stray(spec) == [], f"routines.json keeps OpenBot's settings under \"openbot\": {stray(spec)}")
     check(stray({"roles": {"x": {"computerUse": True, "openbot": {"runIn": "thread"}}}}) == ["computerUse"],
           "and that check sees one that is not")
+
+    old_shape = [("a role", lambda s: s["roles"]["qa"].update(computerUse=True), "computerUse on qa"),
+                 ("a routine", lambda s: s["roles"]["coder"]["routines"][0].update(limitPolicy="skip"), "limitPolicy on coder's routine"),
+                 ("a value that is no object", lambda s: s["roles"]["qa"].update(openbot=True), "must each be an object")]
+    for what, change, said in old_shape:
+        changed = json.loads(text_of(KIT / "routines.json"))
+        change(changed)
+        try:
+            for kind, name, own in (("agent", "qa", changed["roles"]["qa"]),
+                                    ("routine", "coder's routine", changed["roles"]["coder"]["routines"][0])):
+                render_roles.harness_settings(changed, "openbot", kind, dict(own), name)
+            message = ""
+        except ValueError as e:
+            message = str(e)
+        check(said in message, f"a routines.json with an OpenBot setting in the old place on {what} is refused by name: {message}")
+    skill = " ".join(text_of(KIT / "skills" / "spin-up-game" / "SKILL.md").split())
+    check(all(w in skill for w in ("`openbot` says `\"computerUse\": false`", "`openbot` says `\"computerUse\": true`",
+                                   "`openbot` says `\"channel_lead\": true`", "that the routine's `openbot` gives",
+                                   "`--harness openbot`", "render the team's files again (step 4)")),
+          "the spin-up skill reads each OpenBot setting from where team.json has it, and renders again when it is not there")
 
     print("== role files: how a run ends quietly is the harness's to say")
     # The runner has to know the reply it looks for, so only the tool's name is kept out of it.
@@ -474,17 +501,18 @@ def roles(root, repos):
         agents = {r["role"]: r for r in team["roles"] + team["studio_roles"]}
         routines = {x["name"].split(": ")[-1]: x for r in team["roles"] for x in r["routines"]}
         if harness == "openbot":
-            check(all(isinstance(r.get("openbot", {}).get("computerUse"), bool) for r in agents.values())
-                  and agents["producer"]["openbot"] == {"computerUse": True, "channel_lead": True}
-                  and agents["coder"]["openbot"] == {"computerUse": False} and agents["game-manager"]["openbot"]["computerUse"] is True,
-                  "openbot: every agent has its Computer Use setting, the default where the role gives none")
+            got = {name: r.get("openbot") for name, r in agents.items()}
+            want = {name: {"computerUse": name in ("producer", "game-manager", "design-partner-studio")} for name in agents}
+            want["producer"]["channel_lead"] = True
+            check(got == want, f"openbot: every agent has its Computer Use setting, the default where the role gives none: {got}")
             check(len(routines) == 5 and all(x.get("openbot", {}).get("runIn") == "thread" for x in routines.values())
                   and routines["review"]["openbot"] == {"runIn": "thread", "limitPolicy": "wait", "missedPolicy": "run-once"}
                   and routines["weekly playtest"]["openbot"] == {"runIn": "thread", "limitPolicy": "skip", "missedPolicy": "skip"},
                   "openbot: every routine has how it runs, the default where the routine gives none")
         else:
-            check(not any(w in json.dumps(team) for w in OPENBOT_SETTINGS + ('"openbot"',)) and len(routines) == 5,
-                  f"{harness}: team.json carries no setting that only OpenBot has")
+            check(keys_of(team) & set(OPENBOT_SETTINGS + ("openbot",)) == set() and len(routines) == 5,
+                  f"{harness}: team.json carries no setting that only OpenBot has: "
+                  f"{sorted(keys_of(team) & set(OPENBOT_SETTINGS + ('openbot',)))}")
         for role in game_roles:
             text = text_of(out / role / "AGENTS.md")
             check(text.count("## Ending a run quietly") == 1 and said in text and "[[no-update]]" in text

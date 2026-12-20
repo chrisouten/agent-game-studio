@@ -354,8 +354,9 @@ what OpenBot does is missing.
   a workspace and can be started with `--message`, but nobody has tried them
   that way yet.
 - **A `linked` schedule in `routines.json`** ("run when that other routine
-  ends") is something OpenBot does. The runner needs no timer for it: the
-  gate's wake does that job, and the timer uses the `fallback_schedule`.
+  ends") is something OpenBot does. With the runner, the gate's wake does
+  that job, and the timer that backs it up uses the routine's
+  `fallback_schedule`.
 
 Adapters for other harnesses are welcome. `harnesses/README.md` says what
 one needs.

@@ -70,7 +70,9 @@ The files in `roles/`, `skills/` and `harnesses/*/roles/` are instructions to
 agents. Rewording one changes what an agent does, so do not restyle them in
 a docs pass. Do not add the name of any one harness, or a tool only it has,
 to `roles/`, `skills/` or `routines.json`: that text goes in `harnesses/`. A
-few older passages there still name OpenBot and are waiting to move.
+few older passages there still name OpenBot and are waiting to move. One
+thing is meant to stay: in `routines.json`, a setting that only one harness
+has goes under a key with that harness's name, such as `"openbot"`.
 
 ## Before a change is done
 

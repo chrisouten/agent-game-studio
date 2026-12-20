@@ -54,8 +54,18 @@ remote and pushes once one exists.
 
 This writes one `AGENTS.md` per role and `team.json`. It reads the game's
 engine from the repo and adds that engine's notes to each role. Read `team.json`: it
-lists each role's agent name, model, effort, Computer Use, skills (with the
-folder to install each from), workspace files and routines. The model is
+lists each role's agent name, model, effort, skills (with the folder to
+install each from), workspace files and routines. OpenBot's own settings
+are under a key named `openbot`: on each role, `computerUse` (and
+`channel_lead` on the role that leads the channel), and on each routine,
+`runIn`, `limitPolicy` and `missedPolicy`.
+
+Check that `team.json` says `"harness": "openbot"` and that every role has
+an `openbot` key. If not, the file is for another harness or was written by
+an older kit: run the command again with `--harness openbot` added, and use
+the new file. Never guess a setting that is not there.
+
+The model is
 already the right id for the studio's provider; use it as given. If the
 command stops because a tier has no model, tell the designer: that is theirs
 to fill in (`KIT\models.json`). If the kit has a `games\<slug>` folder, the
@@ -71,7 +81,8 @@ game's own additions are already in it.
 3. Copy that role's rendered `AGENTS.md` into the new agent's workspace folder
    (the creation result gives the path), replacing any file there.
 4. Assign the agent to the game's section.
-5. If `computerUse` under the role's `openbot` is false, turn Computer Use off for the agent
+5. If the role's `openbot` says `"computerUse": false`, turn Computer Use off
+   for the agent
    if your tools allow restricting it. Only the designer can turn it on.
 6. Copy each of the role's `workspace_files` (`from`) into the agent's
    workspace folder at the path `to`.
@@ -89,7 +100,9 @@ from the `SKILL.md` text).
 
 For each role with `"active": true`, create its routines from `team.json`:
 the `name`, `instruction` and `schedule`, on that agent, with the `runIn`,
-`limitPolicy` and `missedPolicy` given under the routine's `openbot`.
+`limitPolicy` and `missedPolicy` that the routine's `openbot` gives. A routine
+with no `openbot` key means the file is not a current OpenBot one: go back to
+step 4 and render again.
 
 A schedule of kind `linked` means "run when that other role's routine
 finishes": connect the routines if your tools can. If they cannot, use the
@@ -102,8 +115,8 @@ Producer writes the first briefs.
 
 ## 8. Channel
 
-Create one channel named as the slug, with the six agents as members and the
-Producer as lead. Set its instructions to: `This channel is for <Name> only.
+Create one channel named as the slug, with the six agents as members and, as
+lead, the role whose `openbot` says `"channel_lead": true` (the Producer). Set its instructions to: `This channel is for <Name> only.
 The Producer leads. Design questions go to the designer as question files,
 never in this channel.`
 
@@ -117,7 +130,8 @@ exist): `slug`, `name`, `repo`, `worktrees`, `section`, `channel`, `agents`
 
 List what you made, then what is theirs to do in the app:
 
-- Turn Computer Use on for each new agent whose `openbot` `computerUse` is true (only
+- Turn Computer Use on for each new agent whose `openbot` says
+  `"computerUse": true` (only
   the designer can), and off for the others, if you could not.
 - Switch off the email and calendar connectors for the new agents.
 - Confirm each agent's model.
@@ -136,5 +150,6 @@ Only when the designer asks.
 4. Set the `studio_games` row's `status` to `paused` or `retired`.
 5. Tell the designer which agents to remove in the app; you cannot delete agents.
 
-To resume: delete the `STOP` file, recreate the routines from `team.json`,
-restore the channel, set the row back to `active`.
+To resume: delete the `STOP` file, render the team's files again (step 4),
+recreate the routines from the new `team.json` (step 7), restore the channel,
+set the row back to `active`.

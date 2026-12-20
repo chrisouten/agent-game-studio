@@ -33,8 +33,9 @@ there goes to every per-game role and <role>.md to that role. So far that is
 how a run with nothing to report ends. A role file that names that section
 must get it: if one does not, the render stops and writes no file at all.
 The harness is the one in
-kit.local.json. --harness picks the notes and what team.json records, and
-nothing else: the shared folder still comes from kit.local.json.
+kit.local.json. --harness picks the notes, which harness's settings go in
+team.json and what team.json records, and nothing else: the shared folder
+still comes from kit.local.json.
 
 A game's own additions live in games/<slug>/ (see game.json there):
 roles/<role>.md is appended after the engine notes, skills_extra are added to
@@ -123,16 +124,29 @@ def points_nowhere(text):
     return True
 
 
-def harness_settings(spec, harness, kind, own):
+# Where these sat before they moved under "openbot". A routines.json that still
+# has one at the top level would lose it without a word, so the render stops.
+MOVED = {"openbot": ("computerUse", "channel_lead", "runIn", "limitPolicy", "missedPolicy")}
+
+
+def harness_settings(spec, harness, kind, own, where):
     """Take every harness's own settings out of one role or routine from
     routines.json, and put back the ones for this harness, filled in from
-    its defaults. kind is "agent" or "routine". A team for another harness
-    never sees them."""
+    its defaults. kind is "agent" or "routine", and where names the role or
+    routine in a message. A team for another harness never sees them."""
+    for name, keys in MOVED.items():
+        old = [k for k in keys if k in own]
+        if old:
+            raise ValueError(f'routines.json has {", ".join(old)} on {where}. That is one of {name}\'s own '
+                             f'settings and now goes under a key named "{name}" there. See the file\'s _about.')
     theirs = {}
     for name in kit_config.HARNESSES:
         found = own.pop(name, None)
+        base = ((spec.get("defaults") or {}).get(name) or {}).get(kind) or {}
+        if not isinstance(found or {}, dict) or not isinstance(base, dict):
+            raise ValueError(f'routines.json: "{name}" on {where}, and under "defaults", must each be an object of settings.')
         if name == harness:
-            theirs = {**spec.get("defaults", {}).get(name, {}).get(kind, {}), **(found or {})}
+            theirs = {**base, **(found or {})}
     if theirs:
         own[harness] = theirs
     return own
@@ -234,7 +248,7 @@ def main():
             "game_additions": str(game_dir) if game_dir else None, "roles": [], "studio_roles": []}
     try:
         for role in game_roles:
-            r = harness_settings(spec, harness, "agent", dict(spec["roles"][role]))
+            r = harness_settings(spec, harness, "agent", dict(spec["roles"][role]), role)
             r["role"] = role
             r["agent_name"] = f"{a.name} {r['title']}"
             r["agents_md"] = str(out / role / "AGENTS.md")
@@ -252,11 +266,12 @@ def main():
                                     for f in sorted(ws.rglob("*")) if f.is_file()] if ws and ws.is_dir() else []
             r["routines"] = [harness_settings(spec, harness, "routine",
                                               dict(x, name=x["name"].replace("{{GAME_SLUG}}", a.slug),
-                                                   instruction=x["instruction"].replace("{{GAME_NAME}}", a.name)))
+                                                   instruction=x["instruction"].replace("{{GAME_NAME}}", a.name)),
+                                              f"{role}'s routine \"{x['name']}\"")
                              for x in r.get("routines", [])]
             team["roles"].append(r)
         for role in studio_roles:
-            r = harness_settings(spec, harness, "agent", dict(spec["studio_roles"][role]))
+            r = harness_settings(spec, harness, "agent", dict(spec["studio_roles"][role]), role)
             r["role"] = role
             r["agent_name"] = r["title"] if role == "game-manager" else f"Studio {r['title']}"
             r["agents_md"] = str(out / role / "AGENTS.md")
