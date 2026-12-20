@@ -485,9 +485,9 @@ def config_fingerprint(rendered, routine, model, sandbox, kit):
 def command_values(rendered, game, kit, bench, agent, prompt):
     """A value for every name an agent's command may use, by the runner's own
     rules (which model a role runs on is one of them). The game, the kit and
-    the repo are always the sandbox's, whatever the rendered team says: a kit
-    copy from an older commit may not name them, and the runner would then
-    fall back to the real kit's folder."""
+    the repo are always the sandbox's, whatever the rendered team says. Every
+    commit so far names them, so this is a guard: without them the runner
+    falls back to the real kit's folder."""
     team = dict(rendered["team"], repo=str(game["repo"]), worktrees=str(game["worktrees"]), kit=str(kit),
                 game=bench["name"], slug=bench["slug"])
     return _as_runner("command_values", team, rendered["spec"], rendered["workspace"], agent, prompt)

@@ -171,7 +171,7 @@ def unit_checks():
           "and the kit, the repo and the game are the sandbox's, whatever the rendered team names")
     older = evallib.command_values(dict(rendered, team={}), {"repo": "R", "worktrees": "WT"}, "K",
                                    {"name": "N", "slug": "s"}, {"models": {}}, "p")
-    check(older["kit"] == "K" and older["model"] == "role-model" and str(KIT) not in json.dumps(older),
+    check(older["kit"] == "K" and older["model"] == "role-model" and not any(str(KIT) in str(v) for v in older.values()),
           "a team file that names none of them never sends the agent to the real kit")
     try:
         evallib.build_command("stand-in", stand_in, {"role": "coder", "model": "", "prompt": "p"})

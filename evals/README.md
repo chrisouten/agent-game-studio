@@ -22,6 +22,12 @@ You need three things on this computer.
 
        py -3 evals\run_eval.py coder --kit main --save-baseline
 
+   One exception: a change to the prompt in `tools/runner/run_role.py`.
+   `--kit` takes the role's rules and skills from that commit, and the prompt
+   from your working folder, so a baseline made this way already has your
+   new prompt. Make that baseline before you change the file, or from a
+   working folder at the old commit.
+
 Then, with your change in the working folder:
 
     py -3 evals\run_eval.py coder
