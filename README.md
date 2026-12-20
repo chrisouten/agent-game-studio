@@ -435,8 +435,9 @@ uncommitted change. So every run looks at that file. When something is
 owed, the JSON the script prints has `commit` under `gate`, and when the
 file is committed as it stands it has none. A change the script itself
 made that an earlier run could not commit, for example because the game's
-checkout was on another branch, is committed now. Any other uncommitted
-change in the file is yours, and the script leaves it for you to commit.
+checkout was on another branch, is committed now, as long as the kit's
+harness is still the one that run had. Any other uncommitted change in the
+file is treated as yours, and the script leaves it for you to commit.
 With `--no-commit` it commits nothing and says so for as long as a commit
 is owed.
 
