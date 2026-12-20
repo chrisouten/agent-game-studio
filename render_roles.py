@@ -81,8 +81,9 @@ def skills_for(role, r, harness, game_dir, extra=()):
     routines.json lists for it under this harness's name, and the game's
     extras. harness_settings has already left only this harness's settings on
     r. The list comes out of them here, so team.json has one list of skills."""
-    own, block = r.get("skills") or [], r.get(harness) or {}
-    theirs = block.pop("skills", None) or []
+    own, block = r.get("skills"), r.get(harness) or {}
+    theirs = block.pop("skills", None)
+    own, theirs = [] if own is None else own, [] if theirs is None else theirs
     if harness in r and not block:
         del r[harness]
     for where, value in (("skills", own), (f'"skills" under "{harness}"', theirs)):
@@ -93,6 +94,11 @@ def skills_for(role, r, harness, game_dir, extra=()):
     for s in names:
         p = skill_path(s, game_dir, harness)
         if p is None:
+            only = sorted(f.parent.parent.parent.name for f in (KIT / "harnesses").glob(f"*/skills/{s}/SKILL.md"))
+            if only:  # listed for every harness, and only one has it
+                raise ValueError(f'skill {s} for {role} has no SKILL.md in the kit for the harness "{harness}": it is in '
+                                 f'harnesses/{only[0]}/skills/. In routines.json, list it for the role under a key '
+                                 f'with the harness\'s name, not in "skills".')
             raise ValueError(f"skill {s} for {role} has no SKILL.md in the kit")
         paths[s] = str(p)
     return names, paths

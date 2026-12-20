@@ -48,8 +48,18 @@ folder each with a `SKILL.md`. `openbot/skills/` has `spin-up-game` and
 with OpenBot's tools. A role gets one when `routines.json` lists it under
 that harness's name, as in `"openbot": {"skills": ["spin-up-game"]}`.
 `render_roles.py` then puts it in the role's skills in `team.json`, for
-that harness's teams only. A skill name is used once: not in two
-harness folders, and not here and in the kit's `skills/`.
+that harness's teams only. The key is the harness's name, not the
+folder's: a skill in `plain/skills/` would be listed under `command` and
+again under `none`. A skill name is used once: not in two harness
+folders, and not here and in the kit's `skills/`.
+
+The two skills were in the kit's `skills/` before. A studio already on
+OpenBot moves over once: render the studio roles again
+(`py -3 render_roles.py --studio-only --out <a folder>`), copy the Game
+Manager's new `AGENTS.md` out to it, and reinstall its two skills from the
+folders the new `team.json` gives. Until then its installed copy of
+`install-kit-skills-on-agents` looks for every skill in `skills/`, and an
+older `team.json` names folders that are gone.
 
 ## Adding a harness
 

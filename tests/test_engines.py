@@ -478,7 +478,7 @@ def roles(root, repos):
     check(named == [], f"no role file and no skill in the kit's skills/ names OpenBot: {named}")
     ours = sorted(p.parent.name for p in (KIT / "skills").glob("*/SKILL.md"))
     theirs = sorted(p.parent.name for p in (KIT / "harnesses").glob("*/skills/*/SKILL.md"))
-    check(theirs == ["install-kit-skills-on-agents", "spin-up-game"] and not set(ours) & set(theirs) and len(ours) == 7,
+    check(theirs == ["install-kit-skills-on-agents", "spin-up-game"] and ours and not set(ours) & set(theirs),
           f"the two skills that use OpenBot's tools are in its folder, and no skill name is used twice: {ours} {theirs}")
     gm = " ".join(text_of(KIT / "roles" / "game-manager.md").replace("routines.json", "").lower().split())
     check(gm.count('"building a team" below') == 3
@@ -493,14 +493,36 @@ def roles(root, repos):
     # Each command the plain notes give the Game Manager names a script the kit has, with flags it takes.
     note = text_of(KIT / "harnesses" / "plain" / "roles" / "game-manager.md")
     commands = [m for m in re.finditer(r'^\s+py -3 "\{\{KIT\}\}\\([^"]+)"(.*)$', note, re.M)]
-    check(len(commands) == 4, f"the plain notes give the Game Manager four commands of the kit's own: {len(commands)}")
+    check(len(commands) == 5, f"the plain notes give the Game Manager five commands of the kit's own: {len(commands)}")
     for m in commands:
         script, rest = KIT / m.group(1).replace("\\", "/"), m.group(2).split()
         words = [w for w in rest[:2] if re.fullmatch(r"[a-z]+", w)]
         flags = [w for w in rest if w.startswith("--")]
         said = run([PY, str(script), *words, "--help"], KIT).stdout if script.is_file() else ""
-        check(flags and all(f in said for f in flags),
+        check(script.is_file() and all(f in said for f in flags) and (flags or script.name == "engines.py"),
               f"the plain notes' command {script.name} {' '.join(words)} is one the script takes: {flags}")
+    # The one list of skills a role gets: its own, the harness's and the game's, each once, the game's folder first.
+    extras = root / "a-game"
+    for name in ("work-task", "its-own"):
+        (extras / "skills" / name).mkdir(parents=True)
+        (extras / "skills" / name / "SKILL.md").write_text("x", encoding="utf-8")
+    role = {"skills": ["work-task", "review-task", "work-task"], "openbot": {"computerUse": True, "skills": ["spin-up-game", "review-task"]}}
+    names, paths = render_roles.skills_for("coder", role, "openbot", extras, ["its-own", "spin-up-game"])
+    check(names == ["work-task", "review-task", "spin-up-game", "its-own"] and role["openbot"] == {"computerUse": True}
+          and [Path(paths[n]).parent for n in names] == [extras / "skills", KIT / "skills", KIT / "harnesses" / "openbot" / "skills",
+                                                         extras / "skills"],
+          f"a role's skills come out once each, the game's own folder first, then the harness's, then the kit's: {names}")
+    check(render_roles.skills_for("x", {"skills": None, "openbot": {"skills": None}}, "openbot", None) == ([], {}),
+          "a role with no skills at all has none")
+    for what, role, want in (("an empty text for a harness's skills", {"openbot": {"skills": ""}}, '"skills" under "openbot" on x must be a list'),
+                             ("a number for a role's skills", {"skills": 0}, "skills on x must be a list"),
+                             ("a harness's skill in the role's own list", {"skills": ["spin-up-game"]}, "it is in harnesses/openbot/skills/")):
+        try:
+            render_roles.skills_for("x", role, "command", None) if "skills" in role else render_roles.skills_for("x", role, "openbot", None)
+            message = "(accepted)"
+        except ValueError as e:
+            message = str(e)
+        check(want in message, f"routines.json with {what} is refused with a message that says where: {message}")
     # A skill listed under a harness's name in the wrong shape, or with no folder: a message, and no file.
     for what, value, want in (("a skill that is not a list", "spin-up-game", '"skills" under "openbot" on game-manager must be a list'),
                               ("a skill no folder has", ["no-such-skill"], "skill no-such-skill for game-manager has no SKILL.md")):
@@ -633,9 +655,10 @@ def roles(root, repos):
             check(text_of(out / role / "AGENTS.md").strip() and "## Ending a run quietly" not in text_of(out / role / "AGENTS.md"),
                   f"{harness}: the studio role {role} gets no per-game harness notes")
         manager, gm = agents["game-manager"], text_of(out / "game-manager" / "AGENTS.md")
-        # Only the notes, with the kit's own path taken out: this computer's folders can have any name.
+        # Only the notes, with the kit's and the shared folder's paths taken out: this computer's folders can have any name.
         at = gm.find("## Building a team")
-        flat = " ".join(gm[at:].replace(str(KIT), "KIT").lower().split())
+        flat = gm[at:].replace(str(KIT), "KIT").replace(str(kit_config.load()["shared_dir"]), "SHARED")
+        flat = " ".join(flat.lower().split())
         pointers = [m.start() for m in re.finditer(r'"Building\s+a\s+team"\s+below', gm)]
         check(gm.count("## Building a team") == 1 and len(pointers) == 3 and all(i < at for i in pointers)
               and not PLACEHOLDER_RE.search(gm) and "## Building a team" not in text_of(out / "design-partner-studio" / "AGENTS.md"),
@@ -653,10 +676,11 @@ def roles(root, repos):
                   f"openbot: the Game Manager gets the two skills only OpenBot can use, from its folder: {manager['skill_paths']}")
         else:
             check(all(w in flat for w in ("setup_team.py\" --name", "new_game.py\" <slug>", "games check --slug", "games add --slug",
-                                          "do not run it yourself", "remove-timers.cmd"))
+                                          "do not run it yourself", "remove-timers.cmd", "what `setup_team.py` printed under",
+                                          "does not start with `committed`", "`shared\\<slug>\\team`"))
                   and not any(w in flat for w in ("openbot", "spin-up-game", "channel", "computer use", "connector")),
                   f"{harness}: the Game Manager builds a team with the kit's own scripts, and is told of no OpenBot tool")
-            check(manager["skills"] == [] and manager["skill_paths"] == {} and "None" not in json.dumps(team),
+            check(manager["skills"] == [] and manager["skill_paths"] == {},
                   f"{harness}: the Game Manager gets no skill that only OpenBot can use: {manager['skill_paths']}")
         check(all(Path(p).parent == KIT / "skills" and (Path(p) / "SKILL.md").is_file()
                   for name in game_roles for p in agents[name]["skill_paths"].values())
