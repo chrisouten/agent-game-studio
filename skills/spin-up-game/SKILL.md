@@ -132,12 +132,12 @@ Set its instructions to: `This channel is for <Name> only.
 The Producer leads. Design questions go to the designer as question files,
 never in this channel.`
 
-## 9. Registry
+## 9. The list of games
 
-Add the game to the list of games, with one `--set agents.<role>=<agent id>`
-for each of the six agents:
+Add the game to the list of games, with the id of each of the six agents
+you created:
 
-    py -3 "KIT\tools\records\studio_records.py" games add --slug <slug> --name "<Name>" --repo "<repo>" --worktrees "<worktrees>" --set "section=<section>" --set "channel=<channel>" --set agents.producer=<agent id>
+    py -3 "KIT\tools\records\studio_records.py" games add --slug <slug> --name "<Name>" --repo "<repo>" --worktrees "<worktrees>" --set "section=<section>" --set "channel=<channel>" --set agents.design-partner=<agent id> --set agents.producer=<agent id> --set agents.coder=<agent id> --set agents.qa=<agent id> --set agents.playtester=<agent id> --set agents.art-audio=<agent id>
 
 It records the game as `active`, with today's date. If it refuses, report
 what it printed.

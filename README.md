@@ -345,6 +345,10 @@ what OpenBot does is missing.
   channels, routines and skills. `setup_team.py` does the same job for
   command-line agents. On any other harness you do those steps by hand from
   `team.json`.
+- **Nobody adds a game to the list of games.** On OpenBot the Game Manager
+  does that at spin-up, and it is the only one that reads the list. Without
+  one you can leave the list empty, or run
+  `py -3 tools\records\studio_records.py games add` yourself.
 - **Only the Coder, QA and Producer have been run through the runner,** and
   almost always with a stand-in agent in the tests. The one real run so far
   was the Coder on Claude Code, with one small task, on Windows. Codex has
@@ -416,7 +420,9 @@ rules the agent can break. Both tools have tighter settings (permission rules
 in Claude Code, a sandbox in Codex). If you use them, the agent still has to
 write to the game's repo, its worktrees folder, the game's shared folder and
 the gate's lock file in your home folder (`lock_path` in
-`studio.config.json`), and it needs the network to push.
+`studio.config.json`), and it needs the network to push. The Art and Audio
+role also books voice requests in `quota.json`, which is in the shared
+folder itself, one level above the game's own folder there.
 
 **3. Create the game and its team.**
 
@@ -595,7 +601,7 @@ every commit and every push.
 
 Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
 `ask_model.py`, `new_game.py`, `render_roles.py`, `kit_config.py`, the scan,
-or anything under `tools/runner/`, `scaffold/` or `evals/`:
+or anything under `tools/runner/`, `tools/records/`, `scaffold/` or `evals/`:
 
     py -3 tests\test_gate.py
     py -3 tests\test_engines.py

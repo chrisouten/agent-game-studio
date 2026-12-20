@@ -10,9 +10,19 @@ the section "Ending a run quietly". The routine instructions in
 `routines.json` say "the way your AGENTS.md says". Each folder's
 `roles/_common.md` has that section.
 
-The list of games and the shared voice quota were rows in OpenBot's data
+The list of games and the shared voice quota were kept in OpenBot's shared
 tables. They are now two files in the shared folder, kept by
-`tools/records/studio_records.py`, so every harness can use them.
+`tools/records/studio_records.py`, so a role on any harness can use them.
+A studio that has games in the old tables moves over once:
+
+1. Add each game with `py -3 tools\records\studio_records.py games add`.
+2. Render each team again and copy the new role files out to its agents.
+   Until every game's Art and Audio agent has its new file, some book voice
+   requests in the table and some in the file, and neither count is whole.
+3. On the day you move, book what was already used that day by hand, with
+   `quota book voice <used>`.
+
+Nothing in the kit reads the old tables after that.
 
 Some text in `skills/` still names OpenBot: the two skills that build a
 team with OpenBot's tools. That text is still to move.

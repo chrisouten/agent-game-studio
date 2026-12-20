@@ -10,7 +10,8 @@ optional; a missing file means every default.
                    (default: the folder that holds the kit)
     harness        what runs the agents: "openbot", "command" or "none"
                    (default: "openbot"; see README, "Harnesses")
-    shared_dir     scratch and handoff folders, one per game, outside any repo
+    shared_dir     scratch and handoff folders, one per game, and the studio's
+                   list of games and shared quota, outside any repo
                    (default: ~/OpenBot/Shared for the openbot harness,
                    otherwise <projects_dir>/_studio-shared)
     provider       which column of models.json the roles' model tiers come from

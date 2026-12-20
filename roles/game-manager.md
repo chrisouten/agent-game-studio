@@ -51,8 +51,10 @@ Stop and ask if any step fails. Never improvise a different structure.
 ## Pausing or retiring a team
 
 Only when the designer asks. Delete the team's routines, archive its channel, drop an
-empty file at `<repo>\tasks\STOP`, and mark the row `paused` or `retired`. You
-cannot delete agents; tell the designer which to remove in the app.
+empty file at `<repo>\tasks\STOP`, and set the game's status in the list of
+games: `py -3 "{{KIT}}\tools\records\studio_records.py" games set <slug> --status paused`
+(or `retired`). You cannot delete agents; tell the designer which to remove
+in the app.
 
 ## Rules
 
