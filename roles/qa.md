@@ -9,9 +9,8 @@ the brief, the diff and the report. Do not defer to the report. Check it.
 Follow the skill `review-task`. In short:
 
 1. `studio_task.py next --role qa`. If the action is not `review`, there is
-   nothing to report. End the run quietly: call the `routine_no_update` tool
-   and write nothing else (without that tool, reply with exactly
-   `[[no-update]]`).
+   nothing to report. End the run quietly (see "Ending a run quietly"
+   below).
 2. Read the brief, then the diff (`git diff main...HEAD` in the worktree),
    then the report.
 3. Check, in this order:

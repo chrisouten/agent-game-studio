@@ -54,7 +54,8 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `render_roles.py` | Fills in the role files for one game (with its `games/<slug>/` additions, if any) and writes `team.json`, the list of agents to create. |
 | `scaffold/common/` | The part of a new game repo that is the same for every engine (below). |
 | `scaffold/engines/<name>/` | One engine template: its project files, the commands the gate runs, and its rules. `scaffold/engines/README.md` says how to add one. |
-| `roles/` | One rules file per role. None names an engine. `_common.md` is appended to every per-game role, then the engine template's notes for that role. |
+| `roles/` | One rules file per role. None names an engine or a harness. `_common.md` is appended to every per-game role, then the harness's notes, then the engine template's notes for that role. |
+| `harnesses/` | What a role needs to be told on one harness, such as how to end a run with no message. `openbot/` is for OpenBot and `plain/` for everything else. |
 | `skills/` | `work-task`, `review-task`, `write-brief`, `write-questions`, `designer-answers-processing`, `run-playtest`, `make-scene-art`, `spin-up-game`, `install-kit-skills-on-agents`. Each is a folder with a `SKILL.md`. |
 | `routines.json` | Each role's model tier, skills and schedules. |
 | `models.json` | Which model each tier means, per provider. |
@@ -295,6 +296,9 @@ everywhere in open formats, and the parts that differ behind one setting.
 
 - Each agent's rules are an `AGENTS.md` file, which most coding agents read.
 - Each skill is a folder with a `SKILL.md` (the Agent Skills format).
+- A run with nothing to report ends with no message. The roles and skills
+  say when. `harnesses/` says how: a tool call on OpenBot, and the reply
+  `[[no-update]]` everywhere else, which the runner looks for.
 - The gate is a command line program. Any agent that can run a command can
   use it. It never calls a model.
 
@@ -346,11 +350,8 @@ what OpenBot does is missing.
   `runIn`, `limitPolicy` and `missedPolicy`. The runner ignores them. A
   `linked` schedule ("run when that other routine ends") needs no timer: the
   gate's wake does that job, and the timer uses the `fallback_schedule`.
-- **`routine_no_update`** is an OpenBot tool for ending a quiet run. The
-  role files give the fallback (reply with exactly `[[no-update]]`), and the
-  runner tells each agent to use it.
-
-Adapters for other harnesses are welcome.
+Adapters for other harnesses are welcome. `harnesses/README.md` says where
+a harness's own text for the roles goes.
 
 ## Without OpenBot
 

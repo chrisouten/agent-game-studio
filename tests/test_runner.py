@@ -187,8 +187,6 @@ def main():
                 "for you.\n"
                 "Your skills are folders under .agents/skills in this folder. When an instruction names a "
                 "skill, read its SKILL.md there, unless your tool has already loaded it.\n"
-                "There is no `routine_no_update` tool here. Where your rules say to call it, reply with "
-                "exactly [[no-update]] and nothing else.\n"
                 "\n")
         role = {"role": "coder", "agent_name": "Demo Coder"}
         routine = {"name": "coder: work the queue", "instruction": "Do the next task."}
@@ -335,9 +333,13 @@ def main():
               and g.get("skills") == {".agents/skills": ["work-task", "write-questions"], ".claude/skills": ["work-task", "write-questions"]},
               "the agent starts in the role's workspace, with its rules and skills there")
         check("Routine: dry-run: work the queue" in g.get("prompt", "") and "Follow the skill `work-task`" in g["prompt"]
-              and "[[no-update]]" in g["prompt"] and "Why this run was started" not in g["prompt"]
+              and "Why this run was started" not in g["prompt"]
               and g.get("model") == tiers["strong"] and g.get("how") == "arg",
               "the prompt is the routine's instruction, and the model is the role's tier")
+        check("## Ending a run quietly" in rendered and f"reply with\nexactly `{run_role.QUIET}` and nothing else" in rendered
+              and "routine_no_update" not in rendered and "routine_no_update" not in g["prompt"],
+              "the role's own rules say how a run ends quietly here, in the words the runner looks for, "
+              "and name no tool of another harness")
         check(g.get("studio_task") is None, "the agent never gets the gate's own permission, even if the runner had it")
         check(Path(out.get("log", "")).exists() and "[[no-update]]" in out.get("reply", "")
               and "'dry-run: work the queue' exit=0" in (ws / "coder" / ".runner" / "runs.log").read_text(encoding="utf-8")

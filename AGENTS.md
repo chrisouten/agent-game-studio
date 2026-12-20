@@ -66,8 +66,10 @@ https://github.com/petergyang/no-ai-slop
 - Leave out the stock vocabulary the skill lists.
 - Fix what is unclear and leave the rest. The writer's voice stays.
 
-The files in `roles/` and `skills/` are instructions to agents. Rewording
-one changes what an agent does, so do not restyle them in a docs pass.
+The files in `roles/`, `skills/` and `harnesses/*/roles/` are instructions to
+agents. Rewording one changes what an agent does, so do not restyle them in
+a docs pass. Keep the name of any one harness, and any tool only it has, out
+of `roles/` and `skills/`: that text goes in `harnesses/`.
 
 ## Before a change is done
 

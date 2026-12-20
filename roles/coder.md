@@ -16,10 +16,9 @@ Follow the skill `work-task` exactly. In short:
    - `resume`: an earlier run stopped early, or QA asked for changes. Go to the
      worktree, look at what is there (and `QA_NOTES.md` if named), carry on.
    - `finish`: run `studio_task.py finish`.
-   - `idle` or `wait`: nothing to report. End the run quietly: call the
-     `routine_no_update` tool and write nothing else (without that tool,
-     reply with exactly `[[no-update]]`). The designer does not want a
-     message from a run that did nothing.
+   - `idle` or `wait`: nothing to report. End the run quietly (see "Ending
+     a run quietly" below). The designer does not want a message from a
+     run that did nothing.
 2. In the worktree: read `AGENTS.md`, then the brief. Do the task. Add tests.
    Run the tests you touched by name, with the test command in `AGENTS.md`;
    `submit` runs the whole suite.

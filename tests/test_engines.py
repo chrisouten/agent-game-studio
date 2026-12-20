@@ -351,7 +351,8 @@ def python_repo(root):
 
 def roles(root, repos):
     print("== role files: shared text names no engine")
-    for f in sorted((KIT / "roles").glob("*.md")) + sorted((KIT / "skills").glob("*/SKILL.md")):
+    for f in (sorted((KIT / "roles").glob("*.md")) + sorted((KIT / "skills").glob("*/SKILL.md"))
+              + sorted((KIT / "harnesses").rglob("*.md"))):
         hit = ENGINE_WORDS.search(text_of(f))
         check(not hit, f"{f.relative_to(KIT).as_posix()} names an engine or its launcher: {hit.group(0) if hit else ''}")
 
@@ -386,6 +387,39 @@ def roles(root, repos):
         check("Never run Godot (`run.cmd` in any form) in the main checkout." in text_of(out / "producer" / "AGENTS.md"),
               "godot: every role is still told never to run Godot in the main checkout")
         check("unittest" not in text_of(out / "coder" / "AGENTS.md"), "godot: no Python template text in a Godot role file")
+
+    print("== role files: how a run ends quietly is the harness's to say")
+    # The runner has to know the reply it looks for, so only the tool's name is kept out of it.
+    shared = sorted((KIT / "roles").glob("*.md")) + sorted((KIT / "skills").glob("*/SKILL.md")) + [KIT / "routines.json"]
+    for f in shared + [KIT / "tools" / "runner" / "run_role.py"]:
+        check("routine_no_update" not in text_of(f) and (f not in shared or "[[no-update]]" not in text_of(f)),
+              f"{f.relative_to(KIT).as_posix()} leaves how a run ends quietly to the harness notes")
+    quiet_roles = [r for r in game_roles
+                   if "end the run quietly" in " ".join(text_of(KIT / "roles" / f"{r}.md").lower().split())]
+    check(set(quiet_roles) >= {"producer", "coder", "qa", "playtester"}, "the roles with scheduled runs say to end a quiet run quietly")
+    for harness, said, never in (("openbot", "call the\n`routine_no_update` tool", None),
+                                 ("command", "reply with\nexactly `[[no-update]]` and nothing else", "routine_no_update"),
+                                 ("none", "reply with\nexactly `[[no-update]]` and nothing else", "routine_no_update")):
+        out = root / f"team-harness-{harness}"
+        r = run([PY, str(KIT / "render_roles.py"), "--name", "Quiet", "--slug", "quiet", "--repo", str(root / "no-such-repo"),
+                 "--out", str(out), "--engine", "python", "--studio", "--provider", "anthropic", "--harness", harness], KIT)
+        if not check(r.returncode == 0, f"{harness}: render_roles.py works with --harness: {r.stdout}{r.stderr}"):
+            continue
+        check(json.loads((out / "team.json").read_text(encoding="utf-8"))["harness"] == harness,
+              f"{harness}: team.json records the harness the files were written for")
+        for role in game_roles:
+            text = text_of(out / role / "AGENTS.md")
+            check(text.count("## Ending a run quietly") == 1 and said in text and "[[no-update]]" in text
+                  and not (never and never in text) and not PLACEHOLDER_RE.search(text),
+                  f"{harness}: {role} is told how a run ends quietly on this harness, and only this one")
+            check(text.index("## Rules every studio agent follows") < text.index("## Ending a run quietly")
+                  < text.index("## This game's engine"), f"{harness}: {role} has the harness notes after the common block")
+        check("## Ending a run quietly" not in text_of(out / "game-manager" / "AGENTS.md"),
+              f"{harness}: a studio role gets no per-game harness notes")
+    r = run([PY, str(KIT / "render_roles.py"), "--name", "X", "--slug", "x", "--repo", str(root / "no-such-repo"),
+             "--out", str(root / "team-bad-harness"), "--provider", "anthropic", "--harness", "carrier-pigeon"], KIT)
+    check(r.returncode != 0 and "carrier-pigeon" in r.stdout and "openbot" in r.stdout and not (root / "team-bad-harness").exists(),
+          "a harness the kit does not know stops the render, and the message names the ones it does")
 
     print("== role files: an engine given by hand, and the studio roles")
     out = root / "team-by-hand"

@@ -14,9 +14,8 @@ the repo's `AGENTS.md`.
 
 - The harness file that section 3 of `docs/playtest_hooks.md` names is not
   in the repo: the harness is not built.
-  In a scheduled run, end quietly (call the `routine_no_update` tool, or
-  reply with exactly `[[no-update]]`). If the designer asked in chat, say so in
-  one line.
+  In a scheduled run, end the run quietly, the way your AGENTS.md says under
+  "Ending a run quietly". If the designer asked in chat, say so in one line.
 - `GATE status` shows a task in progress, or the lock held: an AI batch
   (`--player ai`) stops quietly, the same way, and tries on the next run.
   Never queue behind the lock. A bot-only batch may still run, by the rule in

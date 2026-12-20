@@ -46,9 +46,8 @@ backlog card (`studio_task.py queue <file> --backlog`) for the designer to pick.
 5. Keep `tasks/ROADMAP.md` true and commit it:
    `studio_task.py commit -m "roadmap: ..." tasks/ROADMAP.md`.
 6. If nothing changed since your last run (nothing merged or failed, no
-   answers, nothing queued), end the run quietly: call the `routine_no_update`
-   tool and write nothing else (without that tool, reply with exactly
-   `[[no-update]]`). Otherwise reply with a short digest for the designer: merged, failed, waiting on you,
+   answers, nothing queued), end the run quietly (see "Ending a run
+   quietly" below). Otherwise reply with a short digest for the designer: merged, failed, waiting on you,
    next up. A merge with nothing to queue still gets the digest. For "waiting on you", give the number of open question sets from
    `status` and say: answer them on the inbox page (`inbox.cmd` in the
    Agent Game Studio folder), or say "ask me the open questions" here.

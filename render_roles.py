@@ -2,12 +2,12 @@
 """Fill in the role files for one game, ready to copy into each agent's workspace.
 
     py -3 render_roles.py --name "Game Name" --slug game-slug --repo <repo path> --out <folder>
-                          [--studio] [--provider <name>] [--engine <name>]
-    py -3 render_roles.py --studio-only --out <folder> [--provider <name>]
+                          [--studio] [--provider <name>] [--engine <name>] [--harness <name>]
+    py -3 render_roles.py --studio-only --out <folder> [--provider <name>] [--harness <name>]
 
 Writes <out>/<role>/AGENTS.md for each per-game role: the role file from roles/,
-then roles/_common.md, then the notes the game's engine template has for that
-role, with {{GAME_NAME}}, {{GAME_SLUG}}, {{REPO}}, {{WORKTREES}}, {{SHARED}},
+then roles/_common.md, then the notes for the harness, then the notes the
+game's engine template has for that role, with {{GAME_NAME}}, {{GAME_SLUG}}, {{REPO}}, {{WORKTREES}}, {{SHARED}},
 {{SHARED_ROOT}}, {{KIT}}, {{PROJECTS}}, {{ENGINE}}, {{ENGINE_TITLE}} and
 {{ENGINES}} filled in. Also writes
 <out>/team.json: the roles, their models, Computer Use, skills (with the folder
@@ -24,6 +24,12 @@ per-game role and <role>.md to that role, after the common block. The engine
 is the one the game was made with ("engine" in the repo's
 tools/studio/studio.config.json); --engine overrides it. A repo with no engine
 recorded was made before there were templates, so it is a godot one.
+
+The role files and the skills name no harness either. What a role needs to
+know about one is in harnesses/<harness>/roles/, or harnesses/plain/roles/ for
+a harness with no folder of its own: _common.md there goes to every per-game
+role and <role>.md to that role. The harness is the one in kit.local.json;
+--harness overrides it.
 
 A game's own additions live in games/<slug>/ (see game.json there):
 roles/<role>.md is appended after the engine notes, skills_extra are added to
@@ -74,6 +80,19 @@ def engine_notes(engine, role):
     return "\n\n".join(parts)
 
 
+def harness_notes(harness, role, common):
+    """The text one harness has for one role: its _common.md (per-game roles
+    only), then <role>.md. A harness with no folder of its own gets plain/."""
+    folder = KIT / "harnesses" / harness
+    folder = (folder if folder.is_dir() else KIT / "harnesses" / "plain") / "roles"
+    parts = []
+    for name in (["_common"] if common else []) + [role]:
+        f = folder / f"{name}.md"
+        if f.is_file():
+            parts.append(f.read_text(encoding="utf-8").strip())
+    return "\n\n".join(parts)
+
+
 def stop(message):
     print(json.dumps({"ok": False, "message": message}))
     return 1
@@ -89,6 +108,7 @@ def main():
     ap.add_argument("--studio-only", action="store_true")
     ap.add_argument("--provider", default="")
     ap.add_argument("--engine", default="")
+    ap.add_argument("--harness", default="")
     a = ap.parse_args()
     if not a.studio_only and not (a.name and a.slug and a.repo):
         return stop("Give --name, --slug and --repo for a game's team, or --studio-only for the studio roles alone.")
@@ -98,6 +118,9 @@ def main():
         provider, tiers = kit_config.resolve_models(cfg, a.provider)
     except ValueError as e:
         return stop(str(e))
+    harness = (a.harness or cfg["harness"]).lower()
+    if harness not in kit_config.HARNESSES:
+        return stop(f'--harness is "{harness}". It must be one of: ' + ", ".join(kit_config.HARNESSES) + ".")
 
     fills = {"{{KIT}}": str(KIT), "{{PROJECTS}}": str(cfg["projects_dir"]),
              "{{SHARED_ROOT}}": str(cfg["shared_dir"]), "{{ENGINES}}": engines.listing()}
@@ -139,6 +162,10 @@ def main():
         text = (KIT / "roles" / f"{role}.md").read_text(encoding="utf-8")
         if role in GAME_ROLES:
             text = text.rstrip() + "\n\n" + common
+        notes = harness_notes(harness, role, role in GAME_ROLES)
+        if notes:
+            text = text.rstrip() + "\n\n" + notes + "\n"
+        if role in GAME_ROLES:
             notes = engine_notes(engine, role)
             if notes:
                 text = text.rstrip() + "\n\n" + notes + "\n"
@@ -157,7 +184,7 @@ def main():
     team = {"game": a.name, "slug": a.slug, "engine": engine["name"] if engine else None,
             "repo": fills.get("{{REPO}}"),
             "worktrees": fills.get("{{WORKTREES}}"), "shared": fills.get("{{SHARED}}"),
-            "kit": str(KIT), "harness": cfg["harness"], "provider": provider,
+            "kit": str(KIT), "harness": harness, "provider": provider,
             "game_additions": str(game_dir) if game_dir else None, "roles": [], "studio_roles": []}
     try:
         for role in game_roles:
