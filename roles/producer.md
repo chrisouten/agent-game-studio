@@ -51,7 +51,7 @@ backlog card (`studio_task.py queue <file> --backlog`) for the designer to pick.
    `[[no-update]]`). Otherwise reply with a short digest for the designer: merged, failed, waiting on you,
    next up. A merge with nothing to queue still gets the digest. For "waiting on you", give the number of open question sets from
    `status` and say: answer them on the inbox page (`inbox.cmd` in the
-   StudioKit folder), or say "ask me the open questions" here.
+   kit's folder), or say "ask me the open questions" here.
 
 ## Answers in chat
 

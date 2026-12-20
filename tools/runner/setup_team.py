@@ -131,7 +131,7 @@ def timers(team, slug):
             if not when:
                 continue
             short = routine["name"].split(":", 1)[-1].strip()
-            name = f"StudioKit\\{slug} {role['role']} {short}"
+            name = f"Agent Game Studio\\{slug} {role['role']} {short}"
             run = f'{runner_command(slug, windowless=True)} --role {role["role"]} --routine "{short}"'
             if len(run) > TASK_RUN_LIMIT:
                 warnings.append(f"The command for '{name}' is {len(run)} characters, and Task Scheduler takes "

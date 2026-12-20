@@ -1,8 +1,8 @@
-# StudioKit
+# Agent Game Studio
 
 A small game studio made of AI agents, with you as the designer.
 
-StudioKit is everything a game team is built from: a new-game repo skeleton,
+This kit is everything a game team is built from: a new-game repo skeleton,
 a task gate that every change has to pass through, the rules for each agent,
 their skills and their schedules. A team can be rebuilt from this repo, and a
 change to how a role works is a reviewable diff.

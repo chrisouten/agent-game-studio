@@ -4,7 +4,7 @@
     py -3 tests/test_runner.py [--keep]
 
 Builds a game from the scaffold in a temp folder, with its own settings file
-(STUDIOKIT_CONFIG, so yours is never read), sets its team up with
+(STUDIO_KIT_CONFIG, so yours is never read), sets its team up with
 tools/runner/setup_team.py, and runs roles with tools/runner/run_role.py. The
 "agent" is a small script that plays each role through the real gate: the
 Coder starts and submits a task, QA passes it, the Producer reads the status.
@@ -134,12 +134,12 @@ def main():
     keep = "--keep" in sys.argv
     # resolve(): the temp folder can have a Windows short name (RUNNER~1), and the
     # kit prints full names. The paths below are compared with what it prints.
-    root = Path(tempfile.mkdtemp(prefix="studiokit_runner_")).resolve()
+    root = Path(tempfile.mkdtemp(prefix="ags_runner_")).resolve()
     print(f"Throwaway folder: {root}")
     # Never reach the real OpenBot, and never read this computer's own settings.
     os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-runner")
     settings = root / "kit.local.json"
-    os.environ["STUDIOKIT_CONFIG"] = str(settings)
+    os.environ["STUDIO_KIT_CONFIG"] = str(settings)
     # The plain Python template's launcher starts this Python, as tests/test_engines.py has it.
     os.environ["STUDIO_PYTHON"] = PY
     for name in [k for k in os.environ if k.startswith("STUDIO_WAKE_")] + ["STUDIO_REPO", "STUDIO_TASK"]:
@@ -179,7 +179,7 @@ def main():
         check(out.get("ok") and out.get("local_file") == str(settings) and out.get("agent") == "by-argument"
               and sorted(out.get("agents", {})) == ["by-argument", "by-file", "by-stdin"]
               and out.get("role_agents") == {"qa": "by-stdin", "producer": "by-file"},
-              "kit_config reads the agents from the file STUDIOKIT_CONFIG names")
+              "kit_config reads the agents from the file STUDIO_KIT_CONFIG names")
         write_settings(agents={"one-string": "claude -p {prompt}"}, agent="", role_agents={})
         out = run_json([PY, KIT / "kit_config.py"])
         check(out["_code"] == 1 and "list of arguments" in out.get("message", ""),
@@ -248,9 +248,9 @@ def main():
               "that change is committed, and nothing else in the gate's settings moved")
         timers = (team_path.parent / "timers.cmd").read_text(encoding="utf-8")
         check(timers.count("schtasks /Create") == 4 and out["timers"]["count"] == 4
-              and '"StudioKit\\dry-run coder work the queue" /SC MINUTE /MO 60' in timers
-              and '"StudioKit\\dry-run producer daily digest" /SC DAILY /ST 08:30' in timers
-              and '"StudioKit\\dry-run qa review" /SC MINUTE /MO 60' in timers
+              and '"Agent Game Studio\\dry-run coder work the queue" /SC MINUTE /MO 60' in timers
+              and '"Agent Game Studio\\dry-run producer daily digest" /SC DAILY /ST 08:30' in timers
+              and '"Agent Game Studio\\dry-run qa review" /SC MINUTE /MO 60' in timers
               and '--role producer --routine \\"after a task\\"' in timers and "playtester" not in timers,
               "timers.cmd has one Task Scheduler line per routine of the active roles, and is not run")
         check((team_path.parent / "remove-timers.cmd").read_text(encoding="utf-8").count("schtasks /Delete") == 4,

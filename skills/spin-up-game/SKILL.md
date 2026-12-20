@@ -1,6 +1,6 @@
 ---
 name: spin-up-game
-description: The Game Manager's step-by-step procedure for creating a new game's repo and its team of agents from StudioKit. Use when the designer hands over a pitch and asks to start a game, set up a team, or spin up a project. Also covers pausing and retiring a team.
+description: The Game Manager's step-by-step procedure for creating a new game's repo and its team of agents from Agent Game Studio. Use when the designer hands over a pitch and asks to start a game, set up a team, or spin up a project. Also covers pausing and retiring a team.
 ---
 
 # Spin up a game
@@ -10,7 +10,7 @@ and only from a pitch they gave you. Work through the steps in order. After
 each step say in one line what was made. If a step fails, stop and report;
 do not improvise.
 
-`KIT` is the StudioKit folder named in your `AGENTS.md`. Read `KIT\README.md`
+`KIT` is the kit's folder named in your `AGENTS.md`. Read `KIT\README.md`
 first if you have not this session.
 
 ## 1. Confirm the basics

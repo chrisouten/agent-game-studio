@@ -368,6 +368,17 @@ def body(root):
     code, out = run([sys.executable, "tools/security/install_hooks.py", "--force"], repo2)
     check(code == 0, "--force replaces it")
 
+    print("== a hook from before the kit was renamed")
+    repo3 = make_repo(root, "renamed")
+    (repo3 / ".git" / "hooks").mkdir(exist_ok=True)
+    old = repo3 / ".git" / "hooks" / "pre-commit"
+    write(repo3, ".git/hooks/pre-commit", "#!/bin/sh\n# studiokit-security-scan: installed by an older kit.\nexit 0\n")
+    code, out = run([sys.executable, "tools/security/install_hooks.py"], repo3)
+    check(code == 0, f"the installer replaces its own older hook without --force: {out[-300:]}")
+    text = old.read_text(encoding="utf-8")
+    check("# agent-game-studio-security-scan" in text and "studiokit" not in text,
+          "and the new hook carries the new mark only")
+
     print("== this repo")
     code, out = run([sys.executable, str(SCAN), "--all"], KIT)
     check(code == 0, f"the kit's own tracked files pass the scan: {out[-600:]}")

@@ -205,7 +205,7 @@ function render() {
   const y = window.scrollY;
   main.replaceChildren();
   let waiting = 0;
-  if (!data.games.length) main.append($("p", {class: "empty"}, "No StudioKit games found beside the StudioKit folder."));
+  if (!data.games.length) main.append($("p", {class: "empty"}, "No games found beside the kit's folder."));
   for (const game of data.games) {
     const todo = game.sets.filter(s => s.state === "open"), sent = game.sets.filter(s => s.state === "sent"), done = game.sets.filter(s => s.state === "recorded");
     waiting += todo.length;
@@ -321,12 +321,12 @@ async function load(force) {
     if (force || !data || (shape(next) !== shape(data) && !editing)) { data = next; render(); }
     else for (const g of data.games) { const n = next.games.find(x => x.id === g.id); if (n) g.work = n.work; }
     renderQueue();
-  } catch (e) { banner("The inbox isn't answering. Start it again with inbox.cmd in the StudioKit folder."); }
+  } catch (e) { banner("The inbox isn't answering. Start it again with inbox.cmd in the kit's folder."); }
 }
 
 document.getElementById("quit").addEventListener("click", async () => {
   try { await api("/api/quit", {}); } catch {}
-  banner("The inbox is stopped. Start it again with inbox.cmd in the StudioKit folder.");
+  banner("The inbox is stopped. Start it again with inbox.cmd in the kit's folder.");
 });
 // Check every 5 seconds while something is sent and not yet recorded, else every 30.
 let ticks = 0;

@@ -208,7 +208,7 @@ def agent_spec(role, name=""):
 def kit_env(kit):
     """The environment for anything started from a kit copy: its settings come
     from the copy's own file, never from the one this run was started with."""
-    return dict(os.environ, STUDIOKIT_CONFIG=str(Path(kit) / "kit.local.json"))
+    return dict(os.environ, STUDIO_KIT_CONFIG=str(Path(kit) / "kit.local.json"))
 
 
 # ------------------------------------------------------------- the kit copy

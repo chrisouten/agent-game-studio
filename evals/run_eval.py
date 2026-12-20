@@ -66,7 +66,7 @@ def run_one(ctx, case, rep):
     folder = ctx["run_dir"] / tag
     sandbox = new_sandbox(ctx["work_dir"])
     try:
-        kit = copy_kit(ctx["ref"], sandbox / "StudioKit", ctx["provider"], ctx["overrides"])
+        kit = copy_kit(ctx["ref"], sandbox / "kit", ctx["provider"], ctx["overrides"])
         game = build_case(kit, bench, case, sandbox)
         rendered = render_role(kit, bench, role, game, sandbox)
         spec, ws = rendered["spec"], rendered["workspace"]
@@ -81,7 +81,7 @@ def run_one(ctx, case, rep):
             "worktrees": str(game["worktrees"]), "shared": rendered["team"].get("shared") or "", "kit": str(kit),
             "role": role, "agent_name": spec.get("agent_name") or role, "game": bench["name"],
             "slug": bench["slug"]})
-        extra = {"STUDIOKIT_CONFIG": str(kit / "kit.local.json")}  # the copy's settings, never this computer's
+        extra = {"STUDIO_KIT_CONFIG": str(kit / "kit.local.json")}  # the copy's settings, never this computer's
         if ctx["proof"]:
             extra["STUDIO_STAND_IN_PLAY"] = str(case["folder"] / "proof" / ctx["proof"])
         minutes = float(case.get("timeout_minutes") or ctx["agent"].get("timeout_minutes")
