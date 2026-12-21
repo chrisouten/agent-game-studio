@@ -55,8 +55,8 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `scaffold/common/` | The part of a new game repo that is the same for every engine (below). |
 | `scaffold/engines/<name>/` | One engine template: its project files, the commands the gate runs, and its rules. `scaffold/engines/README.md` says how to add one. |
 | `roles/` | One rules file per role. None names an engine. `_common.md` is appended to every per-game role, then the harness's notes, then the engine template's notes for that role. |
-| `harnesses/` | What a role is told on one harness. So far that is how to end a run with no message. `openbot/` is for OpenBot and `plain/` for everything else. |
-| `skills/` | `work-task`, `review-task`, `write-brief`, `write-questions`, `designer-answers-processing`, `run-playtest`, `make-scene-art`, `spin-up-game`, `install-kit-skills-on-agents`. Each is a folder with a `SKILL.md`. |
+| `harnesses/` | What a role is told on one harness: how to end a run with no message, and how the Game Manager builds a team. Also the skills only one harness can use. `openbot/` is for OpenBot and `plain/` for everything else. |
+| `skills/` | `work-task`, `review-task`, `write-brief`, `write-questions`, `designer-answers-processing`, `run-playtest`, `make-scene-art`. Each is a folder with a `SKILL.md`. The two that build a team with OpenBot's tools, `spin-up-game` and `install-kit-skills-on-agents`, are in `harnesses/openbot/skills/`. |
 | `routines.json` | Each role's model tier, skills and schedules. |
 | `models.json` | Which model each tier means, per provider. |
 | `kit_config.py`, `kit.local.example.json` | This computer's own settings: where games live, which harness, which provider, and the command line of each agent the runner may start. |
@@ -329,6 +329,12 @@ Settings that only one harness has are kept under that harness's name in
 `limitPolicy` and `missedPolicy`, under `openbot`. They reach `team.json`
 only when the team is for OpenBot.
 
+Skills that only one harness can use work the same way. They are in
+`harnesses/<harness>/skills/`, and `routines.json` lists them for a role
+under that harness's name. The Game Manager's two are the only ones so
+far. How the Game Manager builds a team is in the harness notes too:
+with OpenBot's tools on OpenBot, and with `setup_team.py` everywhere else.
+
 **What only works with OpenBot.** The runner covers what the gate needs: a
 workspace, the rules, the skills, and a run when there is work. The rest of
 what OpenBot does is missing.
@@ -340,10 +346,12 @@ what OpenBot does is missing.
   post. No work is lost, because tasks, questions and answers all travel
   through the gate and the inbox page. You have to go and read the
   Producer's digest yourself.
-- **No Game Manager.** `skills/spin-up-game` and
-  `skills/install-kit-skills-on-agents` use OpenBot's tools to create agents,
-  channels, routines and skills. `setup_team.py` does the same job for
-  command-line agents. On any other harness you do those steps by hand from
+- **No Game Manager yet.** On OpenBot it creates agents, channels, routines
+  and skills with OpenBot's tools, and its two skills for that are in
+  `harnesses/openbot/skills/`. `setup_team.py` does the same job for
+  command-line agents, and you run it yourself. The Game Manager's rules
+  for this harness point it at that script, but no Game Manager has been
+  run on the runner. On any other harness you do those steps by hand from
   `team.json`.
 - **Nobody adds a game to the list of games.** On OpenBot the Game Manager
   does that at spin-up, and it is the only one that reads the list. Without

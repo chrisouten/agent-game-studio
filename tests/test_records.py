@@ -327,13 +327,14 @@ def main():
 
         print("== the roles and skills use it")
         told = {p: " ".join(text_of(p).split()) for folder in ("roles", "skills") for p in (KIT / folder).rglob("*.md")}
-        told.update({p: " ".join(text_of(p).split()) for p in (KIT / "harnesses").glob("*/roles/*.md")})
+        told.update({p: " ".join(text_of(p).split()) for kind in ("roles", "skills")
+                     for p in (KIT / "harnesses").glob(f"*/{kind}/**/*.md")})
         told[KIT / "routines.json"] = text_of(KIT / "routines.json")
         named = sorted(str(p.relative_to(KIT)) for p, t in told.items()
                        if any(w in t for w in ("studio_games", "studio_quota", "data tools", "data table", "shared table")))
         check(len(told) > 20 and named == [], f"no role, skill, harness note or routine speaks of OpenBot's tables: {named}")
         gm = told[KIT / "roles" / "game-manager.md"]
-        skill = told[KIT / "skills" / "spin-up-game" / "SKILL.md"]
+        skill = told[KIT / "harnesses" / "openbot" / "skills" / "spin-up-game" / "SKILL.md"]
         art = told[KIT / "roles" / "art-audio.md"]
         check(r"tools\records\studio_records.py" in gm and "games.json" in gm and "games set <slug> --status" in gm
               and not any(" row" in t for t in (gm, skill, told[KIT / "roles" / "art-audio.md"])),
