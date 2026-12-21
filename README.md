@@ -68,7 +68,7 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
 | `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. `test_records.py` checks the list of games and the shared quota, with many programs writing at once. |
-| `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). |
+| `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). Past runs are in [`evals/HISTORY.md`](evals/HISTORY.md). |
 
 ## Setting up
 
@@ -642,8 +642,8 @@ No test here starts Godot. After a change to `scaffold/engines/godot/`, make
 a game with `new_game.py` on a computer that has Godot 4.7, and read its
 `check` result.
 
-Evaluate a change to a role file, a skill, a role's model tier or the prompt
-in `tools/runner/run_role.py` before it goes out to teams:
+Evaluate a change to a role file, a skill, a harness note, a role's model tier
+or the prompt in `tools/runner/run_role.py` before it goes out to teams:
 
     py -3 evals\run_eval.py coder
 
@@ -654,7 +654,9 @@ report to read. It needs an agent command in `kit.local.json` and Godot, and
 it uses your model plan. The saved run is the tracked baseline, or one you
 make yourself with `--save-baseline`.
 [`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
-how to add a case.
+how to add a case. [`evals/HISTORY.md`](evals/HISTORY.md) lists the runs made
+for past changes and what each found. Add yours to it in the same pull
+request.
 
 Only the Coder has cases so far. Five cases are too few to show `better`, so
 read which cases moved.
