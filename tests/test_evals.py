@@ -112,6 +112,12 @@ def unit_checks():
     check(scoring.mcnemar_p(0, 0) == 1.0 and scoring.mcnemar_p(5, 0) > 0.05 > scoring.mcnemar_p(6, 0),
           "six cases moving one way is a change; five is not")
     check(abs(scoring.mcnemar_p(8, 2) - 0.109375) < 1e-9, "the exact McNemar value for 8 against 2")
+    history = (KIT / "evals" / "HISTORY.md").read_text(encoding="utf-8")
+    for saved in sorted((KIT / "evals" / "baselines").glob("*.json")):
+        run_id = json.loads(saved.read_text(encoding="utf-8"))["run_id"]
+        check(f"`{run_id}`" in history, f"evals/HISTORY.md has the run behind the tracked baseline {saved.name}")
+    check("](evals/HISTORY.md)" in (KIT / "README.md").read_text(encoding="utf-8"),
+          "the main README links to the eval history")
 
     def summary(passed, hard=(), **over):
         s = {"case_set_sha": "c", "grader_sha": "g", "agent_sha": "a", "config_sha": "k", "hard_fails": list(hard),

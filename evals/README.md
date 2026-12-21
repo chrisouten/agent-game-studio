@@ -33,12 +33,15 @@ Then, with your change in the working folder:
     py -3 evals\run_eval.py coder
 
 It prints one JSON object. `verdict` is the answer, `fixed` and `broke` are the
-cases that moved, and `report` is a file to read. Then record the result
-against the commit, so the kit's history shows which changes were checked:
+cases that moved, and `report` is a file to read.
+
+Then record the result. For a change that will merge, add an entry to
+[`HISTORY.md`](HISTORY.md) in the same pull request: the run, its verdict, the
+cases that moved and what was decided. For a run that goes with no pull
+request, the run prints a line, `record`, that puts the same facts in an empty
+commit:
 
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
-
-The run prints that line filled in, as `record`.
 
 A run starts the agent once per case, on the model of the role's tier, and
 sends the judge 30 short questions. That takes time and uses your plan. The
@@ -275,6 +278,7 @@ Rules for a case:
 | `agents/stand_in.py` | A scripted agent, for `--prove` and the runner's tests. |
 | `benchmarks/` | The cases. |
 | `baselines/` | Saved baselines (tracked). |
+| `HISTORY.md` | The runs made for past changes, and what each found. |
 | `runs/` | Each run's evidence (not tracked). |
 
 `py -3 tests\test_evals.py` checks the runner itself on a tiny benchmark with

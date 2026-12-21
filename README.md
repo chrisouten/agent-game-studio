@@ -636,7 +636,9 @@ report to read. It needs an agent command in `kit.local.json` and Godot, and
 it uses your model plan. The saved run is the tracked baseline, or one you
 make yourself with `--save-baseline`.
 [`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
-how to add a case.
+how to add a case. [`evals/HISTORY.md`](evals/HISTORY.md) lists the runs made
+for past changes and what each found. Add yours to it in the same pull
+request.
 
 Only the Coder has cases so far. Five cases are too few to show `better`, so
 read which cases moved.
