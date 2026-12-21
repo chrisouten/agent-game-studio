@@ -1,10 +1,10 @@
 {
-  "_about": "Each role's settings and routines, read by render_roles.py and the Game Manager at spin-up. A role names a model tier (frontier, strong or standard), never a model id: models.json and kit.local.json turn the tier into the id for your provider. 'effort' is passed on to harnesses that have such a setting and ignored by the rest. Routines run in their own thread (runIn: thread), never the agent's main chat. The task gate starts the Coder, QA and Producer routines itself when work is handed over (it finds them by the text 'work the queue', 'review' and 'after a task' in their names), so their schedules are only a slow safety net; with the OpenBot harness those three agents need Local scripts turned on. 'active' roles get their routines at spin-up; the others are created with none. A role's own computerUse overrides the default. A game's own additions (extra skills, rules, workspace files) are in games/<slug>/.",
+  "_about": "Each role's settings and routines, read by render_roles.py and the Game Manager at spin-up. A role names a model tier (frontier, strong or standard), never a model id: models.json and kit.local.json turn the tier into the id for your provider. 'effort' is passed on to harnesses that have such a setting and ignored by the rest. The task gate starts the Coder, QA and Producer routines itself when work is handed over (it finds them by the text 'work the queue', 'review' and 'after a task' in their names), so their schedules are only a slow safety net; with the OpenBot harness those three agents need Local scripts turned on. 'active' roles get their routines at spin-up; the others are created with none. Settings that only one harness has sit under a key with that harness's name, on a role or on a routine, and 'defaults' gives that harness's starting values for an agent and for a routine. So far only 'openbot' has any: Computer Use, which agent leads the channel, and how a routine runs (in its own thread, never the agent's main chat). render_roles.py fills them in and puts them in team.json only when the team is for that harness. A game's own additions (extra skills, rules, workspace files) are in games/<slug>/.",
   "defaults": {
-    "runIn": "thread",
-    "limitPolicy": "wait",
-    "missedPolicy": "run-once",
-    "computerUse": false
+    "openbot": {
+      "agent": {"computerUse": false},
+      "routine": {"runIn": "thread", "limitPolicy": "wait", "missedPolicy": "run-once"}
+    }
   },
   "roles": {
     "design-partner": {
@@ -22,8 +22,7 @@
       "tier": "standard",
       "effort": "medium",
       "active": true,
-      "channel_lead": true,
-      "computerUse": true,
+      "openbot": {"computerUse": true, "channel_lead": true},
       "skills": ["write-brief", "write-questions", "designer-answers-processing"],
       "routines": [
         {
@@ -81,8 +80,7 @@
         {
           "name": "{{GAME_SLUG}}: weekly playtest",
           "schedule": {"kind": "weekly", "weekday": "saturday", "time": "07:00"},
-          "limitPolicy": "skip",
-          "missedPolicy": "skip",
+          "openbot": {"limitPolicy": "skip", "missedPolicy": "skip"},
           "instruction": "Run the default playtest batch for {{GAME_NAME}}. Follow the skill `run-playtest`. If the harness does not exist yet or the lock is busy, do not write a message: end the run quietly, the way your AGENTS.md says, and stop."
         }
       ]
@@ -103,7 +101,7 @@
       "description": "Builds and tracks game teams. Used at spin-up and when a team is paused or retired.",
       "tier": "strong",
       "effort": "high",
-      "computerUse": true,
+      "openbot": {"computerUse": true},
       "skills": ["spin-up-game", "install-kit-skills-on-agents"],
       "routines": []
     },
@@ -112,7 +110,7 @@
       "description": "Sketching partner for ideas that are not games yet. Produces the pitch.",
       "tier": "frontier",
       "effort": "high",
-      "computerUse": true,
+      "openbot": {"computerUse": true},
       "skills": [],
       "routines": []
     }
