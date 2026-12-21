@@ -18,6 +18,10 @@ does in OpenBot, as far as a script can:
      tools/studio/studio.config.json to this computer's harness ("command" or
      "none"), and for "command" sets "wake_command" to the runner. The change
      is committed on the game's main branch, the way a person commits there.
+     The gate merges nothing while that file has an uncommitted change, so
+     every run looks: a change that is only this script's, which an earlier
+     run could not commit, is committed now. Any other change there is left
+     to you and reported under "gate", "commit".
   5. Writes timers.cmd and remove-timers.cmd into the team folder: the
      Task Scheduler commands for each role's schedule from routines.json.
      It does not run them. Run timers.cmd yourself when you want the timers.
@@ -87,8 +91,41 @@ def set_gate_config(repo, harness, wake_command):
     return changed
 
 
+GATE_CONFIG = "tools/studio/studio.config.json"
+
+
+def gate_config_owed(repo, want):
+    """How the game's config stands against its last commit. None when it is
+    committed as it stands. Else a pair: "ours" when the whole difference is
+    the settings in `want` at the values this script writes (from this run
+    or an earlier one that could not commit), "theirs" when a person changed
+    something, "git" when git could not be asked. With it, what to say."""
+    def git(*args):
+        return subprocess.run(["git", "--no-optional-locks", *args], cwd=str(repo), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+    # As the gate asks before a merge: a file git does not track holds nothing up.
+    status = git("status", "--porcelain", "--untracked-files=no", "--", GATE_CONFIG)
+    if status.returncode != 0:
+        return "git", (status.stderr or status.stdout).strip()[:300]
+    if not status.stdout.strip():
+        return None
+    staged = git("diff", "--cached", "--quiet", "--", GATE_CONFIG).returncode != 0
+    if staged and git("diff", "--quiet", "--", GATE_CONFIG).returncode != 0:
+        return "theirs", "a staged change, and another on top of it,"  # one copy in the index, another on disk
+    try:
+        old = json.loads(git("show", f"HEAD:{GATE_CONFIG}").stdout)
+        new = json.loads((repo / GATE_CONFIG).read_text(encoding="utf-8"))
+        differ = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
+    except (ValueError, OSError, AttributeError, TypeError):
+        return "theirs", "a change"  # no committed copy to compare with, or one that is not JSON
+    others = [k for k in differ if k not in want or new.get(k) != want[k]]
+    if others:
+        return "theirs", "a change to " + ", ".join(others)
+    return ("ours", "") if differ else ("theirs", "a change to its layout")
+
+
 def commit_gate_config(repo):
-    rel = "tools/studio/studio.config.json"
+    rel = GATE_CONFIG
     env = dict(os.environ, STUDIO_TASK="1")  # a person's commit to main, as README "By hand" describes
 
     def git(*args):
@@ -97,7 +134,8 @@ def commit_gate_config(repo):
     base = git("config", "studio.base").stdout.strip() or "main"
     branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if branch != base:
-        return f"not committed: the game's checkout is on {branch}, not {base}. Commit {rel} there yourself."
+        return (f"not committed: the game's checkout is on {branch}, not {base}. Switch it to {base} and run this "
+                f"again, or commit {rel} there yourself, with STUDIO_TASK=1 (README, \"By hand\").")
     r = git("commit", "-m", "Studio: wake roles through the kit's runner", "--", rel)
     if r.returncode != 0:
         return f"not committed: {(r.stderr or r.stdout).strip()[:300]}"
@@ -229,9 +267,23 @@ def main():
     wake_command = runner_command(a.slug, windowless=True) if cfg["harness"] == "command" else None
     changed = set_gate_config(repo, cfg["harness"], wake_command)
     gate = {"harness": cfg["harness"], "wake_command": wake_command, "changed": changed}
-    if changed:
-        gate["commit"] = ("left to you (--no-commit): commit tools/studio/studio.config.json on main with "
-                          "STUDIO_TASK=1 (README, \"By hand\")" if a.no_commit else commit_gate_config(repo))
+    want = {"harness": cfg["harness"], **({} if wake_command is None else {"wake_command": wake_command})}
+    owed = gate_config_owed(repo, want)
+    if owed is not None:
+        whose, what = owed
+        if whose == "git":
+            gate["commit"] = (f"not committed: git could not say whether {GATE_CONFIG} is committed ({what}). Look "
+                              "at the game's main checkout yourself. The gate merges nothing while that file has "
+                              "an uncommitted change.")
+        elif a.no_commit:
+            gate["commit"] = ("left to you (--no-commit): commit tools/studio/studio.config.json on main with "
+                              "STUDIO_TASK=1 (README, \"By hand\")")
+        elif whose == "theirs":
+            gate["commit"] = (f"not committed: {GATE_CONFIG} has {what} that this script did not make. Commit the "
+                              "file on the game's main branch yourself, with STUDIO_TASK=1 (README, \"By hand\"). "
+                              "The gate merges nothing until it is committed.")
+        else:
+            gate["commit"] = commit_gate_config(repo)
 
     make, remove, old, warnings = timers(team, a.slug)
     if make:
