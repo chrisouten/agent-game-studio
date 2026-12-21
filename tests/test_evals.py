@@ -112,6 +112,24 @@ def unit_checks():
     check(scoring.mcnemar_p(0, 0) == 1.0 and scoring.mcnemar_p(5, 0) > 0.05 > scoring.mcnemar_p(6, 0),
           "six cases moving one way is a change; five is not")
     check(abs(scoring.mcnemar_p(8, 2) - 0.109375) < 1e-9, "the exact McNemar value for 8 against 2")
+    history_file = KIT / "evals" / "HISTORY.md"
+    check(history_file.is_file(), "evals/HISTORY.md exists")
+    rows = [[c.strip() for c in line.strip().strip("|").split("|")]
+            for line in (history_file.read_text(encoding="utf-8") if history_file.is_file() else "").splitlines()
+            if line.startswith("| ")]
+    for saved in sorted((KIT / "evals" / "baselines").glob("*.json")):
+        b = json.loads(saved.read_text(encoding="utf-8"))
+        m = b["metrics"]
+        want = [f"`{b['run_id']}`", f"`{b['kit_commit']}`", f"{m['passed']} of {m['cases']}", "baseline"]
+        want += [f"${m[k]:.2f}" for k in ("agent_cost_usd", "judge_cost_usd") if isinstance(m.get(k), (int, float))]
+        row = next((r for r in rows if len(r) > 1 and r[1] == want[0]), [])
+        check(all(w in row for w in want),
+              f"evals/HISTORY.md has a row for the tracked baseline {saved.name} with its commit, cases and costs: "
+              f"{[w for w in want if w not in row]} missing")
+    check("](evals/HISTORY.md)" in (KIT / "README.md").read_text(encoding="utf-8"),
+          "the main README links to the eval history")
+    check("](HISTORY.md)" in (KIT / "evals" / "README.md").read_text(encoding="utf-8"),
+          "evals/README.md links to the eval history")
 
     def summary(passed, hard=(), **over):
         s = {"case_set_sha": "c", "grader_sha": "g", "agent_sha": "a", "config_sha": "k", "hard_fails": list(hard),

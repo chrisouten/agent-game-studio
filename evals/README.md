@@ -1,10 +1,10 @@
 # Evals: check a role change before teams get it
 
-A change to a role file, a skill, or a role's model tier changes how an agent
-behaves, and reading the diff does not show how. An eval runs the role, as the
-kit makes it, on a fixed set of small tasks. It compares the result with a
-saved earlier run and answers `better`, `same` or `worse`, with the cases that
-moved.
+A change to a role file, a skill, a harness note, or a role's model tier
+changes how an agent behaves, and reading the diff does not show how. An eval
+runs the role, as the kit makes it, on a fixed set of small tasks. It compares
+the result with a saved earlier run and answers `better`, `same` or `worse`,
+with the cases that moved.
 
 Today there is one benchmark, `paddle-rally`, with five tasks for the Coder.
 Other roles have no cases yet.
@@ -33,12 +33,15 @@ Then, with your change in the working folder:
     py -3 evals\run_eval.py coder
 
 It prints one JSON object. `verdict` is the answer, `fixed` and `broke` are the
-cases that moved, and `report` is a file to read. Then record the result
-against the commit, so the kit's history shows which changes were checked:
+cases that moved, and `report` is a file to read.
+
+Then record the result. For a change that will merge, add an entry to
+[`HISTORY.md`](HISTORY.md) in the same pull request: the run, its verdict, the
+cases that moved and what was decided. For a run that goes with no pull
+request, the run prints a line, `record`, that puts the commit, the run and
+the verdict in an empty commit:
 
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
-
-The run prints that line filled in, as `record`.
 
 A run starts the agent once per case, on the model of the role's tier, and
 sends the judge 30 short questions. That takes time and uses your plan. The
@@ -275,6 +278,7 @@ Rules for a case:
 | `agents/stand_in.py` | A scripted agent, for `--prove` and the runner's tests. |
 | `benchmarks/` | The cases. |
 | `baselines/` | Saved baselines (tracked). |
+| `HISTORY.md` | The runs made for past changes, and what each found. |
 | `runs/` | Each run's evidence (not tracked). |
 
 `py -3 tests\test_evals.py` checks the runner itself on a tiny benchmark with
