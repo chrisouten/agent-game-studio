@@ -691,8 +691,8 @@ def roles(root, repos):
             check(all(w in flat for w in ("setup_team.py\" --name", "new_game.py\" <slug>", "games check --slug", "games add --slug",
                                           "do not run it yourself", "remove-timers.cmd", "what `setup_team.py` printed under",
                                           "has a `commit` and that does not start with `committed`", "`{{shared_root}}\\<slug>\\team`",
-                                          "with no `commit` there, this run did not change the file", "is still owed",
-                                          "when that changed the file"))
+                                          "with no `commit` there, the file is committed as it stands",
+                                          "and commits that change on the game's main branch"))
                   and not any(w in flat for w in ("openbot", "spin-up-game", "channel", "computer use", "connector")),
                   f"{harness}: the Game Manager builds a team with the kit's own scripts, and is told of no OpenBot tool")
             check(manager["skills"] == [] and manager["skill_paths"] == {},
