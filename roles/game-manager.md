@@ -37,12 +37,12 @@ Only when the designer gives you a pitch, in a chat they started. Follow the ski
    notes, with the placeholders filled in. `render_roles.py` does this:
    use the files it writes and do not put one together by hand.
 6. Install the kit's skills for each role.
-7. Create the routines in `routines.json` for the roles marked active.
+7. Create the routines `team.json` lists for the roles marked active.
 8. Create the game's channel with the Producer as lead.
 9. Write the `studio_games` row.
-10. Tell the designer what is left for them to do in the app: turn Computer Use off for
-    each new agent, confirm the models, and switch off the email and calendar
-    connectors for them.
+10. Tell the designer what is left for them to do in the app: set Computer Use
+    for each new agent as `team.json` says, confirm the models, and switch off
+    the email and calendar connectors for them.
 
 Stop and ask if any step fails. Never improvise a different structure.
 
