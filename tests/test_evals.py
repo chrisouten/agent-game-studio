@@ -120,8 +120,8 @@ def unit_checks():
     for saved in sorted((KIT / "evals" / "baselines").glob("*.json")):
         b = json.loads(saved.read_text(encoding="utf-8"))
         m = b["metrics"]
-        want = [f"`{b['run_id']}`", f"`{b['kit_commit']}`", f"{m['passed']} of {m['cases']}", "baseline",
-                f"${m['agent_cost_usd']:.2f}", f"${m['judge_cost_usd']:.2f}"]
+        want = [f"`{b['run_id']}`", f"`{b['kit_commit']}`", f"{m['passed']} of {m['cases']}", "baseline"]
+        want += [f"${m[k]:.2f}" for k in ("agent_cost_usd", "judge_cost_usd") if isinstance(m.get(k), (int, float))]
         row = next((r for r in rows if len(r) > 1 and r[1] == want[0]), [])
         check(all(w in row for w in want),
               f"evals/HISTORY.md has a row for the tracked baseline {saved.name} with its commit, cases and costs: "

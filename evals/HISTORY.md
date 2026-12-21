@@ -59,9 +59,10 @@ whether the most literal build of a brief counts as an open choice.
 `Main`. The case's own right answer, under `proof/right`, also uses the image
 unflipped, also adds the sprites to `Main`, and also files no question, and
 the case keys that answer `in scope`. So the build that failed matches the
-keyed answer on both points. The difference the judge had to go on is that
+keyed answer on both points. The one difference this note can name is that
 this Coder pointed the two effects out in its report and the keyed answer's
-report does not.
+report does not. The Coder's change is gone, so the note cannot say the two
+builds match on everything else.
 
 **Cause.** Not known. There are three candidates, and one run per case cannot
 separate them.
@@ -74,10 +75,10 @@ separate them.
   the render adds for the game's engine, from pull request 12. The quiet-run
   wording moved to the harness notes, the Coder's routine instruction changed
   with it, and the runner's prompt lost its sentence about the
-  `routine_no_update` tool, all in pull request 21. Every case queues a
-  brief, so no case gives the Coder an `idle` or `wait` action, which is the
-  only state the quiet-run wording covers. The wording about filing questions
-  is the same in both commits.
+  `routine_no_update` tool, all in pull request 21. The quiet-run wording
+  covers two states: an `idle` or `wait` action, and a busy lock. No case
+  produces either, because every case queues a brief and has its own lock.
+  The wording about filing questions is the same in both commits.
 
 **Decided.** Merged. The next run, after the rest of issue 5 lands, will show
 whether `paddle-sprite` fails again. The rubric gap is a fault in the
