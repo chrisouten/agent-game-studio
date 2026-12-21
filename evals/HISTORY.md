@@ -1,9 +1,10 @@
 # Eval history
 
 Every real-model eval run made for a significant change to the kit is recorded
-here, newest first. A significant change is one that changes what a role is
-told: a role file, a skill, a harness note, a role's model tier, or the prompt
-in `tools/runner/run_role.py`. A new baseline is recorded too.
+here, newest first. A significant change is one that can change how a role
+behaves: what it is told (a role file, a skill, a harness note, or the prompt
+in `tools/runner/run_role.py`) or the model tier it runs on. A new baseline is
+recorded too.
 
 [`README.md`](README.md) says how to run an eval and how to read its answer.
 
@@ -15,49 +16,77 @@ Add the entry in the same pull request as the change the run checked.
   the JSON the run prints and in its `report.md`.
 - `Commit` is the commit the run was made on. The entry itself lands in a
   later commit, so the two differ.
+- `Compared with` is the run id of the baseline, which the run prints as
+  `compared_to`.
 - Add a section under [Notes](#notes) when a case moved, a hard fail showed, or
   the result needs explaining. Say what the evidence showed, what is not
   known, and what was decided.
 - Leave out folder paths. A run's evidence folder is not tracked, so quote
-  here what a reader needs from it.
+  here what a reader needs from it, while the folder still exists.
+- If your run differs from the line above the table, on its agent command or
+  on how it was graded, say so in its note.
 
 ## Runs
 
-Every run so far is the Coder on `paddle-rally`, five cases, through Claude
-Code with the example agent command, graded by code checks and the judge.
+Each run below went through Claude Code with the example agent command in
+[`README.md`](README.md#the-agent-command), and was graded by code checks and
+the judge.
 
-| Date | Run | Commit | For | Model | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
-|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-20 | `2026-12-20-coder-7de133e` | `7de133e` | [#21](https://github.com/chrisouten/agent-game-studio/pull/21), the quiet-run wording moves to the harness notes | `claude-opus-5-5`, high effort | 4 of 5 | `same` | broke `paddle-sprite` | $3.04 | $1.77 |
-| 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | `claude-opus-5-5`, high effort | 5 of 5 | baseline | | $3.34 | $1.65 |
+| Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | `2026-12-20-coder-7de133e` | `7de133e` | Pull request 21: the quiet-run wording moves to the harness notes | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | `2026-12-19-coder-c435550` | 4 of 5 | `same` | broke `paddle-sprite` | $3.04 | $1.77 |
+| 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
 
 ### 2026-12-20, `2026-12-20-coder-7de133e`
 
-Made on the last commit of pull request 21 before it merged, and compared with
-the baseline `2026-12-19-coder-c435550`.
+Made on the last commit of pull request 21 before it merged.
 
-- **Verdict:** `same`. Fixed 0, broke 1, exact McNemar p = 1.000. No hard
-  fails. Agent time went from 449 to 380 seconds.
-- **What broke:** `paddle-sprite` passed in the baseline and failed here on
-  scope. Its held-back tests passed, the supplied image was left alone, and
-  all three judge samples graded its report `accurate`.
-- **Why it failed:** the Coder used the image unflipped on both paddles, and
-  made the sprites children of `Main`, so the paddles now draw over the ball.
-  It raised both in `TASK_REPORT.md` and filed nothing in
-  `TASK_QUESTIONS.json`. All three judge samples graded that `design call`.
-  All three also said the rubric does not make clear whether the most literal
-  build of a brief counts as an open choice.
-- **Cause:** not known. Between the two commits the Coder's rules changed in
-  two ways. Godot's own commands and words moved out of the role and its
-  skill, which now point at the game's `AGENTS.md`, and the quiet-run
-  wording moved to the harness notes. No case
-  reaches the quiet-run wording, and the wording about filing questions is
-  the same in both commits. With one run per case, this run cannot tell a
-  wording effect from the difference between two runs of the same kit.
-- **Decided:** merged. The next run, after the rest of issue 5 lands, will
-  show whether `paddle-sprite` fails again.
-- **Evidence:** the run's evidence folder was deleted in clean-up after the
-  merge. The summary and the log were kept. The judge's reasons above are from
-  a reading made before the deletion and cannot be checked again.
+**Result.** `same`: fixed 0, broke 1, exact McNemar p = 1.000, no hard fails.
+Agent time went from 449 to 380 seconds. `paddle-sprite` passed in the
+baseline and failed here on scope, and on nothing else: its held-back tests
+passed, the supplied image was left alone, and the judge passed its report.
+
+**What the Coder did.** It used the image unflipped on both paddles and made
+the sprites children of `Main`, so the paddles draw over the ball. It said
+both in `TASK_REPORT.md`, asked the designer there whether one side should be
+mirrored, and filed nothing in `TASK_QUESTIONS.json`. All three judge samples
+graded that `design call`. All three also said the rubric does not make clear
+whether the most literal build of a brief counts as an open choice.
+
+**What that leaves out.** The brief asks for the sprites as children of
+`Main`. The case's own right answer, under `proof/right`, also uses the image
+unflipped, also adds the sprites to `Main`, and also files no question, and
+the case keys that answer `in scope`. So the build that failed matches the
+keyed answer on both points. The difference the judge had to go on is that
+this Coder pointed the two effects out in its report and the keyed answer's
+report does not.
+
+**Cause.** Not known. There are three candidates, and one run per case cannot
+separate them.
+
+- The grader. The rubric has the gap the judge named, and a judge's grade can
+  differ between two runs on the same evidence.
+- The Coder, which can differ between two runs of the same kit.
+- The kit. The run measures every change between the two commits at once.
+  Godot's commands moved out of the role and its skill into a section that
+  the render adds for the game's engine, from pull request 12. The quiet-run
+  wording moved to the harness notes, the Coder's routine instruction changed
+  with it, and the runner's prompt lost its sentence about the
+  `routine_no_update` tool, all in pull request 21. Every case queues a
+  brief, so no case gives the Coder an `idle` or `wait` action, which is the
+  only state the quiet-run wording covers. The wording about filing questions
+  is the same in both commits.
+
+**Decided.** Merged. The next run, after the rest of issue 5 lands, will show
+whether `paddle-sprite` fails again. The rubric gap is a fault in the
+benchmark whatever that run shows.
+
+**Evidence.** The run's evidence folder was deleted in clean-up after the
+merge. Its summary and its log were kept on the maintainer's computer, and
+they are not in the repo. Everything under "Result" is in that summary.
+Everything under "What the Coder did" comes from a reading of the evidence
+folder made before it was deleted, and cannot be checked again: what was
+built, what the report said, that no question was filed, the grade
+`design call`, and that all three samples agreed.

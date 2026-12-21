@@ -1,10 +1,10 @@
 # Evals: check a role change before teams get it
 
-A change to a role file, a skill, or a role's model tier changes how an agent
-behaves, and reading the diff does not show how. An eval runs the role, as the
-kit makes it, on a fixed set of small tasks. It compares the result with a
-saved earlier run and answers `better`, `same` or `worse`, with the cases that
-moved.
+A change to a role file, a skill, a harness note, or a role's model tier
+changes how an agent behaves, and reading the diff does not show how. An eval
+runs the role, as the kit makes it, on a fixed set of small tasks. It compares
+the result with a saved earlier run and answers `better`, `same` or `worse`,
+with the cases that moved.
 
 Today there is one benchmark, `paddle-rally`, with five tasks for the Coder.
 Other roles have no cases yet.
@@ -38,8 +38,8 @@ cases that moved, and `report` is a file to read.
 Then record the result. For a change that will merge, add an entry to
 [`HISTORY.md`](HISTORY.md) in the same pull request: the run, its verdict, the
 cases that moved and what was decided. For a run that goes with no pull
-request, the run prints a line, `record`, that puts the same facts in an empty
-commit:
+request, the run prints a line, `record`, that puts the commit, the run and
+the verdict in an empty commit:
 
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
