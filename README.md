@@ -62,11 +62,12 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `kit_config.py`, `kit.local.example.json` | This computer's own settings: where games live, which harness, which provider, and the command line of each agent the runner may start. |
 | `tools/runner/` | For running a team with no OpenBot. `run_role.py` runs one role once on a command-line coding agent. `setup_team.py` sets a game's team up for it. See [Without OpenBot](#without-openbot). |
 | `games/<slug>/` | One game's own additions, so its team can be rebuilt exactly. `games/example-game/` shows the shape. |
+| `tools/records/` | `studio_records.py` keeps the studio's list of games and the daily voice quota that every game shares, as two files in the shared folder. |
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
 | `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
-| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. |
+| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. `test_records.py` checks the list of games and the shared quota, with many programs writing at once. |
 | `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). Past runs are in [`evals/HISTORY.md`](evals/HISTORY.md). |
 
 ## Setting up
@@ -100,6 +101,7 @@ Please read [What it costs](#what-it-costs) before you start one.
        py -3 tests\test_runner.py
        py -3 tests\test_security_scan.py
        py -3 tests\test_evals.py
+       py -3 tests\test_records.py
 
    If you will commit to the kit itself, turn on the security scan now:
 
@@ -343,10 +345,10 @@ what OpenBot does is missing.
   channels, routines and skills. `setup_team.py` does the same job for
   command-line agents. On any other harness you do those steps by hand from
   `team.json`.
-- **No shared tables.** The Game Manager's list of games and the Art and
-  Audio role's daily voice quota are rows in OpenBot's shared data tables.
-  Without them, you keep track of your games, and the voice quota is not
-  counted across games.
+- **Nobody adds a game to the list of games.** On OpenBot the Game Manager
+  does that at spin-up, and it is the only one that reads the list. Without
+  one you can leave the list empty, or run
+  `py -3 tools\records\studio_records.py games add` yourself.
 - **Only the Coder, QA and Producer have been run through the runner,** and
   almost always with a stand-in agent in the tests. The one real run so far
   was the Coder on Claude Code, with one small task, on Windows. Codex has
@@ -418,7 +420,9 @@ rules the agent can break. Both tools have tighter settings (permission rules
 in Claude Code, a sandbox in Codex). If you use them, the agent still has to
 write to the game's repo, its worktrees folder, the game's shared folder and
 the gate's lock file in your home folder (`lock_path` in
-`studio.config.json`), and it needs the network to push.
+`studio.config.json`), and it needs the network to push. The Art and Audio
+role also books voice requests in `quota.json`, which is in the shared
+folder itself, one level above the game's own folder there.
 
 **3. Create the game and its team.**
 
@@ -608,7 +612,7 @@ every commit and every push.
 
 Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
 `ask_model.py`, `new_game.py`, `render_roles.py`, `kit_config.py`, the scan,
-or anything under `tools/runner/`, `scaffold/` or `evals/`:
+or anything under `tools/runner/`, `tools/records/`, `scaffold/` or `evals/`:
 
     py -3 tests\test_gate.py
     py -3 tests\test_engines.py
@@ -616,6 +620,7 @@ or anything under `tools/runner/`, `scaffold/` or `evals/`:
     py -3 tests\test_runner.py
     py -3 tests\test_security_scan.py
     py -3 tests\test_evals.py
+    py -3 tests\test_records.py
 
 They also run on every push and pull request (`.github/workflows/tests.yml`),
 together with the scan itself.

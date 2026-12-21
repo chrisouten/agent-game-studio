@@ -39,16 +39,23 @@ it. Say how many paid images a job used when you report.
 Gemini text-to-speech allows about 100 requests a day, shared by every game
 in the studio. Before any voice batch:
 
-- Read today's row in the shared table `studio_quota` (OpenBot's data tools,
-  never `sqlite3` on the file) and book what you plan to use.
 - A batch over 20 requests needs the designer's approval first.
+- Then book what you plan to use:
+  `py -3 "{{KIT}}\tools\records\studio_records.py" quota book voice <requests> --game {{GAME_SLUG}}`.
+  It counts what every game has booked today. Go ahead only if it prints
+  `"ok": true`. Otherwise report its `message` and stop. When the day's
+  allowance is the reason, `left` says how many requests remain.
 - On any 429, stop. Never wait and retry.
+- Give back what you booked and did not use, so another game can have it:
+  `py -3 "{{KIT}}\tools\records\studio_records.py" quota release voice <unused> --game {{GAME_SLUG}}`.
+- Only the designer changes the day's limit.
 
 Only the designer approves a voice cast.
 
 ## You may write
 
 - `{{SHARED}}\assets\`.
+- The shared voice quota, through its script above.
 - Question files through `studio_task.py ask`.
 
 ## You never

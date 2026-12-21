@@ -16,9 +16,14 @@ first if you have not this session.
 ## 1. Confirm the basics
 
 From the pitch: the game's **name** and **slug** (lowercase words joined by
-hyphens). Confirm both with the designer. Check the shared table
-`studio_games` for a clash on either. Check the pitch states the decision
-shape (turn-based, real-time, or real-time with slow decisions); if not, ask.
+hyphens). Confirm both with the designer. Check the list of games for a clash
+on either:
+
+    py -3 "KIT\tools\records\studio_records.py" games check --slug <slug> --name "<Name>"
+
+If it prints `"free": false`, tell the designer which game has the name or
+slug, and agree another. Check the pitch states the decision shape
+(turn-based, real-time, or real-time with slow decisions); if not, ask.
 
 Also the **engine template** the game is built on. `py -3 "KIT\engines.py"`
 lists the ones the kit has, with what each needs installed. If the pitch does
@@ -127,11 +132,15 @@ Set its instructions to: `This channel is for <Name> only.
 The Producer leads. Design questions go to the designer as question files,
 never in this channel.`
 
-## 9. Registry
+## 9. The list of games
 
-Add a row to the shared table `studio_games` (create the table if it does not
-exist): `slug`, `name`, `repo`, `worktrees`, `section`, `channel`, `agents`
-(JSON of role to agent id), `status` = `active`, `created` (today's date).
+Add the game to the list of games, with the id of each of the six agents
+you created:
+
+    py -3 "KIT\tools\records\studio_records.py" games add --slug <slug> --name "<Name>" --repo "<repo>" --worktrees "<worktrees>" --set "section=<section>" --set "channel=<channel>" --set agents.design-partner=<agent id> --set agents.producer=<agent id> --set agents.coder=<agent id> --set agents.qa=<agent id> --set agents.playtester=<agent id> --set agents.art-audio=<agent id>
+
+It records the game as `active`, with today's date. If it refuses, report
+what it printed.
 
 ## 10. Hand back to the designer
 
@@ -154,9 +163,10 @@ Only when the designer asks.
    task and starts no other.
 2. Delete the team's routines.
 3. Archive the channel.
-4. Set the `studio_games` row's `status` to `paused` or `retired`.
+4. Set the game's status to `paused` or `retired`:
+   `py -3 "KIT\tools\records\studio_records.py" games set <slug> --status paused`.
 5. Tell the designer which agents to remove in the app; you cannot delete agents.
 
 To resume: delete the `STOP` file, render the team's files again (step 4),
 recreate the routines from the new `team.json` (step 7), restore the channel,
-set the row back to `active`.
+set the game's status back to `active` the same way.
