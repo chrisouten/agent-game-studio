@@ -35,8 +35,10 @@ failures = []
 sys.path.insert(0, str(RUNNER.parent))
 import run_role  # noqa: E402  (for pid_alive; importing it reads no settings)
 
-# The stand-in agent. Its arguments are the record file, then what the runner
-# filled in: the role, the repo, the model, and how the prompt arrives.
+# The stand-in agent. Its arguments are the folder for its record, then what the
+# runner filled in: the role, the repo, the model, and how the prompt arrives.
+# Each run writes a file of its own there: on Windows, two programs appending
+# to one file at the same moment can lose a record.
 STAND_IN = r'''
 import json, os, subprocess, sys, time
 from pathlib import Path
@@ -85,13 +87,16 @@ if "Routine:" in prompt and not (root / "NO-GATE").exists():
         out = gate("status"); did.append("completed=%s" % out.get("completed"))
 skills = {base: sorted(p.name for p in Path(base).iterdir()) if Path(base).is_dir() else []
           for base in (".agents/skills", ".claude/skills")}
-with open(record, "a", encoding="utf-8") as f:
-    f.write(json.dumps({"role": role, "model": model, "how": how, "cwd": os.getcwd(), "prompt": prompt,
-                        "did": did, "started": started, "ended": time.time(),
-                        "studio_task": os.environ.get("STUDIO_TASK"), "wake_role": os.environ.get("STUDIO_WAKE_ROLE"),
-                        "agents_md": Path("AGENTS.md").read_text(encoding="utf-8") if Path("AGENTS.md").exists() else None,
-                        "claude_md": Path("CLAUDE.md").read_text(encoding="utf-8") if Path("CLAUDE.md").exists() else None,
-                        "skills": skills}) + "\n")
+row = json.dumps({"role": role, "model": model, "how": how, "cwd": os.getcwd(), "prompt": prompt,
+                  "did": did, "started": started, "ended": time.time(),
+                  "studio_task": os.environ.get("STUDIO_TASK"), "wake_role": os.environ.get("STUDIO_WAKE_ROLE"),
+                  "agents_md": Path("AGENTS.md").read_text(encoding="utf-8") if Path("AGENTS.md").exists() else None,
+                  "claude_md": Path("CLAUDE.md").read_text(encoding="utf-8") if Path("CLAUDE.md").exists() else None,
+                  "skills": skills})
+# Written whole under another name, then renamed: a reader never sees half a record.
+mine = Path(record) / ("%d-%d" % (time.time_ns(), os.getpid()))
+mine.with_suffix(".part").write_text(row, encoding="utf-8")
+os.replace(mine.with_suffix(".part"), mine.with_suffix(".json"))
 quiet = not did or did[-1] in ("idle", "wait")
 print("[[no-update]]" if quiet and "Routine:" in prompt else "The stand-in " + role + " did: " + ", ".join(map(str, did)))
 '''
@@ -145,7 +150,8 @@ def main():
     for name in [k for k in os.environ if k.startswith("STUDIO_WAKE_")] + ["STUDIO_REPO", "STUDIO_TASK"]:
         os.environ.pop(name, None)
     shared = root / "shared"
-    record = root / "runs.jsonl"
+    record = root / "runs"
+    record.mkdir()
     stand_in = root / "stand_in_agent.py"
     stand_in.write_text(STAND_IN, encoding="utf-8")
     front = [PY, str(stand_in), str(record), "{role}", "{repo}", "{model}"]
@@ -161,10 +167,13 @@ def main():
         settings.write_text(json.dumps(dict(base, **changes), indent=2), encoding="utf-8")
 
     def records(role=None):
-        if not record.exists():
-            return []
-        rows = [json.loads(ln) for ln in record.read_text(encoding="utf-8").splitlines() if ln.strip()]
-        return [r for r in rows if role in (None, r["role"])]
+        """What each stand-in run wrote down, in the order the runs ended."""
+        rows = [json.loads(p.read_text(encoding="utf-8")) for p in record.glob("*.json")]
+        return sorted((r for r in rows if role in (None, r["role"])), key=lambda r: r["ended"])
+
+    def forget_records():
+        for p in record.glob("*.json"):
+            p.unlink()
 
     def runner(*args, env=None):
         return run_json([PY, RUNNER, *args], env=env)
@@ -425,7 +434,7 @@ def main():
               and "Why this run was started" not in got[0]["prompt"]
               and "Why this run was started: The next task in the queue is ready to start." in got[1]["prompt"],
               "the run that was going does the noted run when it finishes, once, with the latest reason")
-        check(got[1]["started"] >= got[0]["ended"] and not lock.exists()
+        check(len(got) == 2 and got[1]["started"] >= got[0]["ended"] and not lock.exists()
               and not list((ws / "coder" / ".runner" / "pending").glob("*.json")),
               "one after the other, and the lock and the note are gone afterwards")
         lock.write_text(json.dumps({"pid": 999999, "time": time.time(), "started": "long ago"}), encoding="utf-8")
@@ -469,7 +478,7 @@ def main():
         (root / "NO-GATE").unlink()
 
         print("== the whole chain: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer")
-        record.unlink()
+        forget_records()
         out = gate("queue", brief("100-first.md"))
         check(out.get("woke") == [{"role": "coder", "ok": True}], "queueing a brief wakes the Coder through the runner")
         gate("queue", brief("105-second.md"))
@@ -482,14 +491,17 @@ def main():
         rows = records()
         coder_runs = [r for r in rows if r["role"] == "coder" and r["did"] == ["start", "wait_for_review"]]
         qa_runs = [r for r in rows if r["role"] == "qa" and r["did"] == ["review", "done"]]
-        check(len(coder_runs) == 2 and len(qa_runs) == 2 and len(records("producer")) >= 1,
-              "the stand-in Coder built each task and the stand-in QA passed each one")
-        check("was queued and nothing is in progress" in coder_runs[0]["prompt"]
-              and all("is waiting for review" in r["prompt"] for r in qa_runs)
-              and any("was merged" in r["prompt"] for r in records("producer")),
-              "each was started with the gate's reason for waking it")
-        check(coder_runs[0]["ended"] <= qa_runs[0]["ended"] <= coder_runs[1]["ended"] <= qa_runs[1]["ended"],
-              "in order: Coder, QA, then the next task")
+        every_run = len(coder_runs) == 2 and len(qa_runs) == 2
+        check(every_run and len(records("producer")) >= 1,
+              "the stand-in Coder built each task and the stand-in QA passed each one: "
+              f"{[(r['role'], r['did']) for r in rows]}")
+        if every_run:  # with a run missing, the check above has said so
+            check("was queued and nothing is in progress" in coder_runs[0]["prompt"]
+                  and all("is waiting for review" in r["prompt"] for r in qa_runs)
+                  and any("was merged" in r["prompt"] for r in records("producer")),
+                  "each was started with the gate's reason for waking it")
+            check(coder_runs[0]["ended"] <= qa_runs[0]["ended"] <= coder_runs[1]["ended"] <= qa_runs[1]["ended"],
+                  "in order: Coder, QA, then the next task")
         for role in ("coder", "qa", "producer"):
             mine = sorted(records(role), key=lambda r: r["started"])
             check(all(b["started"] >= a["ended"] for a, b in zip(mine, mine[1:])), f"no two {role} runs overlapped")
@@ -500,7 +512,7 @@ def main():
 
         if sys.platform == "win32":  # the template's check is run.cmd
             print("== a game from another engine template: plain Python")
-            record.unlink()
+            forget_records()
             made2 = run_json([PY, KIT / "new_game.py", "plain-game", "--name", "Plain Game", "--engine", "python",
                               "--dest", root, "--no-check"])
             repo2 = Path(made2.get("repo", root / "missing"))
@@ -543,7 +555,7 @@ def main():
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         check(out.get("ok") and cfg["harness"] == "none" and out["gate"]["changed"] == ["harness"]
               and "no role ever runs" in out["timers"]["note"], "setup_team.py sets a game to timers only, and says what that means")
-        record.unlink()
+        forget_records()
         out = gate("queue", brief("110-third.md"))
         time.sleep(2)
         check(out["_code"] == 0 and "woke" not in out and not records(), "then a queued brief wakes nobody")
@@ -552,6 +564,80 @@ def main():
         check(out["_code"] == 0 and out2["_code"] == 0 and completed() == 3 and not records("producer"),
               "and each role's timed run finds the work: Coder, then QA, and the task merges")
         check(no_runs_going(), "nothing is left running")
+
+        print("== the game's settings file: a commit that an earlier run could not make")
+
+        def owed():
+            return run(["git", "status", "--porcelain", "--", "tools/studio/studio.config.json"], repo).stdout.strip()
+
+        def commits():
+            return int(run(["git", "rev-list", "--count", "HEAD"], repo).stdout.strip() or 0)
+        run(["git", "add", "-A"], repo, gate_env)
+        run(["git", "commit", "-m", "test: tidy"], repo, gate_env)
+        before, out = commits(), run_json(setup_args)
+        check(out.get("ok") and out["gate"]["changed"] == [] and "commit" not in out["gate"] and owed() == "" and commits() == before,
+              "a run that finds the file committed as it stands changes nothing and says nothing of a commit")
+        run(["git", "checkout", "-q", "-b", "side"], repo, gate_env)
+        write_settings()  # the command harness again
+        out = run_json(setup_args)
+        check(out.get("ok") and "harness" in out["gate"]["changed"] and owed() != "" and commits() == before
+              and out["gate"].get("commit", "").startswith("not committed: the game's checkout is on side"),
+              f"a run on another branch changes the file, cannot commit it, and says so: {out.get('gate')}")
+        run(["git", "checkout", "-q", "main"], repo, gate_env)
+        check(owed() != "", "(the uncommitted change comes along to main)")
+        out = run_json(setup_args)
+        check(out.get("ok") and out["gate"]["changed"] == [] and out["gate"].get("commit", "").startswith("committed ")
+              and owed() == "" and commits() == before + 1,
+              f"the next run on main has nothing to change, and makes the commit that was owed: {out.get('gate')}")
+        out = run_json(setup_args)
+        check("commit" not in out["gate"] and commits() == before + 1, "and the run after that has nothing to commit")
+        # A person's own edit to the file is theirs to commit, alone or beside a change of this script's.
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        cfg_path.write_text(json.dumps(dict(cfg, wake=False), indent=2), encoding="utf-8")
+        out = run_json(setup_args)
+        check(out["gate"]["changed"] == [] and out["gate"].get("commit", "").startswith("not committed:")
+              and "a change to wake that this script did not make" in out["gate"]["commit"]
+              and owed() != "" and commits() == before + 1,
+              f"a person's own uncommitted setting is reported and left for them: {out['gate'].get('commit')}")
+        write_settings(harness="none")
+        out = run_json(setup_args)
+        now = json.loads(cfg_path.read_text(encoding="utf-8"))
+        check(out["gate"]["changed"] == ["harness"] and now["harness"] == "none" and now["wake"] is False
+              and "a change to wake that" in out["gate"].get("commit", "") and commits() == before + 1,
+              "a change of this script's beside a person's is made and not committed, and theirs is not swept into a commit")
+        out = run_json(setup_args + ["--no-commit"])
+        check(out["gate"].get("commit", "").startswith("left to you (--no-commit)") and commits() == before + 1,
+              "--no-commit says the commit is left to you for as long as it is owed")
+        run(["git", "commit", "-m", "test: by hand", "--", "tools/studio/studio.config.json"], repo, gate_env)
+        cfg_path.write_text(json.dumps(now, indent=4), encoding="utf-8")
+        out = run_json(setup_args)
+        check(owed() != "" and "a change to its layout that this script did not make" in out["gate"].get("commit", ""),
+              f"a file that differs only in its layout is reported too: {out['gate'].get('commit')}")
+        run(["git", "checkout", "--", "tools/studio/studio.config.json"], repo, gate_env)
+        out = run_json(setup_args)
+        check("commit" not in out["gate"] and owed() == "", "once the file is committed as it stands, nothing is owed")
+        # With no harness the script writes no wake command, so a person's change to it is theirs.
+        settled = cfg_path.read_bytes()
+        cfg_path.write_text(settled.decode("utf-8").replace(json.dumps(now["wake_command"]), '"my own command --x"'), encoding="utf-8")
+        tally, out = commits(), run_json(setup_args)
+        check(owed() != "" and out["gate"]["changed"] == [] and commits() == tally
+              and "a change to wake_command that this script did not make" in out["gate"].get("commit", ""),
+              f"with no harness, a person's own wake command is reported and not committed: {out['gate'].get('commit')}")
+        # A change a person staged, with the file put back on disk: the index holds it, so it is still owed.
+        run(["git", "add", "--", "tools/studio/studio.config.json"], repo, gate_env)
+        cfg_path.write_bytes(settled)
+        out = run_json(setup_args)
+        check(commits() == tally and "a staged change" in out["gate"].get("commit", "")
+              and "my own command" in run(["git", "show", ":tools/studio/studio.config.json"], repo).stdout,
+              f"a change a person staged is reported, and stays staged: {out['gate'].get('commit')}")
+        run(["git", "reset", "-q", "--", "tools/studio/studio.config.json"], repo, gate_env)
+        check(owed() == "", "(the file is as committed again)")
+        # git cannot be asked: the script must say so, not read silence as a committed file.
+        out = run_json(setup_args, env=dict(os.environ, GIT_DIR=str(root / "no-such-git-folder")))
+        check(out.get("ok") and out["gate"].get("commit", "").startswith("not committed: git could not say whether"),
+              f"when git cannot be asked about the file, the script says so: {out.get('gate')}")
+        out = run_json(setup_args + ["--no-commit"])
+        check("commit" not in out["gate"] and commits() == tally, "and with nothing owed, --no-commit has nothing to leave to you")
     finally:
         wait_for(lambda: not list(shared.glob("*/workspaces/*/.runner/run.lock")), 30)
         if keep:

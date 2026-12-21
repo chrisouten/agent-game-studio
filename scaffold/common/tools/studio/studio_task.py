@@ -132,9 +132,37 @@ def base_branch(cfg):
 
 
 # ------------------------------------------------------------------------- state
+# Seconds to keep trying a file that another program has open.
+FILE_WAIT = 5
+
+
+def _when_free(action):
+    """Windows will not replace or delete a file while another program has it
+    open, and will not open one at the moment another program replaces it.
+    Another role's `status` or `next` opens these files for a moment. So try
+    again for a few seconds before giving up."""
+    deadline = time.monotonic() + FILE_WAIT
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.02)
+
+
 def read_state():
+    """The task in progress, or None. A file that stays in use is an error, and
+    is not read as "no task": `submit` and `verdict` used to answer "No task is
+    in progress" when they asked at the wrong moment."""
     try:
-        return json.loads(STATE.read_text(encoding="utf-8"))
+        text = _when_free(lambda: STATE.read_text(encoding="utf-8"))
+    except PermissionError:
+        raise
+    except Exception:
+        return None
+    try:
+        return json.loads(text)
     except Exception:
         return None
 
@@ -142,11 +170,11 @@ def read_state():
 def write_state(state):
     tmp = STATE.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    tmp.replace(STATE)
+    _when_free(lambda: tmp.replace(STATE))
 
 
 def clear_state():
-    STATE.unlink(missing_ok=True)
+    _when_free(lambda: STATE.unlink(missing_ok=True))
 
 
 # -------------------------------------------------------------------------- lock
@@ -262,7 +290,9 @@ def acquire_lock(cfg, task, pid=None, **fields):
 def release_lock(cfg):
     info = read_lock(cfg)
     if info is not None and is_ours(info):
-        lock_path(cfg).unlink(missing_ok=True)
+        # `status`, `next` and the lock's holder all read this file. A delete that
+        # failed left the lock held, with the task already merged.
+        _when_free(lambda: lock_path(cfg).unlink(missing_ok=True))
 
 
 def ensure_task_lock(cfg, state):
@@ -1303,7 +1333,7 @@ def take_turn(cfg, cmd):
 def end_turn():
     try:
         if json.loads(BUSY.read_text(encoding="utf-8")).get("pid") == os.getpid():
-            BUSY.unlink(missing_ok=True)
+            _when_free(lambda: BUSY.unlink(missing_ok=True))
     except Exception:
         pass
 
@@ -1685,6 +1715,14 @@ def main():
                                            f"{round(nudge_times(cfg)[0] / 60) or 1} minutes.")
             except Exception as e2:
                 log(f"WARN: could not set up the wake after a refused submit: {e2!r}")
+    except PermissionError as e:  # a file stayed in use past the wait, or really cannot be written
+        log(f"ERROR in {args.cmd}: {e!r}")
+        out = {"ok": False, "action": "error",
+               "message": f"studio_task.py could not use a file in `{args.cmd}`: {e}. Another program may have had it "
+                          f"open, or it cannot be read or written. Run `{args.cmd}` once more. If that run does "
+                          f"anything but succeed, stop and report this to the Producer with both messages; "
+                          f"do not work around it. The command may have done part of its work the first time."}
+        code = 1
     except Exception as e:  # a bug or a broken repo: say so plainly, never half-finish silently
         log(f"ERROR in {args.cmd}: {e!r}")
         out = {"ok": False, "action": "error",
