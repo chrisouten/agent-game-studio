@@ -734,6 +734,130 @@ def main():
         check(out["_code"] == 0 and w.get("ok") is False and "unknown harness" in w.get("why", ""),
               "an unknown harness is named, and the queue still works")
         check(g.git(["status", "--porcelain"]).stdout.strip() == "", "main is clean at the end")
+
+        print("== files the gate replaces or deletes, while another program has them open")
+        # On Windows a file cannot be replaced or deleted while another program has it
+        # open, and every `status` opens the state file and the lock. The gate has to
+        # wait, not fail. Everything here runs the game's own copy of the gate on
+        # scratch files. No helper runs for ever: each has its own time limit.
+        scratch = root / "files-in-use"
+        scratch.mkdir()
+        state = scratch / "state.json"
+        (scratch / "reader.py").write_text(
+            "import sys, time\nfrom pathlib import Path\np, stop, end = Path(sys.argv[1]), Path(sys.argv[2]), time.time() + 120\n"
+            "while not stop.exists() and time.time() < end:\n    try:\n        p.read_text(encoding='utf-8')\n"
+            "    except Exception:\n        pass\n", encoding="utf-8")
+        # Holds a file open until told to let go: "open" as any reader does, "lock" so
+        # that nobody else can read it either (Windows only).
+        (scratch / "holder.py").write_text(
+            "import sys, time\nfrom pathlib import Path\nhow, path, held, release = sys.argv[1], sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])\n"
+            "f = open(path, 'r+b')\n"
+            "if how == 'lock':\n    import msvcrt\n    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1024)\n"
+            "held.write_text('')\nend = time.time() + 60\n"
+            "while not release.exists() and time.time() < end:\n    time.sleep(0.02)\nf.close()\n", encoding="utf-8")
+        (scratch / "ops.py").write_text(
+            "import json, sys, time\nfrom pathlib import Path\nsys.path.insert(0, sys.argv[1])\nimport studio_task as gate\n"
+            "mode, target, count, marker = sys.argv[2], Path(sys.argv[3]), int(sys.argv[4]), sys.argv[5]\n"
+            "gate.STATE = target\nif len(sys.argv) > 6:\n    gate.FILE_WAIT = float(sys.argv[6])\n"
+            "out = {'wrote': 0, 'read': 0, 'cleared': 0, 'none': 0}\nerrors = []\n"
+            "started = time.time()\nif marker != '-':\n    Path(marker).write_text('')\n"
+            "for n in range(count):\n    try:\n"
+            "        if mode == 'write':\n            gate.write_state({'n': n}); out['wrote'] += 1\n"
+            "            out['read'] += (gate.read_state() or {}).get('n') == n\n"
+            "            if n % 10 == 9:\n                gate.clear_state(); out['cleared'] += gate.read_state() is None\n"
+            "        elif mode == 'rewrite':\n            gate.write_state({'n': n}); out['wrote'] += 1\n"
+            "        elif mode == 'read':\n            out['none' if gate.read_state() is None else 'read'] += 1\n"
+            "        elif mode == 'release':\n"
+            "            gate.read_lock, gate.is_ours, gate.lock_path = (lambda cfg: {}), (lambda info: True), (lambda cfg: target)\n"
+            "            gate.release_lock({}); out['cleared'] += not target.exists()\n"
+            "    except Exception as e:\n        errors.append(repr(e))\n"
+            "out.update(failed=len(errors), errors=errors[:2], took=time.time() - started)\nprint(json.dumps(out))\n", encoding="utf-8")
+        quiet = dict(creationflags=NO_WINDOW) if os.name == "nt" else {}
+        started_here = []
+
+        def helper(*args, **more):
+            p = subprocess.Popen([PY, *map(str, args)], **quiet, **more)
+            started_here.append(p)
+            return p
+
+        def ops(mode, target, count, marker="-", wait=None):
+            return [PY, str(scratch / "ops.py"), str(g.gate_path.parent), mode, str(target), str(count), str(marker)] + ([str(wait)] if wait else [])
+
+        def result(text):
+            try:
+                return json.loads(text)
+            except Exception:
+                return {"errors": [str(text)[-300:]]}
+
+        def appears(path, seconds=30):
+            until = time.time() + seconds
+            while not path.exists() and time.time() < until:
+                time.sleep(0.02)
+            return path.exists()
+
+        try:
+            state.write_text("{}", encoding="utf-8")
+            reader = helper(scratch / "reader.py", state, scratch / "STOP-1")
+            time.sleep(1)
+            got = result(run(ops("write", state, 200), g.repo).stdout)
+            (scratch / "STOP-1").write_text("", encoding="utf-8")
+            reader.wait(timeout=30)
+            check(got.get("wrote") == 200 and got.get("read") == 200 and got.get("cleared") == 20 and got.get("failed") == 0,
+                  f"200 writes and 20 clears of the state all work while another program reads it without a pause: {got}")
+
+            state.write_text("{}", encoding="utf-8")
+            rewriter = helper(*ops("rewrite", state, 6000, scratch / "REWRITING")[1:], stdout=subprocess.PIPE, text=True)
+            appears(scratch / "REWRITING")
+            got = result(run(ops("read", state, 3000), g.repo).stdout)
+            wrote = result(rewriter.communicate(timeout=120)[0])
+            check(got.get("read") == 3000 and got.get("none") == 0 and got.get("failed") == 0 and wrote.get("failed") == 0,
+                  f"3000 reads beside a program that keeps rewriting the state never come back as \"no task\": {got}, writer {wrote}")
+
+            # A write waits for a program that has the file open, and goes through when it lets go.
+            state.write_text("{}", encoding="utf-8")
+            holder = helper(scratch / "holder.py", "open", state, scratch / "HELD-2", scratch / "RELEASE-2")
+            appears(scratch / "HELD-2")
+            writer = helper(*ops("write", state, 1, scratch / "WRITING-2")[1:], stdout=subprocess.PIPE, text=True)
+            appears(scratch / "WRITING-2")
+            time.sleep(1)
+            (scratch / "RELEASE-2").write_text("", encoding="utf-8")
+            got = result(writer.communicate(timeout=60)[0])
+            holder.wait(timeout=30)
+            check(got.get("wrote") == 1 and got.get("failed") == 0 and (os.name != "nt" or got.get("took", 0) > 0.5),
+                  f"a write waits for a program that holds the state file open, and goes through when it lets go: {got}")
+            check(not list(scratch.glob("*.tmp")), "and the file it wrote under another name is not left behind")
+
+            # The same for the coding lock: a delete that failed left the lock held after the merge.
+            lock_file = scratch / "coding.lock"
+            lock_file.write_text("{}", encoding="utf-8")
+            holder = helper(scratch / "holder.py", "open", lock_file, scratch / "HELD-3", scratch / "RELEASE-3")
+            appears(scratch / "HELD-3")
+            releaser = helper(*ops("release", lock_file, 1, scratch / "RELEASING-3")[1:], stdout=subprocess.PIPE, text=True)
+            appears(scratch / "RELEASING-3")
+            time.sleep(1)
+            (scratch / "RELEASE-3").write_text("", encoding="utf-8")
+            got = result(releaser.communicate(timeout=60)[0])
+            holder.wait(timeout=30)
+            check(got.get("cleared") == 1 and got.get("failed") == 0 and not lock_file.exists()
+                  and (os.name != "nt" or got.get("took", 0) > 0.5),
+                  f"letting go of the coding lock waits for a program that has the lock file open, and then deletes it: {got}")
+
+            if os.name == "nt":  # elsewhere nothing can stop a read
+                state.write_text(json.dumps({"n": 1}) + " " * 2048, encoding="utf-8")
+                holder = helper(scratch / "holder.py", "lock", state, scratch / "HELD-4", scratch / "RELEASE-4")
+                appears(scratch / "HELD-4")
+                got = result(run(ops("read", state, 1, "-", 1), g.repo).stdout)
+                (scratch / "RELEASE-4").write_text("", encoding="utf-8")
+                holder.wait(timeout=30)
+                check(got.get("failed") == 1 and "PermissionError" in str(got.get("errors")) and got.get("none") == 0
+                      and 0.8 < got.get("took", 0) < 20,
+                      f"a state file that stays locked is an error after the wait, and is not read as \"no task\": {got}")
+                got = result(run(ops("read", state, 1), g.repo).stdout)
+                check(got.get("read") == 1 and got.get("failed") == 0, f"and once it is let go the state is read again: {got}")
+        finally:
+            for p in started_here:
+                if p.poll() is None:
+                    p.kill()
     finally:
         if keep:
             print(f"Kept: {root}")
