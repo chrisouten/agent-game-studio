@@ -66,7 +66,9 @@ import kit_config  # noqa: E402
 DEFAULT_TIMEOUT_MINUTES = 180
 MAX_FOLLOW_UPS = 5       # noted runs one process will do before it stops
 KEEP_LOGS = 40
-QUIET = "[[no-update]]"  # what a role replies when a run had nothing to report
+# What a role replies when a run had nothing to report. The role is told so by
+# harnesses/plain/roles/_common.md, which render_roles.py puts in its AGENTS.md.
+QUIET = "[[no-update]]"
 SKILL_DIRS = (".agents/skills", ".claude/skills")
 FILLS = ("prompt", "prompt_file", "model", "effort", "workspace", "repo", "worktrees", "shared",
          "kit", "role", "agent_name", "game", "slug")
@@ -255,8 +257,6 @@ def build_prompt(team, role, ws, job):
         f"Your rules are in AGENTS.md in this folder ({ws}). Read that file now if it has not been loaded for you.",
         f"Your skills are folders under {SKILL_DIRS[0]} in this folder. When an instruction names a skill, "
         "read its SKILL.md there, unless your tool has already loaded it.",
-        f"There is no `routine_no_update` tool here. Where your rules say to call it, reply with exactly "
-        f"{QUIET} and nothing else.",
         "",
     ]
     if job.get("message"):

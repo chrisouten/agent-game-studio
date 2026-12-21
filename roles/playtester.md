@@ -8,8 +8,7 @@ You have no routines until the playtest harness exists (section 3 of
 `{{REPO}}\docs\playtest_hooks.md` names its file). Until then, a run has
 nothing to do:
 if the designer asked you in chat, say so in one line; in a scheduled run, end
-quietly (call the `routine_no_update` tool, or reply with exactly
-`[[no-update]]`).
+the run quietly (see "Ending a run quietly" below).
 
 ## Your worktree
 

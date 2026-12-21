@@ -2,14 +2,14 @@
 """Fill in the role files for one game, ready to copy into each agent's workspace.
 
     py -3 render_roles.py --name "Game Name" --slug game-slug --repo <repo path> --out <folder>
-                          [--studio] [--provider <name>] [--engine <name>]
-    py -3 render_roles.py --studio-only --out <folder> [--provider <name>]
+                          [--studio] [--provider <name>] [--engine <name>] [--harness <name>]
+    py -3 render_roles.py --studio-only --out <folder> [--provider <name>] [--harness <name>]
 
 Writes <out>/<role>/AGENTS.md for each per-game role: the role file from roles/,
-then roles/_common.md, then the notes the game's engine template has for that
-role, with {{GAME_NAME}}, {{GAME_SLUG}}, {{REPO}}, {{WORKTREES}}, {{SHARED}},
-{{SHARED_ROOT}}, {{KIT}}, {{PROJECTS}}, {{ENGINE}}, {{ENGINE_TITLE}} and
-{{ENGINES}} filled in. Also writes
+then roles/_common.md, then the notes for the harness, then the notes the
+game's engine template has for that role, with {{GAME_NAME}}, {{GAME_SLUG}},
+{{REPO}}, {{WORKTREES}}, {{SHARED}}, {{SHARED_ROOT}}, {{KIT}}, {{PROJECTS}},
+{{ENGINE}}, {{ENGINE_TITLE}} and {{ENGINES}} filled in. Also writes
 <out>/team.json: the roles, their models, Computer Use, skills (with the folder
 to install each from), workspace files and routines, for whoever builds the
 team to work through (the Game Manager agent, or you).
@@ -24,6 +24,15 @@ per-game role and <role>.md to that role, after the common block. The engine
 is the one the game was made with ("engine" in the repo's
 tools/studio/studio.config.json); --engine overrides it. A repo with no engine
 recorded was made before there were templates, so it is a godot one.
+
+What a role is told about one harness is in harnesses/<harness>/roles/, or
+harnesses/plain/roles/ for a harness with no folder of its own: _common.md
+there goes to every per-game role and <role>.md to that role. So far that is
+how a run with nothing to report ends. A role file that names that section
+must get it: if one does not, the render stops and writes no file at all.
+The harness is the one in
+kit.local.json. --harness picks the notes and what team.json records, and
+nothing else: the shared folder still comes from kit.local.json.
 
 A game's own additions live in games/<slug>/ (see game.json there):
 roles/<role>.md is appended after the engine notes, skills_extra are added to
@@ -74,6 +83,44 @@ def engine_notes(engine, role):
     return "\n\n".join(parts)
 
 
+def notes_folder(harness):
+    """Where one harness's notes are. A harness with no folder of its own gets plain/."""
+    folder = KIT / "harnesses" / harness
+    return (folder if folder.is_dir() else KIT / "harnesses" / "plain") / "roles"
+
+
+def harness_notes(harness, role, common):
+    """The text one harness has for one role: its _common.md (per-game roles
+    only), then <role>.md."""
+    folder = notes_folder(harness)
+    parts = []
+    for name in (["_common"] if common else []) + [role]:
+        f = folder / f"{name}.md"
+        if f.is_file():
+            parts.append(f.read_text(encoding="utf-8").strip())
+    return "\n\n".join(parts)
+
+
+QUIET_SECTION = "Ending a run quietly"
+
+
+def points_nowhere(text):
+    """True when a role file names the quiet-run section and has no heading
+    for it: the harness notes did not bring one. A heading of any level
+    counts. One inside a code block does not."""
+    if QUIET_SECTION.lower() not in " ".join(text.lower().split()):
+        return False
+    fenced = False
+    for line in text.splitlines():
+        mark = line.lstrip()[:3]
+        if mark in ("```", "~~~"):
+            if line.count(mark) % 2:  # a fence line. Code opened and closed on one line is not one
+                fenced = not fenced
+        elif not fenced and line.startswith("#") and line.lstrip("#").strip().lower() == QUIET_SECTION.lower():
+            return False
+    return True
+
+
 def stop(message):
     print(json.dumps({"ok": False, "message": message}))
     return 1
@@ -89,6 +136,7 @@ def main():
     ap.add_argument("--studio-only", action="store_true")
     ap.add_argument("--provider", default="")
     ap.add_argument("--engine", default="")
+    ap.add_argument("--harness", default="")
     a = ap.parse_args()
     if not a.studio_only and not (a.name and a.slug and a.repo):
         return stop("Give --name, --slug and --repo for a game's team, or --studio-only for the studio roles alone.")
@@ -98,6 +146,9 @@ def main():
         provider, tiers = kit_config.resolve_models(cfg, a.provider)
     except ValueError as e:
         return stop(str(e))
+    harness = (a.harness or cfg["harness"]).lower()
+    if harness not in kit_config.HARNESSES:
+        return stop(f'--harness is "{harness}". It must be one of: ' + ", ".join(kit_config.HARNESSES) + ".")
 
     fills = {"{{KIT}}": str(KIT), "{{PROJECTS}}": str(cfg["projects_dir"]),
              "{{SHARED_ROOT}}": str(cfg["shared_dir"]), "{{ENGINES}}": engines.listing()}
@@ -134,30 +185,35 @@ def main():
                              f'Fill it in models.json, or under "models" in kit.local.json.')
         return model
 
-    written = []
+    pages = []  # written at the very end, so a stop leaves the folder as it was
     for role in game_roles + studio_roles:
         text = (KIT / "roles" / f"{role}.md").read_text(encoding="utf-8")
         if role in GAME_ROLES:
             text = text.rstrip() + "\n\n" + common
+        notes = harness_notes(harness, role, role in GAME_ROLES)
+        if notes:
+            text = text.rstrip() + "\n\n" + notes + "\n"
+        if role in GAME_ROLES:
             notes = engine_notes(engine, role)
             if notes:
                 text = text.rstrip() + "\n\n" + notes + "\n"
             extra = game_dir / "roles" / f"{role}.md" if game_dir else None
             if extra and extra.exists():
                 text = text.rstrip() + "\n\n" + extra.read_text(encoding="utf-8")
+        if points_nowhere(text):
+            where = notes_folder(harness).relative_to(KIT).as_posix()
+            return stop(f'{role}.md names the section "{QUIET_SECTION}", and the notes it gets for the harness '
+                        f'"{harness}" ({where}/) have no such section. Nothing was written. See harnesses/README.md.')
         for k, v in fills.items():
             text = text.replace(k, v)
         if "{{" in text:
             return stop(f"unfilled placeholder left in {role}.md")
-        dest = out / role / "AGENTS.md"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8", newline="\n")
-        written.append(str(dest))
+        pages.append((out / role / "AGENTS.md", text))
 
     team = {"game": a.name, "slug": a.slug, "engine": engine["name"] if engine else None,
             "repo": fills.get("{{REPO}}"),
             "worktrees": fills.get("{{WORKTREES}}"), "shared": fills.get("{{SHARED}}"),
-            "kit": str(KIT), "harness": cfg["harness"], "provider": provider,
+            "kit": str(KIT), "harness": harness, "provider": provider,
             "game_additions": str(game_dir) if game_dir else None, "roles": [], "studio_roles": []}
     try:
         for role in game_roles:
@@ -193,6 +249,11 @@ def main():
             team["studio_roles"].append(r)
     except ValueError as e:
         return stop(str(e))
+    for dest, text in pages:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8", newline="\n")
+    written = [str(dest) for dest, _ in pages]
+    out.mkdir(parents=True, exist_ok=True)
     (out / "team.json").write_text(json.dumps(team, indent=2), encoding="utf-8")
     print(json.dumps({"ok": True, "written": written, "team": str(out / "team.json"),
                       "provider": provider, "engine": engine["name"] if engine else None}, indent=2))

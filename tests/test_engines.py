@@ -14,6 +14,8 @@ engine and checks they name no engine the game does not use.
 Godot itself is never started here. Its template is generated and inspected;
 its real check is new_game.py on a computer that has Godot 4.7.
 """
+import contextlib
+import io
 import json
 import os
 import re
@@ -34,6 +36,8 @@ NO_WINDOW = 0x08000000 if WINDOWS else 0
 os.environ["STUDIO_PYTHON"] = PY
 sys.path.insert(0, str(KIT))
 import engines  # noqa: E402
+import kit_config  # noqa: E402
+import render_roles  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+(?::[a-z0-9_]+)?\}\}")
 # Words that belong to the Godot template alone.
@@ -87,9 +91,11 @@ def tree(folder):
 
 
 def text_of(path):
+    """A file's text, or nothing for a file that is missing or is not text: the
+    check that reads it then fails by name, and the suite carries on."""
     try:
         return path.read_bytes().decode("utf-8")
-    except UnicodeDecodeError:
+    except (OSError, UnicodeDecodeError):
         return ""
 
 
@@ -351,7 +357,8 @@ def python_repo(root):
 
 def roles(root, repos):
     print("== role files: shared text names no engine")
-    for f in sorted((KIT / "roles").glob("*.md")) + sorted((KIT / "skills").glob("*/SKILL.md")):
+    for f in (sorted((KIT / "roles").glob("*.md")) + sorted((KIT / "skills").glob("*/SKILL.md"))
+              + sorted((KIT / "harnesses").glob("*/roles/*.md"))):
         hit = ENGINE_WORDS.search(text_of(f))
         check(not hit, f"{f.relative_to(KIT).as_posix()} names an engine or its launcher: {hit.group(0) if hit else ''}")
 
@@ -386,6 +393,86 @@ def roles(root, repos):
         check("Never run Godot (`run.cmd` in any form) in the main checkout." in text_of(out / "producer" / "AGENTS.md"),
               "godot: every role is still told never to run Godot in the main checkout")
         check("unittest" not in text_of(out / "coder" / "AGENTS.md"), "godot: no Python template text in a Godot role file")
+
+    print("== role files: how a run ends quietly is the harness's to say")
+    # The runner has to know the reply it looks for, so only the tool's name is kept out of it.
+    shared = sorted((KIT / "roles").glob("*.md")) + sorted((KIT / "skills").glob("*/SKILL.md")) + [KIT / "routines.json"]
+    for f in shared + [KIT / "tools" / "runner" / "run_role.py"]:
+        check("routine_no_update" not in text_of(f) and (f not in shared or "[[no-update]]" not in text_of(f)),
+              f"{f.relative_to(KIT).as_posix()} leaves how a run ends quietly to the harness notes")
+    quiet_roles = [r for r in game_roles
+                   if "end the run quietly" in " ".join(text_of(KIT / "roles" / f"{r}.md").lower().split())]
+    check(set(quiet_roles) >= {"producer", "coder", "qa", "playtester"}, "the roles with scheduled runs say to end a quiet run quietly")
+    section = render_roles.QUIET_SECTION
+    for f in shared[:-1]:  # every role file and skill: each "end the run quietly" names the section that says how
+        flat = " ".join(text_of(f).lower().split())
+        check(flat.count("end the run quietly") <= flat.count(f'"{section.lower()}"'),
+              f"{f.relative_to(KIT).as_posix()} names the section \"{section}\" wherever it says to end the run quietly")
+    folders = sorted(d.name for d in (KIT / "harnesses").iterdir() if d.is_dir())
+    check("plain" in folders and set(folders) - {"plain"} <= set(kit_config.HARNESSES),
+          f"harnesses/ has plain/ and a folder only for a harness the kit knows: {folders}")
+    for d in folders:
+        check(f"## {section}" in text_of(KIT / "harnesses" / d / "roles" / "_common.md").splitlines(),
+              f"harnesses/{d}/roles/_common.md has the section the roles point at")
+    pointer = 'Nothing to report. End the run quietly (see "Ending a run\n   quietly" below).\n'
+    check(render_roles.points_nowhere(pointer) and not render_roles.points_nowhere(pointer + f"\n## {section}\n\nReply.\n")
+          and not render_roles.points_nowhere(pointer + f"\n### {section.upper()} \n")
+          and render_roles.points_nowhere(pointer + f"\n```\n## {section}\n```\n")
+          and render_roles.points_nowhere(pointer + f"\n~~~\n## {section}\n~~~\n")
+          and not render_roles.points_nowhere(pointer + f"\n```py -3 x.py```\n\n## {section}\n")
+          and not render_roles.points_nowhere("A role with no scheduled run.\n"),
+          "render_roles.py can tell a role file that points at a section it was not given")
+    # The whole render, with notes that bring nothing: it must stop, and leave no file behind.
+    notes, argv, said = render_roles.harness_notes, sys.argv, io.StringIO()
+    render_roles.harness_notes = lambda *a: ""
+    sys.argv = ["render_roles.py", "--name", "X", "--slug", "x", "--repo", str(root / "no-such-repo"), "--out",
+                str(root / "team-no-notes"), "--engine", "python", "--provider", "anthropic", "--harness", "command"]
+    try:
+        with contextlib.redirect_stdout(said):
+            code = render_roles.main()
+    finally:
+        render_roles.harness_notes, sys.argv = notes, argv
+    check(code == 1 and section in said.getvalue() and "harnesses/plain/roles/" in said.getvalue()
+          and not (root / "team-no-notes").exists(),
+          f"a render whose notes lack the section stops, names the folder, and writes nothing: {said.getvalue()[:200]}")
+    spec = json.loads(text_of(KIT / "routines.json"))["roles"]
+    for role in ("producer", "coder", "qa", "playtester"):
+        check(any("end the run quietly, the way your AGENTS.md says" in r["instruction"] for r in spec[role].get("routines", [])),
+              f"{role}: a routine still says to end a run with nothing to report quietly")
+    for skill in ("work-task", "review-task", "run-playtest"):
+        check("end the run quietly" in " ".join(text_of(KIT / "skills" / skill / "SKILL.md").lower().split()),
+              f"the skill {skill} still says to end a run with nothing to report quietly")
+    check("unless your rules, a skill or a routine say to end it quietly" in " ".join(text_of(KIT / "roles" / "_common.md").split()),
+          "the common block's one-line rule makes room for a quiet run, in the section's own words")
+    check("the harness notes" in " ".join(text_of(KIT / "roles" / "game-manager.md").split()),
+          "the Game Manager's recipe for an AGENTS.md names the harness notes")
+    plain = "reply with\nexactly `[[no-update]]` and nothing else"
+    for harness in kit_config.HARNESSES:
+        said, never = ("call the\n`routine_no_update` tool", None) if harness == "openbot" else (plain, "routine_no_update")
+        out = root / f"team-harness-{harness}"
+        r = run([PY, str(KIT / "render_roles.py"), "--name", "Quiet", "--slug", "quiet", "--repo", str(root / "no-such-repo"),
+                 "--out", str(out), "--engine", "python", "--studio", "--provider", "anthropic", "--harness", harness], KIT)
+        if not check(r.returncode == 0, f"{harness}: render_roles.py works with --harness: {r.stdout}{r.stderr}"):
+            continue
+        check(json.loads((out / "team.json").read_text(encoding="utf-8"))["harness"] == harness,
+              f"{harness}: team.json records the harness the files were written for")
+        for role in game_roles:
+            text = text_of(out / role / "AGENTS.md")
+            check(text.count("## Ending a run quietly") == 1 and said in text and "[[no-update]]" in text
+                  and not (never and never in text) and not PLACEHOLDER_RE.search(text),
+                  f"{harness}: {role} is told how a run ends quietly on this harness, and only this one")
+            at = [text.find(h) for h in ("## Rules every studio agent follows", "## Ending a run quietly", "## This game's engine")]
+            check(-1 < at[0] < at[1] < at[2], f"{harness}: {role} has the harness notes after the common block, before the engine's")
+            pointers = [m.start() for m in re.finditer(r'"Ending\s+a\s+run\s+quietly"\s+below', text)]
+            check(all(i < at[1] for i in pointers) and (bool(pointers) == (role in quiet_roles)),
+                  f"{harness}: every \"below\" in {role} is above the section it points at")
+        for role in ("game-manager", "design-partner-studio"):
+            check(text_of(out / role / "AGENTS.md").strip() and "## Ending a run quietly" not in text_of(out / role / "AGENTS.md"),
+                  f"{harness}: the studio role {role} gets no per-game harness notes")
+    r = run([PY, str(KIT / "render_roles.py"), "--name", "X", "--slug", "x", "--repo", str(root / "no-such-repo"),
+             "--out", str(root / "team-bad-harness"), "--provider", "anthropic", "--harness", "carrier-pigeon"], KIT)
+    check(r.returncode != 0 and "carrier-pigeon" in r.stdout and "openbot" in r.stdout and not (root / "team-bad-harness").exists(),
+          "a harness the kit does not know stops the render, and the message names the ones it does")
 
     print("== role files: an engine given by hand, and the studio roles")
     out = root / "team-by-hand"

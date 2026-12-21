@@ -54,7 +54,8 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `render_roles.py` | Fills in the role files for one game (with its `games/<slug>/` additions, if any) and writes `team.json`, the list of agents to create. |
 | `scaffold/common/` | The part of a new game repo that is the same for every engine (below). |
 | `scaffold/engines/<name>/` | One engine template: its project files, the commands the gate runs, and its rules. `scaffold/engines/README.md` says how to add one. |
-| `roles/` | One rules file per role. None names an engine. `_common.md` is appended to every per-game role, then the engine template's notes for that role. |
+| `roles/` | One rules file per role. None names an engine. `_common.md` is appended to every per-game role, then the harness's notes, then the engine template's notes for that role. |
+| `harnesses/` | What a role is told on one harness. So far that is how to end a run with no message. `openbot/` is for OpenBot and `plain/` for everything else. |
 | `skills/` | `work-task`, `review-task`, `write-brief`, `write-questions`, `designer-answers-processing`, `run-playtest`, `make-scene-art`, `spin-up-game`, `install-kit-skills-on-agents`. Each is a folder with a `SKILL.md`. |
 | `routines.json` | Each role's model tier, skills and schedules. |
 | `models.json` | Which model each tier means, per provider. |
@@ -316,6 +317,11 @@ and that is the `harness` setting (`kit.local.json` for new games,
 Set `"wake": false` in a game's `studio.config.json` to turn waking off for
 that game whatever the harness.
 
+How a run with nothing to report ends also differs. The roles and skills
+say when to end a run quietly, and `harnesses/` says how: a tool call on
+OpenBot, and the reply `[[no-update]]` everywhere else, which the runner
+looks for. `render_roles.py` adds the right text to each role file.
+
 **What only works with OpenBot.** The runner covers what the gate needs: a
 workspace, the rules, the skills, and a run when there is work. The rest of
 what OpenBot does is missing.
@@ -346,11 +352,9 @@ what OpenBot does is missing.
   `runIn`, `limitPolicy` and `missedPolicy`. The runner ignores them. A
   `linked` schedule ("run when that other routine ends") needs no timer: the
   gate's wake does that job, and the timer uses the `fallback_schedule`.
-- **`routine_no_update`** is an OpenBot tool for ending a quiet run. The
-  role files give the fallback (reply with exactly `[[no-update]]`), and the
-  runner tells each agent to use it.
 
-Adapters for other harnesses are welcome.
+Adapters for other harnesses are welcome. `harnesses/README.md` says what
+one needs.
 
 ## Without OpenBot
 

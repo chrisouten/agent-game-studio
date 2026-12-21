@@ -12,7 +12,7 @@ from your AGENTS.md.
 
     GATE next --role qa
 
-If `action` is not `review`, there is nothing to report. End the run quietly: call the `routine_no_update` tool and write nothing else. If you do not have that tool, reply with exactly `[[no-update]]`. No sentence, no status line.
+If `action` is not `review`, there is nothing to report. End the run quietly, the way your AGENTS.md says under "Ending a run quietly". No sentence, no status line.
 Write a reply only when you reviewed a task.
 
 Otherwise it gives you `worktree`, `brief`, `report`, `round` and a

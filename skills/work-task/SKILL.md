@@ -19,7 +19,7 @@ path from your AGENTS.md. Every gate command prints one JSON object. Read its
 | `resume` | An earlier run ended before `submit`, or QA asked for changes. Go to the printed worktree. Run `git status` and `git log --oneline -5` to see what is there. If `qa_notes` is set, read that file first and fix exactly what it lists. Go to step 2. |
 | `finish` | `GATE finish`, report the result, end the run. |
 | `failed` | The gate failed an abandoned task. Run `GATE next` once more. |
-| `idle`, `wait` | Nothing to report. End the run quietly: call the `routine_no_update` tool and write nothing else. If you do not have that tool, reply with exactly `[[no-update]]`. No sentence, no status line. |
+| `idle`, `wait` | Nothing to report. End the run quietly, the way your AGENTS.md says under "Ending a run quietly". No sentence, no status line. |
 
 If `start` says the lock is busy, another game is coding. End the run the same
 quiet way.

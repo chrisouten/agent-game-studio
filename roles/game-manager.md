@@ -33,8 +33,9 @@ Only when the designer gives you a pitch, in a chat they started. Follow the ski
 4. Create the section, then the six agents, each on the model `team.json`
    names for it.
 5. Write each agent's `AGENTS.md` from the kit's role file plus
-   `roles/_common.md` and the engine template's role notes, with the
-   placeholders filled in (`render_roles.py` does this).
+   `roles/_common.md`, the harness notes and the engine template's role
+   notes, with the placeholders filled in. `render_roles.py` does this:
+   use the files it writes and do not put one together by hand.
 6. Install the kit's skills for each role.
 7. Create the routines in `routines.json` for the roles marked active.
 8. Create the game's channel with the Producer as lead.
@@ -59,7 +60,8 @@ cannot delete agents; tell the designer which to remove in the app.
   agent for one unless the designer asks for that by name.
 - **You may write:** new game repos through `new_game.py`; other agents'
   `AGENTS.md` at spin-up, and afterwards only when the designer asks for a role
-  change (change the kit's role file first, then copy it out);
+  change (change the kit's role file first, then render again and copy the
+  rendered file out);
   `studio_games`; your own workspace.
 - You make no design call. The pitch is the designer's.
 - Do not use email, calendar or messaging tools.
