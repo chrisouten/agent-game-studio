@@ -725,6 +725,64 @@ def roles(root, repos):
     check(r.returncode == 1 and "unreal" in r.stdout, "render_roles.py refuses an unknown engine")
 
 
+def quickstart(root):
+    print("== quickstart: its own commands make the sample game, and the gate takes its brief")
+    folder = KIT / "quickstart"
+    page = text_of(folder / "README.md")
+    readme = text_of(KIT / "README.md")
+    check("(quickstart/README.md)" in readme, "the main README links to the quickstart")
+    for target in re.findall(r"\]\(([^)#]+?)(?:#[^)]*)?\)", page):
+        check((folder / target).is_file(), f"quickstart: the page links to a file that is there: {target}")
+    heads = {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-")
+             for h in re.findall(r"^#+ (.+)$", readme, re.M)}
+    for anchor in re.findall(r"\]\(\.\./README\.md#([^)]+)\)", page):
+        check(anchor in heads, f"quickstart: the main README has the section it points to: {anchor}")
+    for script, flags in (("new_game.py", ("--name", "--engine", "--pitch")),
+                          ("tools/runner/setup_team.py", ("--name", "--slug", "--repo")),
+                          ("tools/runner/run_role.py", ("--game", "--role", "--dry-run", "--last"))):
+        lines = [ln for ln in page.splitlines() if ln.startswith("    py -3 ") and script.replace("/", "\\") in ln]
+        check(lines, f"quickstart: the page has a command for {script}")
+        source = text_of(KIT / script)
+        for flag in flags:
+            check(any(flag in ln for ln in lines) and f'"{flag}"' in source,
+                  f"quickstart: {script} is shown with {flag}, and still takes it")
+
+    r = run([PY, str(KIT / "new_game.py"), "high-card-run", "--name", "High Card Run", "--engine", "python",
+             "--pitch", "quickstart/pitch.md", "--dest", str(root / "quickstart"), "--no-check"], KIT)
+    try:
+        made = json.loads(r.stdout)
+    except ValueError:
+        made = {"ok": False, "message": r.stdout + r.stderr}
+    if not check(r.returncode == 0 and made.get("ok"), f"quickstart: the page's new_game.py command works: {made.get('message')}"):
+        return
+    repo = Path(made["repo"])
+    check(repo.name == "HighCardRun", f"quickstart: the game's folder has the name the page uses: {repo.name}")
+    check(text_of(repo / "design/pitch.md").strip() == text_of(folder / "pitch.md").strip(),
+          "quickstart: the sample pitch is the new game's design/pitch.md")
+    cfg_path = repo / "tools/studio/studio.config.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    cfg.update(push=False, lock_path=str(root / "quickstart.lock"), harness="none")
+    if not WINDOWS:
+        cfg["verify_cmd"] = f'"{PY}" tools/test_runner.py'
+    cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    git(repo, ["add", "-A"], gate=True)
+    git(repo, ["commit", "-m", "test setup"], gate=True)
+    brief = text_of(folder / "100-run-rules.md")
+    out = gate(repo, "queue", str(folder / "100-run-rules.md"))
+    check(out.get("ok"), f"quickstart: the gate queues the sample brief: {out.get('message')}")
+    out = gate(repo, "start")
+    if not check(out.get("action") == "work", f"quickstart: start hands the sample brief out: {out.get('message')}"):
+        return
+    wt = Path(out["worktree"])
+    named = [p for p in re.findall(r"`([a-z_]+/[A-Za-z0-9_./]+)`", brief) if p.startswith(("game/", "design/"))]
+    existing = [p for p in named if p not in ("game/core/run_rules.py",)]
+    check(len(existing) >= 4, f"quickstart: the brief names files of the scaffold: {existing}")
+    for p in existing:
+        check((wt / p).is_file(), f"quickstart: a file the brief says is there is in the worktree: {p}")
+    check("class BotPolicy" in text_of(wt / "game/core/policy.py") and "class SeededRng" in text_of(wt / "game/core/seeded_rng.py"),
+          "quickstart: the classes the brief names are in the scaffold")
+
+
 def main():
     keep = "--keep" in sys.argv
     root = Path(tempfile.mkdtemp(prefix="ags_engines_"))
@@ -743,6 +801,7 @@ def main():
             godot_repo(repos["godot"])
         if "python" in repos:
             python_repo(root)
+            quickstart(root)
         roles(root, repos)
     finally:
         if keep:

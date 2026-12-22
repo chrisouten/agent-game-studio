@@ -45,6 +45,10 @@ The kit was built on one setup and expects it:
 A team uses your model allowance every hour, with or without work to do.
 Please read [What it costs](#what-it-costs) before you start one.
 
+To try the kit on one small task first, follow the
+[quickstart](quickstart/README.md). It takes a sample game from a brief to a
+merge with real agents, and lists what that run used.
+
 ## What is here
 
 | Path | What it is |
@@ -67,6 +71,7 @@ Please read [What it costs](#what-it-costs) before you start one.
 | `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
+| `quickstart/` | A walkthrough of one task from brief to merge, with a sample pitch and a sample first brief. |
 | `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, and takes a real task through the gate in the plain Python one. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. `test_records.py` checks the list of games and the shared quota, with many programs writing at once. |
 | `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). Past runs are in [`evals/HISTORY.md`](evals/HISTORY.md). |
 
