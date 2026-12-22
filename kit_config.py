@@ -19,6 +19,9 @@ optional; a missing file means every default.
     models         tier -> model id, overriding models.json for this machine,
                    e.g. {"standard": "some-cheaper-model"}
 
+A relative projects_dir or shared_dir is read from the folder the settings
+file is in, whatever folder a command is started from.
+
 For running roles on a command-line coding agent (tools/runner/run_role.py;
 see README, "Without OpenBot"):
 
@@ -54,7 +57,12 @@ HARNESSES = ("openbot", "command", "none")
 
 
 def _path(value):
-    return Path(os.path.expandvars(os.path.expanduser(str(value)))).resolve()
+    """A folder from the settings file. A relative one is read from the folder
+    the settings file is in, never from the folder a command was started in:
+    the gate starts the runner from the home folder, and a path that moved
+    with it would point each program at a different place."""
+    given = Path(os.path.expandvars(os.path.expanduser(str(value))))
+    return (given if given.is_absolute() else LOCAL.resolve().parent / given).resolve()
 
 
 def load():
