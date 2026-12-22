@@ -90,7 +90,9 @@ merge with real agents, and lists what that run used.
 
 3. **Make your local settings file.** Copy `kit.local.example.json` to
    `kit.local.json` and edit it. It is gitignored, so your paths never reach
-   the repo. Every key is optional. Check what is in effect with:
+   the repo. Every key is optional. A relative path in it starts at the
+   folder the file is in, so `../shared` is a folder next to the kit. Check
+   what is in effect with:
 
        py -3 kit_config.py
 

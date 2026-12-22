@@ -233,6 +233,12 @@ def main():
         write_settings(agents={"only": front + ["stdin"]}, agent="", role_agents={})
         out = run_json([PY, KIT / "kit_config.py"])
         check(out.get("ok") and out.get("agent") == "only", "with one agent set up, it is the one every role runs on")
+        write_settings(projects_dir="games", shared_dir="../beside")
+        want = (str((settings.parent / "games").resolve()), str((settings.parent.parent / "beside").resolve()))
+        seen = [run_json([PY, KIT / "kit_config.py"], cwd=where) for where in (KIT, Path.home(), root)]
+        check(all((o.get("projects_dir"), o.get("shared_dir")) == want for o in seen),
+              "a relative folder in the settings is read from the settings file's folder, wherever the command "
+              f"is started: {[(o.get('projects_dir'), o.get('shared_dir')) for o in seen]}")
         write_settings()
         tiers = run_json([PY, KIT / "kit_config.py"])["models"]
 
