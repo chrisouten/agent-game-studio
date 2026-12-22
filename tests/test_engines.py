@@ -834,7 +834,7 @@ def main():
         if keep:
             print(f"Kept: {root}")
         else:
-            # A lock holder looks at its lock every ten seconds, and its folder is in here until it ends.
+            # A lock holder waits ten seconds before its first look at its lock, and its folder is in here until it ends.
             for _ in range(25):
                 try:
                     shutil.rmtree(root, onerror=_force)

@@ -171,9 +171,20 @@ merges. **Resume** starts the queue again.
 ![The Queue tab after Pause: the second task in progress, one queued, the first merged](inbox-queue.png)
 
 Pause does not end a run that is going. To end one now, end the agent's
-process, for Claude Code `claude` in Task Manager. Its task then waits where
-it was until that role runs again, which you start with the second command
-in step 3.
+process in Task Manager. For Claude Code it is named `claude`, the same as
+any session of your own. Its task then waits where it was.
+
+Two things can start that role again without you, also while the game is
+paused. A wake that arrived while the role was running starts it again
+straight away. And about ten minutes after a submit the gate refused, the
+gate starts the Coder once more. End that run the same way.
+
+To pick the task up yourself, start its role from the kit folder:
+
+    py -3 tools\runner\run_role.py --game high-card-run --role coder
+
+For QA, change the role to `qa`. Each restart is one of the task's three
+resumes. After the third the gate fails the task.
 
 ## What the run used
 
@@ -198,16 +209,17 @@ How these were measured:
 
 - The times are whole seconds from `runner.log`. The first task went from
   the Coder's start to the Producer's end in three minutes.
-- The cost is the figure Claude Code gives for a run when it is started with
-  `--output-format json`, which the measured run added to the command in
-  step 1. With the command as step 1 has it you see no cost figure. Each
-  cost is rounded, and the totals are sums of the unrounded figures.
+- The cost is Claude Code's own estimate for a run, which it gives when it
+  is started with `--output-format json`. The measured run added that to
+  the command in step 1. With the command as step 1 has it you see no cost
+  figure. Each cost is rounded, and the totals are sums of the unrounded
+  figures.
 - On a subscription nothing is billed in dollars. The usage counts against
   your plan's limits.
-- The measured run also added `--setting-sources project`, which keeps your
-  own Claude Code settings, plugins and hooks out of a role's run. With the
-  command as step 1 has it, yours are loaded, and the cost and behaviour can
-  differ.
+- The measured run also added `--setting-sources project`, which loads the
+  project's Claude Code settings and not your user settings, where hooks and
+  plugins are usually set. With the command as step 1 has it, yours are
+  loaded, and the cost and behaviour can differ.
 - The game was paused during the second task, so the run stopped after two
   merges with two briefs still queued.
 
