@@ -55,8 +55,9 @@ time the way `tests/test_security_scan.py` does.
 
 ## Writing docs
 
-`README.md`, this file and the files under `scaffold/common/docs/` are
-written for people. Edit them against the `no-ai-slop` skill before you commit:
+`README.md`, this file, `quickstart/` and the files under
+`scaffold/common/docs/` are written for people. Edit them against the
+`no-ai-slop` skill before you commit:
 https://github.com/petergyang/no-ai-slop
 
 - Say the thing in plain words, and stop when it is said.
