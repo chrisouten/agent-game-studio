@@ -85,8 +85,9 @@ Please read [What it costs](#what-it-costs) before you start one.
 
 3. **Make your local settings file.** Copy `kit.local.example.json` to
    `kit.local.json` and edit it. It is gitignored, so your paths never reach
-   the repo. Every key is optional. A relative folder in it is read from
-   the folder the file is in. Check what is in effect with:
+   the repo. Every key is optional. A relative path in it starts at the
+   folder the file is in, so `../shared` is a folder next to the kit. Check
+   what is in effect with:
 
        py -3 kit_config.py
 

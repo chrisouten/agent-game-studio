@@ -19,8 +19,10 @@ optional; a missing file means every default.
     models         tier -> model id, overriding models.json for this machine,
                    e.g. {"standard": "some-cheaper-model"}
 
-A relative projects_dir or shared_dir is read from the folder the settings
-file is in, whatever folder a command is started from.
+A relative projects_dir or shared_dir starts at the folder the settings file
+is in, whatever folder a command is started from: "../shared" is a folder
+next to the kit. (A path with a drive letter and no slash, "D:games", is the
+one exception. Windows reads it from that drive's current folder.)
 
 For running roles on a command-line coding agent (tools/runner/run_role.py;
 see README, "Without OpenBot"):
