@@ -172,19 +172,21 @@ merges. **Resume** starts the queue again.
 
 Pause does not end a run that is going. To end one now, end the agent's
 process in Task Manager. For Claude Code it is named `claude`, the same as
-any session of your own. Its task then waits where it was.
+any session of your own, so close your own sessions first. Its task then
+waits where it was.
 
 Two things can start that role again without you, also while the game is
-paused. A wake that arrived while the role was running starts it again
-straight away. And about ten minutes after a submit the gate refused, the
-gate starts the Coder once more. End that run the same way.
+paused. If the gate or the inbox tried to start the role while it was
+running, it starts again as soon as that run ends. And within half an hour
+of a submit the gate refused, the gate starts the Coder once more. End that
+run the same way.
 
 To pick the task up yourself, start its role from the kit folder:
 
     py -3 tools\runner\run_role.py --game high-card-run --role coder
 
-For QA, change the role to `qa`. Each restart is one of the task's three
-resumes. After the third the gate fails the task.
+Each Coder restart is one of the task's three resumes. After the third the
+gate fails the task. For QA, change the role to `qa`.
 
 ## What the run used
 
