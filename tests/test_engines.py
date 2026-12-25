@@ -457,11 +457,14 @@ def roles(root, repos):
         check(not hit, f"{f.relative_to(KIT).as_posix()} names an engine or its launcher: {hit.group(0) if hit else ''}")
 
     game_roles = ["design-partner", "producer", "coder", "qa", "playtester", "art-audio"]
+    # These checks read the role files as the kit has them, which is the Windows
+    # wording, so they render for Windows on every system. What macOS and Linux
+    # get is checked further down.
     for name, repo in repos.items():
         print(f"== role files: rendered for a {name} game")
         out = root / f"team-{name}"
         r = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game",
-                 "--repo", str(repo), "--out", str(out), "--provider", "anthropic"], KIT)
+                 "--repo", str(repo), "--out", str(out), "--provider", "anthropic", "--platform", "windows"], KIT)
         if not check(r.returncode == 0, f"{name}: render_roles.py works: {r.stdout}{r.stderr}"):
             continue
         team = json.loads((out / "team.json").read_text(encoding="utf-8"))
@@ -602,6 +605,7 @@ def roles(root, repos):
     for what, role, want in (("an empty text for a harness's skills", {"openbot": {"skills": ""}}, '"skills" under "openbot" on x must be a list'),
                              ("a number for a role's skills", {"skills": 0}, "skills on x must be a list"),
                              ("a harness's skill in the role's own list", {"skills": ["spin-up-game"]}, "it is in harnesses/openbot/skills/"),
+                             ("a skill name that is a path", {"skills": ["../skills/work-task"]}, "a skill is named by its folder"),
                              ("a skill name that is a pattern", {"skills": ["*"]}, "skill * for x has no SKILL.md in the kit")):
         try:
             render_roles.skills_for("x", role, "command", None) if "skills" in role else render_roles.skills_for("x", role, "openbot", None)
@@ -610,6 +614,9 @@ def roles(root, repos):
             message = str(e)
         check(message.endswith(want) if "*" in want else want in message,
               f"routines.json with {what} is refused with a message that says where: {message}")
+    check(all(render_roles.plain_name(n) for n in ("work-task", "my skill", "_under", ".hidden", "caf\u00e9-skill", "Skill.v2", "a..b"))
+          and not any(render_roles.plain_name(n) for n in ("", ".", "..", "a/b", "a\\b", "..\\a", "C:a", "/a")),
+          "a skill's name is any one folder's name, and nothing that could lead out of the folder it is looked for in")
     for extra in ([3], "its-own"):
         try:
             render_roles.skills_for("x", {}, "command", extras, extra)
@@ -716,7 +723,8 @@ def roles(root, repos):
         said, never = ("call the\n`routine_no_update` tool", None) if harness == "openbot" else (plain, "routine_no_update")
         out = root / f"team-harness-{harness}"
         r = run([PY, str(KIT / "render_roles.py"), "--name", "Quiet", "--slug", "quiet", "--repo", str(root / "no-such-repo"),
-                 "--out", str(out), "--engine", "python", "--studio", "--provider", "anthropic", "--harness", harness], KIT)
+                 "--out", str(out), "--engine", "python", "--studio", "--provider", "anthropic", "--harness", harness,
+                 "--platform", "windows"], KIT)
         if not check(r.returncode == 0, f"{harness}: render_roles.py works with --harness: {r.stdout}{r.stderr}"):
             continue
         team = json.loads((out / "team.json").read_text(encoding="utf-8"))
@@ -786,6 +794,187 @@ def roles(root, repos):
                   for name in game_roles for p in agents[name]["skill_paths"].values())
               and all(set(a["skills"]) == set(a["skill_paths"]) and "skills" not in (a.get(harness) or {}) for a in agents.values()),
               f"{harness}: every role has one list of skills, each with its folder, and the per-game roles' are the kit's own")
+    print("== role files and skills: rendered for macOS and Linux")
+    # The same team twice: once for each kind of computer. Only the kit's own
+    # words may differ, so this computer's paths are taken out before looking.
+    shared_root = kit_config.load()["shared_dir"]
+    for name, repo in repos.items():
+        win, px = root / f"team-{name}-as-windows", root / f"team-{name}-as-posix"
+        made = {}
+        for platform, out in (("windows", win), ("posix", px)):
+            made[platform] = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game",
+                                  "--repo", str(repo), "--out", str(out), "--provider", "anthropic", "--harness", "command",
+                                  "--studio", "--platform", platform], KIT)
+        if not check(all(r.returncode == 0 for r in made.values()), f"{name}: render_roles.py works with --platform"):
+            continue
+        here = sorted({str(KIT), str(repo), str(repo.parent / f"{repo.name}-worktrees"), str(shared_root / f"{name}-game"),
+                       str(shared_root), str(kit_config.load()["projects_dir"])}, key=len, reverse=True)
+
+        def bare(text):
+            for n, path in enumerate(here):
+                text = text.replace(path, f"<path{n}>")
+            return text
+        roles = sorted(p.name for p in px.iterdir() if (p / "AGENTS.md").is_file())
+        windows_words = re.compile(r"py -3|pyw -3|\\|\.cmd\b|PowerShell|/belownormal|\.exe\b|cmd /c|schtasks|setx")
+
+        def windows_left(team_dir):
+            """Lines of a team folder's role files and skills that still give a Windows command or a backslash."""
+            left = []
+            for f in sorted(p for p in team_dir.rglob("*") if p.is_file() and p.name != "team.json"):
+                text = bare(text_of(f)).replace(render_roles.POSIX_NOTE, "")
+                left += [f"{f.relative_to(team_dir).as_posix()}: {ln.strip()[:80]}" for ln in text.splitlines()
+                         if windows_words.search(ln)]
+            return left
+        left = windows_left(px)
+        check(len(roles) == 8 and not left,
+              f"{name}: rendered for macOS and Linux, no role file or skill gives a Windows command or path: {left[:4]}")
+        for harness in kit_config.HARNESSES:
+            if harness == "command":
+                continue  # the render above
+            other = root / f"team-{name}-as-posix-{harness}"
+            r = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game", "--repo", str(repo),
+                     "--out", str(other), "--provider", "anthropic", "--harness", harness, "--studio", "--platform", "posix"], KIT)
+            left = windows_left(other) if r.returncode == 0 else [r.stdout[-200:]]
+            check(r.returncode == 0 and (other / "game-manager" / "AGENTS.md").is_file() and not left,
+                  f"{name}: the same holds for the harness \"{harness}\", its own notes and skills included: {left[:4]}")
+        plain, mine = root / f"team-{name}-as-this-computer", win if os.name == "nt" else px
+        r = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game", "--repo", str(repo),
+                 "--out", str(plain), "--provider", "anthropic", "--harness", "command", "--studio"], KIT)
+        check(r.returncode == 0 and all((plain / x / "AGENTS.md").read_bytes() == (mine / x / "AGENTS.md").read_bytes() for x in roles)
+              and (plain / "skills").exists() == (os.name != "nt"),
+              f"{name}: with no --platform the files are the ones for the computer the render runs on")
+        check(all(text_of(px / r / "AGENTS.md").count(render_roles.POSIX_NOTE) == 1 for r in roles)
+              and not any("## On macOS and Linux" in text_of(win / r / "AGENTS.md") for r in roles),
+              f"{name}: each role is told once how to read a game's own Windows-worded files, and no role is told so on Windows")
+        coder, manager = bare(text_of(px / "coder" / "AGENTS.md")), bare(text_of(px / "game-manager" / "AGENTS.md"))
+        check('python3 "<path' in coder and "/tools/studio/studio_task.py" in coder and "./run.sh test" in coder
+              and "timers.sh" in manager and "remove-timers.sh" in manager and "inbox.sh" in text_of(px / "producer" / "AGENTS.md"),
+              f"{name}: the commands a role is given are the ones that work there: python3, run.sh, timers.sh, inbox.sh")
+        team_px = json.loads(text_of(px / "team.json"))
+        team_win = json.loads(text_of(win / "team.json"))
+        kit_skills = sorted({s for r in team_px["roles"] + team_px["studio_roles"] for s in r["skills"]})
+        check(kit_skills and all(r["skill_paths"] == {s: str(px / "skills" / s) for s in r["skills"]}
+                                 for r in team_px["roles"] + team_px["studio_roles"])
+              and sorted(p.name for p in (px / "skills").iterdir() if p.is_dir()) == kit_skills
+              and json.loads(text_of(px / "skills" / render_roles.SKILLS_LIST) or "0") == kit_skills
+              and all(os.path.isabs(p) for r in team_px["roles"] for p in r["skill_paths"].values())
+              and all((px / "skills" / s / "SKILL.md").is_file() for s in kit_skills),
+              f"{name}: for macOS and Linux the kit's skills are written out beside the role files, and team.json installs them from there")
+        check(not (win / "skills").exists()
+              and all(Path(p).parent == KIT / "skills" for r in team_win["roles"] for p in r["skill_paths"].values()),
+              f"{name}: for Windows the skills are installed from the kit as they are, and none is written out")
+        playtest = text_of(px / "skills" / "run-playtest" / "SKILL.md")
+        check('nice -n 10 PLAYTEST --seeds 1-20 --player bot --out "<shared>/playtest/' in playtest and "in cmd" not in playtest,
+              f"{name}: the low-priority playtest batch is started with nice, not with cmd's start")
+        source = text_of(KIT / "skills" / "work-task" / "SKILL.md").replace("\r\n", "\n")
+        check(text_of(px / "skills" / "work-task" / "SKILL.md") == render_roles.posix_text(source) != source
+              and b"\r" not in (px / "skills" / "work-task" / "SKILL.md").read_bytes(),
+              f"{name}: a skill written out is the kit's own, changed by posix_text and by nothing else")
+        # Rendered again. One skill was changed by hand, one was written by an earlier render and is no
+        # longer anybody's, and one folder is a person's own: it is not on the render's list.
+        (px / "skills" / "no-longer-listed").mkdir(parents=True, exist_ok=True)
+        (px / "skills" / "a-persons-own").mkdir(parents=True, exist_ok=True)
+        (px / "skills" / "a-persons-own" / "SKILL.md").write_bytes(b"mine\n")
+        (px / "skills" / render_roles.SKILLS_LIST).write_text(json.dumps(kit_skills + ["no-longer-listed", "../../outside"]),
+                                                              encoding="utf-8")
+        (root / "outside").mkdir(exist_ok=True)
+        before = {f: f.stat().st_mtime_ns for f in (px / "skills").rglob("*") if f.is_file() and f.name != render_roles.SKILLS_LIST}
+        (px / "skills" / "work-task").mkdir(parents=True, exist_ok=True)
+        (px / "skills" / "work-task" / "SKILL.md").write_text("changed by hand\n", encoding="utf-8")
+        again = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game",
+                     "--repo", str(repo), "--out", str(px), "--provider", "anthropic", "--harness", "command",
+                     "--studio", "--platform", "posix"], KIT)
+        after = {f: f.stat().st_mtime_ns for f in (px / "skills").rglob("*") if f.is_file() and f.name != render_roles.SKILLS_LIST}
+        moved = sorted(f.parent.name for f in after if before.get(f) != after[f])
+        check(again.returncode == 0 and moved == ["work-task"] and not (px / "skills" / "no-longer-listed").exists()
+              and text_of(px / "skills" / "work-task" / "SKILL.md") == render_roles.posix_text(source),
+              f"{name}: rendered again, a skill that differs is put right, one the render wrote and no role lists now is "
+              f"taken away, and the rest are not touched: {moved}")
+        check(text_of(px / "skills" / "a-persons-own" / "SKILL.md") == "mine\n" and (root / "outside").is_dir()
+              and json.loads(text_of(px / "skills" / render_roles.SKILLS_LIST) or "0") == kit_skills,
+              f"{name}: a folder the render did not write is left alone, and so is a path somebody put on its list")
+        r = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game", "--repo", str(repo),
+                 "--out", f"team-{name}-relative", "--provider", "anthropic", "--harness", "command", "--platform", "posix"], root)
+        there = json.loads(text_of(root / f"team-{name}-relative" / "team.json") or "{}").get("roles") or [{}]
+        check(r.returncode == 0 and there[2].get("skill_paths") and all(os.path.isabs(p) and (Path(p) / "SKILL.md").is_file()
+                                                                        for p in there[2]["skill_paths"].values()),
+              f"{name}: with a relative --out, team.json still gives each written-out skill's whole path")
+        # A folder that already has a skill of the same name, such as the kit itself or an agent's home folder.
+        taken = root / f"team-{name}-taken"
+        (taken / "skills" / "work-task").mkdir(parents=True)
+        (taken / "skills" / "work-task" / "SKILL.md").write_bytes(b"somebody else's\n")
+        r = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game", "--repo", str(repo),
+                 "--out", str(taken), "--provider", "anthropic", "--harness", "command", "--studio", "--platform", "posix"], KIT)
+        check(r.returncode != 0 and "work-task" in r.stdout and "Nothing was written" in r.stdout
+              and sorted(p.relative_to(taken).as_posix() for p in taken.rglob("*")) == ["skills", "skills/work-task",
+                                                                                         "skills/work-task/SKILL.md"]
+              and text_of(taken / "skills" / "work-task" / "SKILL.md") == "somebody else's\n",
+              f"{name}: an --out that already has a skill of that name stops the render, and nothing in it is changed: {r.stdout[-200:]}")
+        r = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game", "--repo", str(repo),
+                 "--out", str(taken), "--provider", "anthropic", "--harness", "command", "--studio", "--platform", "windows"], KIT)
+        check(r.returncode == 0 and text_of(taken / "skills" / "work-task" / "SKILL.md") == "somebody else's\n"
+              and not (taken / "skills" / render_roles.SKILLS_LIST).exists(),
+              f"{name}: for Windows the same folder is fine, since no skill is written out")
+    t = render_roles.posix_text
+    check(t('`py -3 "{{REPO}}\\tools\\studio\\studio_task.py" status`') == '`python3 "{{REPO}}/tools/studio/studio_task.py" status`'
+          and t("pyw -3 x.py, then py -3 -m game, then py -3 - <<EOF") == "python3 x.py, then python3 -m game, then python3 - <<EOF"
+          and t("`.\\run.cmd test` or `./run.cmd test` or `run.cmd shot` or {{REPO}}\\run.cmd") ==
+          "`./run.sh test` or `./run.sh test` or `./run.sh shot` or {{REPO}}/run.sh"
+          and t("run `timers.cmd`, `remove-timers.cmd`, `inbox.cmd`") == "run `timers.sh`, `remove-timers.sh`, `inbox.sh`"
+          and t("tasks\\completed\\*\\media\\ and ...\\gen_image.py") == "tasks/completed/*/media/ and .../gen_image.py"
+          and t("copy.py and happy -3 and overrun.cmdline") == "copy.py and happy -3 and overrun.cmdline",
+          "posix_text changes the launcher, the .cmd files and the path separators, and leaves words that only look like them")
+    src, target = root / "a-skill", root / "a-skill-out"
+    (src / "scripts" / "__pycache__").mkdir(parents=True)
+    (src / "SKILL.md").write_bytes(b"Run `py -3 scripts\\go.py`.\r\n")
+    (src / "scripts" / "go.py").write_bytes(b"print('py -3 a\\b')\r\n")
+    (src / "scripts" / "icon.png").write_bytes(bytes(range(256)))
+    (src / "scripts" / "__pycache__" / "go.pyc").write_bytes(b"x")
+    os.chmod(src / "scripts" / "go.py", 0o755)
+    render_roles.sync_skill(src, target)
+    got = sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file())
+    check(got == ["SKILL.md", "scripts/go.py", "scripts/icon.png"] and (target / "SKILL.md").read_bytes() == b"Run `python3 scripts/go.py`.\n"
+          and (target / "scripts" / "go.py").read_bytes() == (src / "scripts" / "go.py").read_bytes()
+          and (target / "scripts" / "icon.png").read_bytes() == bytes(range(256))
+          and (os.name == "nt" or os.stat(target / "scripts" / "go.py").st_mode & 0o777 == 0o755),
+          f"a skill written out has its .md files changed and every other file as it was, a script still a program: {got}")
+    (src / "scripts" / "icon.png").unlink()
+    render_roles.sync_skill(src, target)
+    check(not (target / "scripts" / "icon.png").exists() and (target / "scripts" / "go.py").is_file(),
+          "a file taken out of a kit skill is taken out of the one written out")
+    # A game's own additions are a person's words for one game: they are not changed.
+    own = root / "own-additions"
+    (own / "roles").mkdir(parents=True)
+    (own / "skills" / "its-own").mkdir(parents=True)
+    (own / "roles" / "coder.md").write_text("## Ours\n\nRun `py -3 ours\\tool.py`.\n", encoding="utf-8")
+    (own / "skills" / "its-own" / "SKILL.md").write_text("---\nname: its-own\n---\nRun `py -3 ours\\tool.py`.\n", encoding="utf-8")
+    (own / "game.json").write_text(json.dumps({"roles": {"coder": {"skills_extra": ["its-own"]}}}), encoding="utf-8")
+    kit_was, argv, said = render_roles.KIT, sys.argv, io.StringIO()
+    out = root / "team-own-additions"
+    try:
+        # games/<slug>/ is looked for in the kit, so the kit is stood in for by a folder that has one.
+        stand_in = root / "kit-with-a-game"
+        for part in ("roles", "skills", "harnesses", "scaffold"):
+            shutil.copytree(KIT / part, stand_in / part, ignore=shutil.ignore_patterns("files"))
+        shutil.copyfile(KIT / "routines.json", stand_in / "routines.json")
+        shutil.copytree(own, stand_in / "games" / "own-game")
+        render_roles.KIT = stand_in
+        sys.argv = ["render_roles.py", "--name", "Own Game", "--slug", "own-game", "--repo", str(repos["python"]), "--out", str(out),
+                    "--provider", "anthropic", "--harness", "command", "--engine", "python", "--platform", "posix"]
+        with contextlib.redirect_stdout(said):
+            code = render_roles.main()
+    finally:
+        render_roles.KIT, sys.argv = kit_was, argv
+    coder = json.loads(text_of(out / "team.json"))["roles"][2] if code == 0 else {}
+    page = text_of(out / "coder" / "AGENTS.md")
+    check(code == 0 and page.rstrip().endswith("Run `py -3 ours\\tool.py`.") and "Anything below this section" in page
+          and 0 < page.find(render_roles.POSIX_NOTE) < page.find("## Ours"),
+          "the note on reading Windows-worded text comes before a game's own role notes, and says it covers what follows")
+    check(code == 0 and coder.get("role") == "coder" and "Run `py -3 ours\\tool.py`." in page
+          and coder["skill_paths"]["its-own"] == str(stand_in / "games" / "own-game" / "skills" / "its-own")
+          and coder["skill_paths"]["work-task"] == str(out / "skills" / "work-task") and not (out / "skills" / "its-own").exists(),
+          f"a game's own role notes and its own skill are left as they were written, also for macOS and Linux: {said.getvalue()[-300:]}")
+
     r = run([PY, str(KIT / "render_roles.py"), "--name", "X", "--slug", "x", "--repo", str(root / "no-such-repo"),
              "--out", str(root / "team-bad-harness"), "--provider", "anthropic", "--harness", "carrier-pigeon"], KIT)
     check(r.returncode != 0 and "carrier-pigeon" in r.stdout and "openbot" in r.stdout and not (root / "team-bad-harness").exists(),

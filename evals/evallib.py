@@ -474,7 +474,9 @@ def fold_paths(text, kit, sandbox):
 def config_fingerprint(rendered, routine, model, sandbox, kit):
     """What a role's agent is made of: its rules, its skills, its model, its
     effort and what it is told. Sandbox paths are folded out first, so the
-    same kit gives the same fingerprint on every run and every computer."""
+    same kit gives the same fingerprint on every run and every computer of
+    one kind. Windows and macOS or Linux differ: a role's rules and skills
+    are worded for the computer they are rendered on (render_roles.py)."""
     def fold(text):
         return fold_paths(text, kit, sandbox)
     spec = rendered["spec"]
