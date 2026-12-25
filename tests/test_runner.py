@@ -13,6 +13,7 @@ the Coder, its submit wakes QA, and the merge wakes the Producer.
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -413,7 +414,7 @@ def main():
             lines = [ln for ln in timers.splitlines() if " --routine " in ln]
 
             def line_for(role, routine, when):
-                return any(ln.startswith(when + " PATH=") and f"--role {role} --routine '{routine}'" in ln
+                return any(ln.startswith(when + " PATH=") and f"--role {role} --routine {shlex.quote(routine)} >" in ln
                            and ln.endswith(" >/dev/null 2>&1") for ln in lines)
             check(len(lines) == 4 and out["timers"]["count"] == 4 and out["timers"]["file"] == str(timers_sh)
                   and line_for("coder", "work the queue", "0 * * * *") and line_for("producer", "daily digest", "30 8 * * *")
