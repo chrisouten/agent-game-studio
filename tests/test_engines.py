@@ -605,16 +605,18 @@ def roles(root, repos):
     for what, role, want in (("an empty text for a harness's skills", {"openbot": {"skills": ""}}, '"skills" under "openbot" on x must be a list'),
                              ("a number for a role's skills", {"skills": 0}, "skills on x must be a list"),
                              ("a harness's skill in the role's own list", {"skills": ["spin-up-game"]}, "it is in harnesses/openbot/skills/"),
-                             ("a skill name that is a pattern", {"skills": ["*"]}, 'skill "*" for x: a skill is named by its folder'),
                              ("a skill name that is a path", {"skills": ["../skills/work-task"]}, "a skill is named by its folder"),
-                             ("a skill the kit does not have", {"skills": ["no-such"]}, "skill no-such for x has no SKILL.md in the kit")):
+                             ("a skill name that is a pattern", {"skills": ["*"]}, "skill * for x has no SKILL.md in the kit")):
         try:
             render_roles.skills_for("x", role, "command", None) if "skills" in role else render_roles.skills_for("x", role, "openbot", None)
             message = "(accepted)"
         except ValueError as e:
             message = str(e)
-        check(message.endswith(want) if "no-such" in want else want in message,
+        check(message.endswith(want) if "*" in want else want in message,
               f"routines.json with {what} is refused with a message that says where: {message}")
+    check(all(render_roles.plain_name(n) for n in ("work-task", "my skill", "_under", ".hidden", "caf\u00e9-skill", "Skill.v2", "a..b"))
+          and not any(render_roles.plain_name(n) for n in ("", ".", "..", "a/b", "a\\b", "..\\a", "C:a", "/a")),
+          "a skill's name is any one folder's name, and nothing that could lead out of the folder it is looked for in")
     for extra in ([3], "its-own"):
         try:
             render_roles.skills_for("x", {}, "command", extras, extra)
@@ -891,6 +893,12 @@ def roles(root, repos):
         check(text_of(px / "skills" / "a-persons-own" / "SKILL.md") == "mine\n" and (root / "outside").is_dir()
               and json.loads(text_of(px / "skills" / render_roles.SKILLS_LIST) or "0") == kit_skills,
               f"{name}: a folder the render did not write is left alone, and so is a path somebody put on its list")
+        r = run([PY, str(KIT / "render_roles.py"), "--name", f"{name.title()} Game", "--slug", f"{name}-game", "--repo", str(repo),
+                 "--out", f"team-{name}-relative", "--provider", "anthropic", "--harness", "command", "--platform", "posix"], root)
+        there = json.loads(text_of(root / f"team-{name}-relative" / "team.json") or "{}").get("roles") or [{}]
+        check(r.returncode == 0 and there[2].get("skill_paths") and all(os.path.isabs(p) and (Path(p) / "SKILL.md").is_file()
+                                                                        for p in there[2]["skill_paths"].values()),
+              f"{name}: with a relative --out, team.json still gives each written-out skill's whole path")
         # A folder that already has a skill of the same name, such as the kit itself or an agent's home folder.
         taken = root / f"team-{name}-taken"
         (taken / "skills" / "work-task").mkdir(parents=True)

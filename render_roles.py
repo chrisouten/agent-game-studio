@@ -95,7 +95,13 @@ Windows way. Here:
 - where a path has `\\` in it, read `/`, and write paths with `/`.
 """
 SKILLS_LIST = ".written-by-render.json"  # in <out>/skills/: the skill folders the render wrote there
-SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+
+
+def plain_name(name):
+    """True for a name that is one folder's name and nothing more: not ".",
+    not "..", and with no "/", "\\" or ":" in it, so it cannot lead out of the
+    folder it is looked for in."""
+    return bool(name) and name not in (".", "..") and not re.search(r'[/\\:\x00]', name)
 
 
 def posix_text(text):
@@ -148,23 +154,30 @@ def write_skills(base, copies):
         mine = json.loads(listed.read_text(encoding="utf-8")) if listed.is_file() else []
     except (OSError, ValueError):
         mine = []
-    mine = {n for n in mine if isinstance(n, str) and SKILL_NAME.match(n)} if isinstance(mine, list) else set()
+    mine = {n for n in mine if isinstance(n, str) and plain_name(n)} if isinstance(mine, list) else set()
     theirs = sorted(n for n in copies if n not in mine and os.path.lexists(base / n))
     if theirs:
         raise ValueError(f"{base} already has {', '.join(theirs)}, and this program did not put "
                          f"{'it' if len(theirs) == 1 else 'them'} there. On macOS and Linux the kit's skills are written "
-                         f"out under --out. Give --out a folder of its own. Nothing was written.")
+                         f"out under --out. Give --out a folder of its own. If an earlier run of this program did "
+                         f"write {base} and its list ({SKILLS_LIST}) was lost or damaged, delete {base} and run this "
+                         f"again. Nothing was written.")
     if not copies and not mine:
         return
     base.mkdir(parents=True, exist_ok=True)
+
+    def keep_list(names):  # left alone when it already says so
+        text = json.dumps(sorted(names)) + "\n"
+        if not listed.is_file() or listed.read_bytes() != text.encode("utf-8"):
+            listed.write_text(text, encoding="utf-8", newline="\n")
     # The list is written first, with the new names on it: a render that stops halfway can be run again.
-    listed.write_text(json.dumps(sorted(mine | set(copies))) + "\n", encoding="utf-8", newline="\n")
+    keep_list(mine | set(copies))
     for name, folder in copies.items():
         sync_skill(folder, base / name)
     for name in sorted(mine - set(copies)):
         if (base / name).is_dir() and not (base / name).is_symlink():
             shutil.rmtree(base / name)
-    listed.write_text(json.dumps(sorted(copies)) + "\n", encoding="utf-8", newline="\n")
+    keep_list(copies)
 
 
 def skill_path(name, game_dir, harness=""):
@@ -197,9 +210,9 @@ def skills_for(role, r, harness, game_dir, extra=()):
     names = list(dict.fromkeys([*own, *theirs, *extra]))
     paths = {}
     for s in names:
-        if not SKILL_NAME.match(s):  # it becomes a folder name: no path, no ".."
-            raise ValueError(f'skill "{s}" for {role}: a skill is named by its folder, with letters, digits, ".", "_" '
-                             f'and "-" only.')
+        if not plain_name(s):
+            raise ValueError(f'skill "{s}" for {role}: a skill is named by its folder, so the name cannot be "." or '
+                             f'"..", or have "/", "\\" or ":" in it.')
         p = skill_path(s, game_dir, harness)
         if p is None:
             only = sorted(d.name for d in (KIT / "harnesses").iterdir() if (d / "skills" / s / "SKILL.md").is_file())
