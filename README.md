@@ -655,8 +655,8 @@ Art and Audio role is idle until you hand it a brief.
 ## macOS and Linux
 
 The kit's own programs run on macOS and Linux: the gate, `new_game.py`, the
-runner, the inbox, the security scan and the evals. Every dry run passes on
-GitHub's Linux and macOS machines on each change.
+runner, the inbox, the records, the security scan and `upgrade_game.py`.
+Every dry run passes on GitHub's Linux and macOS machines on each change.
 
 Read this page's commands with these changes:
 
@@ -669,36 +669,67 @@ Read this page's commands with these changes:
 | `setx GODOT_DIR "<folder>"` | `export GODOT_DIR="<folder>"` in your shell's startup file |
 | `tools\studio\studio_task.py` | `tools/studio/studio_task.py` |
 
-- **Launchers.** A new game has `run.sh` beside `run.cmd`, and its settings
-  name both, so one game works on either kind of computer. `run.sh` starts
-  `python3` from your PATH. Set `STUDIO_PYTHON` to use another one.
+- **Launchers.** A new game has `run.sh` beside `run.cmd`. Its settings give
+  each of the gate's two commands in both forms,
+  `{"windows": ".\\run.cmd test", "posix": "./run.sh test"}`, and the gate
+  runs the one for the computer it is on. So one game works on either kind of
+  computer. `run.sh` starts `python3` from your PATH. Set `STUDIO_PYTHON` to
+  use another one.
 - **Godot.** `run.sh` looks in `GODOT_DIR` for `Godot_v4.7-stable_linux.x86_64`
   on Linux and `Godot.app` on macOS. Set `GODOT` to the program itself if
   yours has another name.
-- **Timers.** `setup_team.py` writes `timers.sh`, which puts one line per
-  routine in your crontab between two marker lines, and `remove-timers.sh`,
-  which takes them out. Neither touches the rest of your crontab. Each line
-  carries the PATH `setup_team.py` was run with, because cron starts programs
-  with almost none. Cron cannot run every 45 or 90 minutes, so such an
-  interval becomes the nearest one it can, and `setup_team.py` says so.
-- **A game made before this.** It has no `run.sh`. Copy one from
-  `scaffold\engines\<engine>\files\` and mark it as a program
-  (`git update-index --chmod=+x run.sh`).
+- **Timers.** They need cron installed and running. `setup_team.py` writes
+  three files in the team folder:
+  - `timers.sh` puts one line per routine in your crontab, between two marker
+    lines. `remove-timers.sh` takes them out. Every other line of your crontab
+    is kept as it is, apart from blank lines at its very end. If one of the
+    two marker lines has been deleted by hand, both scripts stop and change
+    nothing.
+  - `timed-run.sh` is what each crontab line starts. Cron starts a program
+    with almost no environment and reads no shell startup file, so this file
+    holds your PATH, `GODOT_DIR`, `GODOT`, `GODOT_CONSOLE`, `STUDIO_PYTHON` and
+    `STUDIO_KIT_CONFIG` as they were when you ran `setup_team.py`. Run
+    `setup_team.py` again after you change one of them.
+  - Anything else a timed run needs goes in a file of your own,
+    `timed-env.sh`, in the same folder: one `export NAME=value` line each. A
+    key your agent reads from the environment is the usual case. The kit
+    never writes or reads that file. Keep it readable by you alone
+    (`chmod 600 timed-env.sh`).
+
+  Cron cannot run every 45 or 90 minutes, so such an interval becomes the
+  next shorter one it can run (30 and 60), and `setup_team.py` says so.
+- **A game made before this.** It has no `run.sh`, and its settings name
+  `run.cmd` alone. To run it on macOS or Linux:
+  1. Bring its gate up to date: `python3 upgrade_game.py <repo> --apply`.
+     An older gate does not know a command can have two forms.
+  2. Copy `run.sh` from `scaffold/engines/<engine>/files/` into the game and
+     mark it as a program: `git add run.sh`, then
+     `git update-index --chmod=+x run.sh`.
+  3. In `tools/studio/studio.config.json`, give `verify_cmd` both forms, as
+     shown under Launchers. For a Godot game do the same for
+     `worktree_init_cmd`, with `import` in place of `test`.
+  4. Commit both files on the game's `main`, with `STUDIO_TASK=1` set
+     ([By hand](#by-hand)).
 
 What is not there yet, or not checked:
 
-- **Role files and skills still speak Windows.** They tell agents to run
-  `py -3` and write paths with backslashes. An agent on macOS or Linux has
-  to translate, and may get it wrong. Until that is fixed, treat a team on
-  those systems as untried.
+- **Role files, skills and a game's own docs still speak Windows.** They tell
+  agents to run `py -3` and `run.cmd`, and write paths with backslashes. An
+  agent on macOS or Linux has to translate, and may get it wrong. Until that
+  is fixed, treat a team on those systems as untried.
+- **The Coder benchmark runs on Windows only.** `evals/run_eval.py` itself
+  runs on any of the three, but the one benchmark the kit has is a Godot game
+  whose commands name `run.cmd`.
 - **No real agent has run there.** Every check so far is a dry run with
   stand-in agents.
 - **Godot has not been run there.** `run.sh` for the Godot template is
-  checked up to the point where it would start Godot.
+  checked with a stand-in program in Godot's place.
 - **Cron has not fired a real timer.** The scripts are checked against a
-  stand-in for `crontab`. On macOS, cron may need permission to read your
-  folders before a timed run can start (System Settings, Privacy and
-  Security, Full Disk Access).
+  stand-in for `crontab`, and one crontab line is run the way cron runs it.
+  On macOS, cron may need permission to read your folders before a timed run
+  can start (System Settings, Privacy and Security, Full Disk Access).
+- **A `run.sh` reached through a symbolic link to the file** takes the link's
+  folder for the game. A link to the game's folder works.
 
 ## By hand
 

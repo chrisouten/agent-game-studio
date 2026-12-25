@@ -1,5 +1,5 @@
 #!/bin/sh
-# {{GAME_NAME}} launcher for macOS and Linux. On Windows use run.cmd.
+# The game's launcher for macOS and Linux. On Windows use run.cmd.
 #   ./run.sh [args]               play the game (python3 -m game)
 #   ./run.sh test [name ...]      run every tests/test_*.py through
 #                                 tools/test_runner.py, each file in its own

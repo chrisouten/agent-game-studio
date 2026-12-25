@@ -1,5 +1,5 @@
 #!/bin/sh
-# {{GAME_NAME}} launcher for macOS and Linux. On Windows use run.cmd.
+# The game's launcher for macOS and Linux. On Windows use run.cmd.
 #   ./run.sh                      play the game
 #   ./run.sh editor               open the Godot editor
 #   ./run.sh import               headless asset import (after adding assets
@@ -37,8 +37,12 @@ if [ -z "$GODOT" ]; then
   exit 1
 fi
 GODOT_CONSOLE=${GODOT_CONSOLE:-$GODOT}
-if [ ! -x "$GODOT_CONSOLE" ]; then
+if [ ! -f "$GODOT_CONSOLE" ]; then
   echo "Godot not found at \"$GODOT_CONSOLE\" - check GODOT_DIR, or GODOT and GODOT_CONSOLE."
+  exit 1
+fi
+if [ ! -x "$GODOT_CONSOLE" ]; then
+  echo "\"$GODOT_CONSOLE\" is there but is not marked as a program. Run: chmod +x \"$GODOT_CONSOLE\""
   exit 1
 fi
 export GODOT GODOT_CONSOLE

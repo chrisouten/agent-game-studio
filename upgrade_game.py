@@ -658,9 +658,10 @@ def roles_report(repo, cfg, kit, slug, name, agent_folders):
                        f'one. kit.local.json now says "{kit["harness"]}".')
     behind = sorted(set(differ))
     if behind:
-        again = (f'py -3 "{KIT / "tools" / "runner" / "setup_team.py"}" --name "{name}" --slug {slug} --repo "{repo}"'
+        py = "py -3" if os.name == "nt" else "python3"
+        again = (f'{py} "{KIT / "tools" / "runner" / "setup_team.py"}" --name "{name}" --slug {slug} --repo "{repo}"'
                  if harness in ("command", "none") else
-                 f'py -3 "{KIT / "render_roles.py"}" --name "{name}" --slug {slug} --repo "{repo}" '
+                 f'{py} "{KIT / "render_roles.py"}" --name "{name}" --slug {slug} --repo "{repo}" '
                  f'--out "{shared / "team"}" --harness {harness}')
         out["message"] = ("These roles have a copy that differs from what the kit renders now: "
                           + ", ".join(behind) + ".")

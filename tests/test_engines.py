@@ -220,8 +220,10 @@ def godot_repo(repo):
     check(".godot/" in ignore and "tasks/**/*.import" in ignore and "captures/" in ignore, "godot: Godot's ignore rules are there")
     attrs = text_of(repo / ".gitattributes").splitlines()
     check("*.tscn text eol=lf" in attrs and "* text=auto" in attrs, "godot: Godot's line-ending rules are there")
+    check(git(repo, ["ls-files", "-s", "run.sh"]).stdout.startswith("100755")
+          and b"\r" not in (repo / "run.sh").read_bytes() and "{{" not in text_of(repo / "run.sh"),
+          "godot: run.sh is marked as a program in git, on every system, and has the line endings sh needs")
     if not WINDOWS:
-        check(git(repo, ["ls-files", "-s", "run.sh"]).stdout.startswith("100755"), "godot: run.sh is marked as a program")
         env = {k: v for k, v in os.environ.items() if k not in ("GODOT", "GODOT_DIR", "GODOT_CONSOLE")}
         r = run(["./run.sh", "playtest"], repo, env=env)
         check(r.returncode == 1 and "Godot is not set up" in r.stdout,
@@ -234,6 +236,42 @@ def godot_repo(repo):
                   f"with exit code 2 (got {r.returncode})")
         r = run(["./run.sh", "playtest"], repo, env=dict(env, GODOT_DIR=str(repo.parent / "no godot here")))
         check(r.returncode == 1 and "Godot not found" in r.stdout, "godot: a GODOT_DIR with no Godot in it stops run.sh")
+        # A stand-in for Godot, under the name Godot is downloaded with on this
+        # system. It prints what it was given, one argument a line, and keeps a log.
+        name = "Godot.app/Contents/MacOS/Godot" if sys.platform == "darwin" else "Godot_v4.7-stable_linux.x86_64"
+        stand = repo.parent / "stand-in godot" / name
+        stand.parent.mkdir(parents=True)
+        stand.write_text('#!/bin/sh\nfor a in "$@"; do printf \'%s\\n\' "$a"; done\n'
+                         'echo "$*" >> "$(dirname "$0")/calls.log"\n', encoding="utf-8")
+        with_dir = dict(env, GODOT_DIR=str(repo.parent / "stand-in godot"))
+        r = run(["./run.sh", "import"], repo, env=with_dir)
+        check(r.returncode == 1 and "not marked as a program" in r.stdout,
+              f"godot: a Godot that is there and is not marked as a program is named as that: {r.stdout[-200:]}")
+        r = run(["./run.sh", "import"], repo, env=dict(env, GODOT=str(stand.parent)))
+        check(r.returncode == 1 and "Godot not found" in r.stdout, "godot: a folder where the program should be is not taken for Godot")
+        os.chmod(stand, 0o755)
+
+        def given(*args):
+            r = run(["./run.sh", *args], repo, env=with_dir)
+            return r.returncode, [ln for ln in r.stdout.split("\n")[:-1] if ln != "Importing..."]
+        code, args = given("import")
+        check(code == 0 and args[:2] == ["--headless", "--path"] and args[3:] == ["--import"]
+              and os.path.realpath(args[2]) == os.path.realpath(repo),
+              f"godot: run.sh finds Godot in GODOT_DIR under the name it is downloaded with here ({name}): {args}")
+        shot = ["res://tools/capture/Capture.tscn", "--"]
+        code, args = given("shot")
+        check(code == 0 and args[2:] == shot + ["--scene", "", "--out", "", "--frames", ""],
+              f"godot: run.sh shot with nothing after it hands Godot three empty values, as run.cmd does: {args}")
+        code, args = given("shot", "Main")
+        check(args[2:] == shot + ["--scene", "Main", "--out", "", "--frames", ""], f"godot: run.sh shot with a scene only: {args}")
+        code, args = given("shot", "Main", "out dir/a.png", "3", "--key", "two words", "")
+        check(args[2:] == shot + ["--scene", "Main", "--out", "out dir/a.png", "--frames", "3", "--key", "two words", ""],
+              f"godot: run.sh shot hands on the scene's own arguments after the first three, each one whole: {args}")
+        log = stand.parent / "calls.log"
+        log.unlink()
+        run([sys.executable, "tools/test_runner.py"], repo, env=with_dir)
+        check(log.exists() and "--headless" in log.read_text(encoding="utf-8"),
+              "godot: started without the launcher, the game's test runner finds Godot in GODOT_DIR under the same name")
     if WINDOWS:
         # Started the way an agent or a script starts it, with no "call" in front.
         # The launcher only checks that the Godot it is given exists, and a new

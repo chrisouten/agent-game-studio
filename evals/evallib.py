@@ -361,6 +361,9 @@ def build_case(kit, bench, case, sandbox):
     for key in ("verify_cmd", "worktree_init_cmd"):
         if isinstance(cfg.get(key), str):
             cfg[key] = cfg[key].replace("{python}", f'"{sys.executable}"')
+        elif isinstance(cfg.get(key), dict):  # one form for Windows, one for macOS and Linux
+            cfg[key] = {k: v.replace("{python}", f'"{sys.executable}"') if isinstance(v, str) else v
+                        for k, v in cfg[key].items()}
     write_json(cfg_path, cfg)
     git(["add", "-A"], repo, gate=True)
     git(["commit", "-m", f"{bench['name']}: the game so far"], repo, gate=True)
