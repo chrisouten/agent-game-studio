@@ -473,7 +473,8 @@ def main():
             # One marker was deleted by hand: there is no telling which lines were the game's.
             no_last = mine + "# >>> Agent Game Studio: dry-run (made by setup_team.py, changed by timers.sh)\n" + lines[0] + "\n" + after
             no_first = mine + lines[0] + "\n# <<< Agent Game Studio: dry-run\n" + after
-            twice_begun = no_last + no_first  # a first marker, the user's own line, then a whole block
+            # A first marker, the user's own line, then a whole block.
+            twice_begun = no_last + once[len(mine):]
             for which, half in (("last", no_last), ("first", no_first), ("last, with a whole block after it,", twice_begun)):
                 for script in (timers_sh, remove_sh_path):
                     tab.write_text(half, encoding="utf-8")
