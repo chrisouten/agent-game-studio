@@ -710,8 +710,10 @@ Read this page's commands with these changes:
   the Windows way. `render_roles.py` and `setup_team.py` change the kit's own
   text when they run on macOS or Linux: `python3` for `py -3`, `./run.sh` for
   `run.cmd`, `/` in paths. The skills are written out that way under the
-  team folder's `skills/`, and each role is installed from there. A game's
-  own additions in `games/<slug>/` are left as you wrote them.
+  team folder's `skills/`, and each role's skills are installed from there.
+  After a skill in the kit changes, run `setup_team.py` again: on Windows a
+  role gets the change at its next run, here only after that. A game's own
+  additions in `games/<slug>/` are left as you wrote them.
 - **A game made before this.** It has no `run.sh`, and its settings name
   `run.cmd` alone. To run it on macOS or Linux:
   1. Bring its gate up to date: `python3 upgrade_game.py <repo> --apply`.
@@ -729,8 +731,13 @@ What is not there yet, or not checked:
 
 - **A game's own `AGENTS.md` and docs still speak Windows.** They are part
   of the game's repo, which both kinds of computer share, so they name
-  `run.cmd` and `py -3`. Each role's rules on macOS and Linux end with a
-  short note on reading them. An agent can still get that wrong.
+  `run.cmd` and `py -3`. So do a game's own role notes in
+  `games/<slug>/roles/`. Each role's rules on macOS and Linux carry a short
+  note on reading them. An agent can still get that wrong.
+- **The OpenBot harness has not been tried there.** Its role notes and
+  skills are changed like the rest, but its `install-kit-skills-on-agents`
+  skill sends the Game Manager to the kit's `skills` folder, which holds the
+  Windows wording. The folders in `team.json` are the right ones.
 - **The Coder benchmark runs on Windows only.** `evals/run_eval.py` itself
   runs on any of the three, but the one benchmark the kit has is a Godot game
   whose commands name `run.cmd`.

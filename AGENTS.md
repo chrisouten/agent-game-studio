@@ -77,11 +77,12 @@ and may name that harness. One thing is meant to stay: in `routines.json`,
 a setting or a skill that only one harness has goes under a key with that
 harness's name, such as `"openbot"`.
 
-Write those files the Windows way: `py -3`, `run.cmd`, paths with
-backslashes. `render_roles.py` changes that text for macOS and Linux
-(`posix_text`), and it takes every backslash for a path separator, so use one
-for nothing else. `tests/test_engines.py` fails if a Windows command is left
-after the change.
+Write those files, and the ones in `scaffold/engines/*/roles/`, the Windows
+way: `py -3`, `run.cmd`, paths with backslashes. `render_roles.py` changes
+that text for macOS and Linux (`posix_text`). It takes every backslash for a
+path separator, so use one for nothing else. No test can check that for you.
+`tests/test_engines.py` renders each harness for macOS and Linux and fails if
+a backslash, or a Windows word on its list, is left after the change.
 
 ## Before a change is done
 

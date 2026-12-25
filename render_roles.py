@@ -55,10 +55,13 @@ written, which is how the studio is set up before its first game.
 macOS and Linux: the role files and skills in the kit are written the Windows
 way (`py -3`, `run.cmd`, paths with backslashes). Rendered on macOS or Linux,
 the kit's own text is changed to that system's commands (posix_text below),
-each role gets a short note on reading a game's own files, and the kit's
-skills are written out the same way under <out>/skills/, which is where
-team.json then says to install them from. A game's own additions are left as
-they were written. On Windows nothing is changed: the files are byte for byte
+each role gets a short note on reading text that is still Windows-worded,
+and the kit's skills are written out the same way under <out>/skills/, which
+is where team.json then says to install them from. <out>/skills/ also gets a
+list of the skills written there (SKILLS_LIST). The render changes and
+removes only folders on that list, and stops if a skill it has to write is
+already there and is not on it. A game's own additions are left as they were
+written. On Windows nothing is changed: the files are byte for byte
 what they were before this existed. --platform renders for the other kind of
 computer. It is there for tests and for reading what the other one gets: the
 paths filled in are still this computer's.
@@ -68,6 +71,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 from pathlib import Path
 
@@ -82,21 +86,25 @@ STUDIO_ROLES = ["game-manager", "design-partner-studio"]
 POSIX_NOTE = """## On macOS and Linux
 
 This computer runs macOS or Linux, and the commands above are written for it.
-Files you read in a game's repo (`AGENTS.md`, `docs/`, a brief) or in the kit
-may still give a command the Windows way. Here:
+Anything below this section, and files you read in a game's repo (`AGENTS.md`,
+`docs/`, a brief) or in the kit, may still give a command or a path the
+Windows way. Here:
 
 - where one says `run.cmd`, run `./run.sh` with the same words after it;
 - where one says `py -3`, run `python3`;
-- write paths with `/`, not `\\`.
+- where a path has `\\` in it, read `/`, and write paths with `/`.
 """
+SKILLS_LIST = ".written-by-render.json"  # in <out>/skills/: the skill folders the render wrote there
+SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 
 
 def posix_text(text):
     """The kit's role and skill text, with its Windows commands changed to
     the ones macOS and Linux use: python3 for the py launcher, run.sh and the
     other .sh files for the .cmd ones, / in paths. Every backslash in that
-    text is a path separator, which tests/test_engines.py holds it to, so
-    they are all changed. Not for text a person wrote for one game."""
+    text is taken for a path separator and changed. That is true of the kit's
+    text today, and AGENTS.md asks contributors to keep it so: no test can
+    tell a path from anything else. Not for text a person wrote for one game."""
     # skills/run-playtest: how a batch is started at low priority.
     text = re.sub(r"^[ \t]*\(From PowerShell, wrap it:[^\n]*\)\n", "", text, flags=re.M)
     text = text.replace("`_playtest`, in cmd:", "`_playtest`:").replace('start "" /belownormal /wait /b ', "nice -n 10 ")
@@ -125,6 +133,38 @@ def sync_skill(src, target):
     for rel, data in want.items():
         (target / rel).parent.mkdir(parents=True, exist_ok=True)
         (target / rel).write_bytes(data)
+        os.chmod(target / rel, stat.S_IMODE((src / rel).stat().st_mode))  # a script in a skill stays a program
+
+
+def write_skills(base, copies):
+    """Write the kit skills in `copies` ({name: its folder in the kit}) under
+    `base`, which is <out>/skills, for macOS and Linux. SKILLS_LIST in `base`
+    names the folders an earlier render wrote. Only those are changed or
+    removed. A folder of the same name that is not on the list is somebody
+    else's (the kit's own skills/, an agent's home folder), and the render
+    stops before it writes anything."""
+    listed = base / SKILLS_LIST
+    try:
+        mine = json.loads(listed.read_text(encoding="utf-8")) if listed.is_file() else []
+    except (OSError, ValueError):
+        mine = []
+    mine = {n for n in mine if isinstance(n, str) and SKILL_NAME.match(n)} if isinstance(mine, list) else set()
+    theirs = sorted(n for n in copies if n not in mine and os.path.lexists(base / n))
+    if theirs:
+        raise ValueError(f"{base} already has {', '.join(theirs)}, and this program did not put "
+                         f"{'it' if len(theirs) == 1 else 'them'} there. On macOS and Linux the kit's skills are written "
+                         f"out under --out. Give --out a folder of its own. Nothing was written.")
+    if not copies and not mine:
+        return
+    base.mkdir(parents=True, exist_ok=True)
+    # The list is written first, with the new names on it: a render that stops halfway can be run again.
+    listed.write_text(json.dumps(sorted(mine | set(copies))) + "\n", encoding="utf-8", newline="\n")
+    for name, folder in copies.items():
+        sync_skill(folder, base / name)
+    for name in sorted(mine - set(copies)):
+        if (base / name).is_dir() and not (base / name).is_symlink():
+            shutil.rmtree(base / name)
+    listed.write_text(json.dumps(sorted(copies)) + "\n", encoding="utf-8", newline="\n")
 
 
 def skill_path(name, game_dir, harness=""):
@@ -157,6 +197,9 @@ def skills_for(role, r, harness, game_dir, extra=()):
     names = list(dict.fromkeys([*own, *theirs, *extra]))
     paths = {}
     for s in names:
+        if not SKILL_NAME.match(s):  # it becomes a folder name: no path, no ".."
+            raise ValueError(f'skill "{s}" for {role}: a skill is named by its folder, with letters, digits, ".", "_" '
+                             f'and "-" only.')
         p = skill_path(s, game_dir, harness)
         if p is None:
             only = sorted(d.name for d in (KIT / "harnesses").iterdir() if (d / "skills" / s / "SKILL.md").is_file())
@@ -419,13 +462,11 @@ def main():
             for name, folder in r["skill_paths"].items():
                 if game_dir is None or game_dir not in Path(folder).parents:
                     copies[name] = Path(folder)
-                    r["skill_paths"][name] = str(out / "skills" / name)
-        for name, folder in copies.items():
-            sync_skill(folder, out / "skills" / name)
-        if (out / "skills").is_dir():
-            for old in (out / "skills").iterdir():
-                if old.is_dir() and old.name not in copies:
-                    shutil.rmtree(old)
+                    r["skill_paths"][name] = os.path.abspath(out / "skills" / name)
+        try:
+            write_skills(out / "skills", copies)
+        except (OSError, ValueError) as e:  # UnicodeDecodeError is a ValueError
+            return stop(f"the kit's skills could not be written out for macOS and Linux: {e}")
     for dest, text in pages:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(text, encoding="utf-8", newline="\n")
