@@ -239,6 +239,40 @@ def main():
         check(all((o.get("projects_dir"), o.get("shared_dir")) == want for o in seen),
               "a relative folder in the settings is read from the settings file's folder, wherever the command "
               f"is started: {[(o.get('projects_dir'), o.get('shared_dir')) for o in seen]}")
+
+        print("== the example settings, and the model columns")
+        example = json.loads((KIT / "kit.local.example.json").read_text(encoding="utf-8"))
+        settings.write_text(json.dumps(dict(example, harness="command", projects_dir=str(root), shared_dir=str(shared))),
+                            encoding="utf-8")
+        out = run_json([PY, KIT / "kit_config.py"])
+        check(out.get("ok") and sorted(out.get("agents", {})) == ["claude", "codex", "gemini"],
+              f"kit.local.example.json is read as it is, with its three agents: {out.get('message') or sorted(out.get('agents', {}))}")
+        readme = " ".join((KIT / "README.md").read_text(encoding="utf-8").split())
+        for name, command in sorted(out.get("agents", {}).items()):
+            check(", ".join(json.dumps(a) for a in command) in readme,
+                  f"the README shows the {name} command as kit.local.example.json has it")
+        check(not any("{prompt" in a for a in out.get("agents", {}).get("gemini", ["{prompt}"])),
+              "the Gemini example sends the prompt by standard input: on Windows gemini is a batch file, "
+              "and the runner passes no prompt to one as an argument")
+        columns = json.loads((KIT / "models.json").read_text(encoding="utf-8"))
+        providers = columns["providers"]
+        check(all(sorted(c) == ["frontier", "standard", "strong"] for c in providers.values()),
+              "every provider's column in models.json has the three tiers, filled in or empty")
+        check(all(providers[columns["default_provider"]].values()), "the default provider's column is filled in")
+        for provider, column in sorted(providers.items()):
+            write_settings(provider=provider)
+            out = run_json([PY, KIT / "kit_config.py"])
+            check(out.get("ok") and out.get("models") == column, f"provider {provider}: the tiers come from its column")
+            made = run_json([PY, KIT / "render_roles.py", "--studio-only", "--out", root / f"studio-{provider}",
+                             "--harness", "command"])
+            if all(column.values()):
+                check(made.get("ok"), f"provider {provider}: its column is filled in, and the studio's roles are "
+                                      f"written from it: {made.get('message')}")
+                check(f"`{provider}`" in readme, f"provider {provider}: the README's table of filled columns names it")
+            else:
+                check(made["_code"] != 0 and f'no model for the provider "{provider}"' in made.get("message", ""),
+                      f"provider {provider}: a tier is empty, and the roles are refused with a message that says "
+                      f"which one: {made.get('message')}")
         write_settings()
         tiers = run_json([PY, KIT / "kit_config.py"])["models"]
 

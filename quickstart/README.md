@@ -228,6 +228,32 @@ How these were measured:
 One run is a small sample. A larger task, another model or another agent
 will give other numbers.
 
+### The first task on the Gemini CLI
+
+The first task was also run on Google's Gemini CLI 0.50, on 25 December
+2026. The agent command was the Gemini example in
+[Without OpenBot](../README.md#without-openbot), with `"provider": "google"`
+in `kit.local.json`. The Coder and QA were on `gemini-4-neon` and the
+Producer on `gemini-4-hydrogen`.
+
+| Run | Time | Tokens |
+|---|---|---|
+| Coder, empty queue (step 3) | 29 s | 60,000 |
+| Coder builds `100-run-rules` | 3 min 51 s | 650,000 |
+| QA reviews it, and the gate merges it | 1 min 33 s | 280,000 |
+| Producer after the merge | 2 min 40 s | 1,021,000 |
+| **The four runs** | **8 min 33 s** | **2,010,000** |
+
+- QA passed the task on its first review, and the Coder filed the question
+  about ties.
+- The game was paused as soon as the Coder had the task, so the run stopped
+  after one merge.
+- The Gemini CLI gives token counts and no cost. The counts are its totals
+  for each run, read with `--output-format json` added to the command. 1.69
+  million of the 2.01 million were cached input.
+- The CLI was signed in with an API key, so the runs were billed by the
+  token.
+
 ## After this
 
 - **Keep going.** Press Resume, or queue a brief of your own. The skill

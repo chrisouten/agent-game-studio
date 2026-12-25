@@ -35,9 +35,9 @@ The kit was built on one setup and expects it:
   Godot 4.7 only if you make Godot games.
 - **Something to run the agents.** The kit was built on
   [OpenBot](#harnesses) and works best there today. Without it, the kit's own
-  runner starts each role on a command-line coding agent such as Claude Code
-  or Codex. See [Harnesses](#harnesses) for what each way gives you, and
-  [Without OpenBot](#without-openbot) for the setup.
+  runner starts each role on a command-line coding agent such as Claude Code,
+  the Gemini CLI or Codex. See [Harnesses](#harnesses) for what each way
+  gives you, and [Without OpenBot](#without-openbot) for the setup.
 - **A model subscription or API key.** Any provider your harness supports.
   The kit names three model tiers and you say which model each one means.
   See [Models and providers](#models-and-providers).
@@ -96,9 +96,9 @@ merge with real agents, and lists what that run used.
 
        py -3 kit_config.py
 
-4. **Pick your models.** If you are not using Anthropic models, fill in your
-   provider's column in `models.json` and name the provider in
-   `kit.local.json`.
+4. **Pick your models.** `models.json` has a column of model ids for each
+   provider. The Anthropic and Google columns are filled in. Name your
+   provider in `kit.local.json`, and fill in its column first if it is empty.
 
 5. **Run the dry runs.** They need none of the above except Python and git:
 
@@ -365,9 +365,10 @@ what OpenBot does is missing.
   one you can leave the list empty, or run
   `py -3 tools\records\studio_records.py games add` yourself.
 - **Only the Coder, QA and Producer have been run through the runner,** and
-  almost always with a stand-in agent in the tests. The one real run so far
-  was the Coder on Claude Code, with one small task, on Windows. Codex has
-  had no real run. The Playtester, Art and Audio and the Design Partner get
+  mostly with a stand-in agent in the tests. Their real runs so far are the
+  [quickstart](quickstart/README.md)'s sample game on Claude Code and its
+  first task on the Gemini CLI, both on Windows. Codex has had no real run.
+  The Playtester, Art and Audio and the Design Partner get
   a workspace and can be started with `--message`, but nobody has tried them
   that way yet.
 - **A `linked` schedule in `routines.json`** ("run when that other routine
@@ -422,17 +423,32 @@ different providers can share one team. To put one role on another agent:
 
     "role_agents": {"qa": "codex"}
 
-Any other agent works the same way, if it can take a prompt and run with
-nobody watching. The two examples were checked against Claude Code 2.1 and
-Codex CLI 0.154. Flags change, so if a run does not start, check
-`claude --help` or `codex exec --help`.
+And one for Google's Gemini CLI:
 
-**Both examples let the agent run commands and change files without
+    "gemini": ["gemini", "--model", "{model}", "--approval-mode", "yolo", "--skip-trust",
+               "--include-directories", "{repo}", "--include-directories", "{worktrees}",
+               "--include-directories", "{shared}"]
+
+It has no `{prompt}`, so the prompt goes to standard input. On Windows
+`gemini` is a batch file, and the runner passes no prompt to one as an
+argument. This entry has no `models` of its own, so set
+`"provider": "google"` with it. The tiers then come from the Google column
+of `models.json`.
+
+Any other agent works the same way, if it can take a prompt and run with
+nobody watching. The Claude Code and Gemini examples have had real runs, on
+Claude Code 2.1 and Gemini CLI 0.50. The Codex example was checked against
+the flags of Codex CLI 0.154 and has not had a real run. Flags change, so if
+a run does not start, check `claude --help`, `gemini --help` or
+`codex exec --help`.
+
+**All three examples let the agent run commands and change files without
 asking.** Nobody is there to ask, and a role has to run the gate, git and the
 game's tests. So the agent can do whatever your user account can. The role
 files say where it may write, and the gate guards `main`, but those are
-rules the agent can break. Both tools have tighter settings (permission rules
-in Claude Code, a sandbox in Codex). If you use them, the agent still has to
+rules the agent can break. All three tools have tighter settings (permission
+rules in Claude Code, a sandbox in Codex, approval modes in the Gemini CLI).
+If you use them, the agent still has to
 write to the game's repo, its worktrees folder, the game's shared folder and
 the gate's lock file in your home folder (`lock_path` in
 `studio.config.json`), and it needs the network to push. The Art and Audio
@@ -527,11 +543,17 @@ always. To stop the timed runs as well, run `remove-timers.cmd`.
 | `strong` | Coder, QA, Design Partner, Game Manager | Coding, review, and anything that must hold many rules at once. |
 | `standard` | Producer, Playtester, Art and Audio | Bookkeeping, playtest runs and asset jobs. |
 
-`models.json` turns a tier into a model id for each provider. The Anthropic
-column is filled in. The others are left empty on purpose, because model ids
-change often: fill in the ids your harness shows in its model picker.
-`render_roles.py` stops with a message if a tier it needs is empty, so a team
-is never built on a guess.
+`models.json` turns a tier into a model id for each provider. Model ids
+change often, so a column is filled in only after its ids have been run:
+
+| Column | Run on | With | What ran |
+|---|---|---|---|
+| `anthropic` | 22 December 2026 | Claude Code 2.1 | `strong` and `standard` ran the [quickstart](quickstart/README.md). `frontier` has not been run through the runner. |
+| `google` | 25 December 2026 | Gemini CLI 0.50 | `strong` and `standard` ran the quickstart's first task. `frontier` answered one test prompt. |
+
+The `openai` and `local` columns are empty. Fill in the ids your harness
+shows in its model picker. `render_roles.py` stops with a message if a tier
+it needs is empty, so a team is never built on a guess.
 
 To mix providers, set single tiers in `kit.local.json`:
 
@@ -546,6 +568,15 @@ model.
 `tools/ai_player/ai_player.json` in each game says which model and how to
 reach it: the local Claude Code install, or any server with the OpenAI chat
 completions API, which covers most hosted providers and local model servers.
+
+The second way has had real requests against one hosted provider, Google's
+OpenAI-compatible address. A local model server has not been tried. For
+Google, `ai_player.json` has:
+
+    "backend": "openai-compatible",
+    "model": "gemini-4-hydrogen",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "api_key_env": "GEMINI_API_KEY"
 
 **Art.** `tools/art/gen_image.py` uses Google's antigravity command line tool
 (`agy`), or the Gemini API when `GEMINI_API_KEY` is set. It is optional. The

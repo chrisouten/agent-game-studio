@@ -13,9 +13,9 @@
       "standard": ""
     },
     "google": {
-      "frontier": "",
-      "strong": "",
-      "standard": ""
+      "frontier": "gemini-4-carbon",
+      "strong": "gemini-4-neon",
+      "standard": "gemini-4-hydrogen"
     },
     "local": {
       "frontier": "",
