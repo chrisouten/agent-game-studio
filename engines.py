@@ -65,6 +65,11 @@ def load(name):
         "worktree_init_cmd": str(spec.get("worktree_init_cmd") or ""),
         "verify_cmd": str(spec["verify_cmd"]),
         "check_cmd": str(check.get("cmd") or spec["verify_cmd"]),
+        # The same three for macOS and Linux, where a template has them. Empty
+        # means the command above is used there too.
+        "worktree_init_cmd_posix": str(spec.get("worktree_init_cmd_posix") or ""),
+        "verify_cmd_posix": str(spec.get("verify_cmd_posix") or ""),
+        "check_cmd_posix": str(check.get("cmd_posix") or spec.get("verify_cmd_posix") or ""),
         "check_timeout_minutes": int(check.get("timeout_minutes") or 15),
         "check_commit_new_files": str(check.get("commit_new_files") or ""),
         "text_suffixes": [str(s).lower() for s in spec.get("text_suffixes") or []],
@@ -147,7 +152,8 @@ if __name__ == "__main__":
         try:
             e = load(n)
             row = {"engine": n, "title": e["title"], "summary": e["summary"], "needs": e["needs"],
-                   "verify_cmd": e["verify_cmd"], "worktree_init_cmd": e["worktree_init_cmd"]}
+                   "verify_cmd": e["verify_cmd"], "worktree_init_cmd": e["worktree_init_cmd"],
+                   "verify_cmd_posix": e["verify_cmd_posix"], "worktree_init_cmd_posix": e["worktree_init_cmd_posix"]}
         except ValueError:
             row = {"engine": n}
         row["problems"] = bad

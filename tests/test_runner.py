@@ -13,6 +13,7 @@ the Coder, its submit wakes QA, and the merge wakes the Producer.
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -384,28 +385,193 @@ def main():
         check(run(["git", "status", "--porcelain"], repo).stdout.strip() == ""
               and cfg["protected_paths"] == ["tasks/", "tools/studio/"] and cfg["lock_path"] == str(root / "coding.lock"),
               "that change is committed, and nothing else in the gate's settings moved")
-        timers = (team_path.parent / "timers.cmd").read_text(encoding="utf-8")
-        check(timers.count("schtasks /Create") == 4 and out["timers"]["count"] == 4
-              and '"Agent Game Studio\\dry-run coder work the queue" /SC MINUTE /MO 60' in timers
-              and '"Agent Game Studio\\dry-run producer daily digest" /SC DAILY /ST 08:30' in timers
-              and '"Agent Game Studio\\dry-run qa review" /SC MINUTE /MO 60' in timers
-              and '--role producer --routine \\"after a task\\"' in timers and "playtester" not in timers,
-              "timers.cmd has one Task Scheduler line per routine of the active roles, and is not run")
-        old_timer = ('schtasks /Query /TN "StudioKit\\dry-run coder work the queue" >nul 2>&1 '
-                     '&& schtasks /Delete /F /TN "StudioKit\\dry-run coder work the queue"')
-        check(timers.count('schtasks /Delete /F /TN "StudioKit\\') == 4 and old_timer in timers
-              and timers.rindex("schtasks /Delete") < timers.index("schtasks /Create"),
-              "timers.cmd first takes away the timers an older kit made under its old name")
-        removal = (team_path.parent / "remove-timers.cmd").read_text(encoding="utf-8")
-        check(removal.count('schtasks /Delete /F /TN "Agent Game Studio\\') == 4
-              and 'schtasks /Delete /F /TN "Agent Game Studio\\dry-run qa review"\n' in removal,
-              "remove-timers.cmd takes the same timers away")
-        check(removal.count('schtasks /Delete /F /TN "StudioKit\\') == 4 and old_timer in removal
-              and removal.count("schtasks /Delete") == 8,
-              "and the ones under the old name, asked for first so a missing one says nothing")
-        check(removal.rindex('"StudioKit\\') < removal.index('"Agent Game Studio\\')
-              and removal.rstrip().splitlines()[-1].startswith('schtasks /Delete /F /TN "Agent Game Studio\\'),
-              "the old ones go first, so the file ends on the result of the game's own timers")
+        if sys.platform == "win32":
+            timers = (team_path.parent / "timers.cmd").read_text(encoding="utf-8")
+            check(timers.count("schtasks /Create") == 4 and out["timers"]["count"] == 4
+                  and '"Agent Game Studio\\dry-run coder work the queue" /SC MINUTE /MO 60' in timers
+                  and '"Agent Game Studio\\dry-run producer daily digest" /SC DAILY /ST 08:30' in timers
+                  and '"Agent Game Studio\\dry-run qa review" /SC MINUTE /MO 60' in timers
+                  and '--role producer --routine \\"after a task\\"' in timers and "playtester" not in timers,
+                  "timers.cmd has one Task Scheduler line per routine of the active roles, and is not run")
+            old_timer = ('schtasks /Query /TN "StudioKit\\dry-run coder work the queue" >nul 2>&1 '
+                         '&& schtasks /Delete /F /TN "StudioKit\\dry-run coder work the queue"')
+            check(timers.count('schtasks /Delete /F /TN "StudioKit\\') == 4 and old_timer in timers
+                  and timers.rindex("schtasks /Delete") < timers.index("schtasks /Create"),
+                  "timers.cmd first takes away the timers an older kit made under its old name")
+            removal = (team_path.parent / "remove-timers.cmd").read_text(encoding="utf-8")
+            check(removal.count('schtasks /Delete /F /TN "Agent Game Studio\\') == 4
+                  and 'schtasks /Delete /F /TN "Agent Game Studio\\dry-run qa review"\n' in removal,
+                  "remove-timers.cmd takes the same timers away")
+            check(removal.count('schtasks /Delete /F /TN "StudioKit\\') == 4 and old_timer in removal
+                  and removal.count("schtasks /Delete") == 8,
+                  "and the ones under the old name, asked for first so a missing one says nothing")
+            check(removal.rindex('"StudioKit\\') < removal.index('"Agent Game Studio\\')
+                  and removal.rstrip().splitlines()[-1].startswith('schtasks /Delete /F /TN "Agent Game Studio\\'),
+                  "the old ones go first, so the file ends on the result of the game's own timers")
+        else:
+            import setup_team
+            timers_sh = team_path.parent / "timers.sh"
+            wrapper = team_path.parent / "timed-run.sh"
+            timers = timers_sh.read_text(encoding="utf-8")
+            lines = [ln for ln in timers.splitlines() if " --routine " in ln]
+
+            def line_for(role, routine, when):
+                return any(ln == f"{when} /bin/sh {shlex.quote(str(wrapper))} --role {role} "
+                                 f"--routine {shlex.quote(routine)} >/dev/null 2>&1" for ln in lines)
+            check(len(lines) == 4 and out["timers"]["count"] == 4 and out["timers"]["file"] == str(timers_sh)
+                  and line_for("coder", "work the queue", "0 * * * *") and line_for("producer", "daily digest", "30 8 * * *")
+                  and line_for("qa", "review", "0 * * * *") and line_for("producer", "after a task", "0 * * * *")
+                  and "playtester" not in timers and "schtasks" not in timers
+                  and not (team_path.parent / "timers.cmd").exists(),
+                  f"timers.sh has one crontab line per routine of the active roles, and is not run: {lines[:1]}")
+            check(all(os.access(team_path.parent / n, os.X_OK) for n in ("timers.sh", "remove-timers.sh", "timed-run.sh")),
+                  "timers.sh, remove-timers.sh and timed-run.sh are programs")
+            wrapped = wrapper.read_text(encoding="utf-8")
+            check("PATH=" not in timers and f"PATH={shlex.quote(os.environ.get('PATH', ''))}\nexport PATH\n" in wrapped
+                  and wrapped.rstrip().endswith(f"exec {setup_team.runner_command('dry-run')} \"$@\"") and max(len(ln) for ln in lines) < 900,
+                  "the PATH is in timed-run.sh, not on each crontab line, so a long PATH cannot make a line cron refuses")
+            # A stand-in for crontab, so the test never touches the real one.
+            fake, tab = root / "fake-bin", root / "crontab.txt"
+            fake.mkdir()
+            (fake / "crontab").write_text(
+                f'#!/bin/sh\nTAB="{tab}"\ncase "$1" in\n  -l) [ -f "$TAB" ] || exit 1; cat "$TAB" ;;\n'
+                '  -r) rm -f "$TAB" ;;\n  -) cat > "$TAB" ;;\n  *) exit 2 ;;\nesac\n', encoding="utf-8")
+            os.chmod(fake / "crontab", 0o755)
+            cron_env = dict(os.environ, PATH=str(fake) + os.pathsep + os.environ.get("PATH", ""))
+            remove_sh_path = team_path.parent / "remove-timers.sh"
+            mine = "15 3 * * * echo 100% mine\n\n# a note of my own\n"
+            after = "0 0 * * * echo after the block\n"
+            tab.write_text(mine, encoding="utf-8")
+            first = run(["sh", timers_sh], root, env=cron_env)
+            once = tab.read_text(encoding="utf-8")
+            second = run(["sh", timers_sh], root, env=cron_env)
+            twice = tab.read_text(encoding="utf-8")
+            check(first.returncode == 0 and "4 timers" in first.stdout and once.startswith(mine)
+                  and all(ln in once for ln in lines) and once.count("# >>> Agent Game Studio: dry-run") == 1,
+                  f"timers.sh adds its lines to the crontab and keeps what was there: {first.stdout}{first.stderr}")
+            check(second.returncode == 0 and twice == once, "run again, it replaces its own lines and adds nothing twice")
+            tab.write_text(once + after, encoding="utf-8")
+            third = run(["sh", timers_sh], root, env=cron_env)
+            moved = tab.read_text(encoding="utf-8")
+            check(third.returncode == 0 and moved.startswith(mine + after) and moved.count("# >>> Agent Game Studio: dry-run") == 1
+                  and moved.rstrip().endswith("# <<< Agent Game Studio: dry-run"),
+                  "a line the user added after the block is kept when timers.sh runs again")
+            r = run(["sh", remove_sh_path], root, env=cron_env)
+            check(r.returncode == 0 and tab.read_text(encoding="utf-8") == mine + after,
+                  f"remove-timers.sh takes its lines out and leaves the rest as it was: {r.stdout}{r.stderr}")
+            r = run(["sh", remove_sh_path], root, env=cron_env)
+            check(r.returncode == 0 and "No timers" in r.stdout and tab.read_text(encoding="utf-8") == mine + after,
+                  "run again with no timers there, remove-timers.sh says so and changes nothing")
+            # Another game's block, and one whose slug only starts the same, are somebody else's lines.
+            theirs = ("# >>> Agent Game Studio: dry-run-two (made by setup_team.py, changed by timers.sh)\n"
+                      "0 5 * * * echo theirs\n# <<< Agent Game Studio: dry-run-two\n")
+            tab.write_text(theirs + mine, encoding="utf-8")
+            run(["sh", timers_sh], root, env=cron_env)
+            r = run(["sh", remove_sh_path], root, env=cron_env)
+            check(r.returncode == 0 and tab.read_text(encoding="utf-8") == theirs + mine,
+                  "another game's timers in the same crontab are left alone")
+            # One marker was deleted by hand: there is no telling which lines were the game's.
+            no_last = mine + "# >>> Agent Game Studio: dry-run (made by setup_team.py, changed by timers.sh)\n" + lines[0] + "\n" + after
+            no_first = mine + lines[0] + "\n# <<< Agent Game Studio: dry-run\n" + after
+            # A first marker, the user's own line, then a whole block.
+            twice_begun = no_last + once[len(mine):]
+            for which, half in (("last", no_last), ("first", no_first), ("last, with a whole block after it,", twice_begun)):
+                for script in (timers_sh, remove_sh_path):
+                    tab.write_text(half, encoding="utf-8")
+                    r = run(["sh", script], root, env=cron_env)
+                    check(r.returncode == 1 and "Nothing was changed" in r.stdout and tab.read_text(encoding="utf-8") == half,
+                          f"{script.name} changes nothing in a crontab whose {which} marker line is missing: "
+                          f"{r.returncode} {r.stdout}{r.stderr}")
+            # A crontab saved by a Windows editor: the block is still found, and not added a second time.
+            tab.write_bytes(once.replace("\n", "\r\n").encode("utf-8"))
+            r = run(["sh", timers_sh], root, env=cron_env)
+            crlf = tab.read_text(encoding="utf-8")
+            check(r.returncode == 0 and crlf.count("# >>> Agent Game Studio: dry-run") == 1
+                  and crlf.count("--role coder --routine") == 1, "a block with Windows line endings is replaced, not doubled")
+            tab.unlink()
+            run(["sh", timers_sh], root, env=cron_env)
+            only = tab.read_text(encoding="utf-8")
+            r = run(["sh", remove_sh_path], root, env=cron_env)
+            check(only.startswith("# >>> Agent Game Studio: dry-run") and r.returncode == 0 and not tab.exists(),
+                  "with no crontab before, timers.sh makes one, and remove-timers.sh leaves none behind")
+            r = run(["sh", remove_sh_path], root, env=cron_env)
+            check(r.returncode == 0 and "no crontab" in r.stdout and not tab.exists(),
+                  "with no crontab at all, remove-timers.sh says so and makes none")
+        import setup_team
+        if sys.platform != "win32":
+            kit_was = setup_team.KIT
+            try:
+                setup_team.KIT = Path("/somewhere/a kit's \"own\" $HOME")
+                woke = shlex.split(setup_team.runner_command("g"))
+            finally:
+                setup_team.KIT = kit_was
+            check(woke == ["python3", str(Path("/somewhere/a kit's \"own\" $HOME") / "tools" / "runner" / "run_role.py"), "--game", "g"],
+                  f"the runner's command line keeps a kit path whole, whatever characters it has: {woke}")
+            r = run(["sh", KIT / "inbox.sh"], root, env=dict(os.environ, STUDIO_PYTHON=str(root / "no such python3")))
+            check(r.returncode == 1 and "check STUDIO_PYTHON" in r.stdout,
+                  f"inbox.sh says so when the Python it is given is not there, and starts nothing: {r.returncode} {r.stdout}")
+            # One crontab line, run the way cron runs it: with no environment, through sh,
+            # after cron has turned \% back into %. python3 is a stand-in that writes down
+            # what it was given. The folders have every character a shell could trip on.
+            odd = root / "odd it's \"here\" $HOME 100%"
+            bin_dir = odd / "bin"
+            bin_dir.mkdir(parents=True)
+            seen = odd / "seen.txt"
+            (bin_dir / "python3").write_text(
+                '#!/bin/sh\n{ for a in "$@"; do printf \'arg=%s\\n\' "$a"; done\n'
+                'printf \'godot=%s\\nmine=%s\\nkey=%s\\nconfig=%s\\n\' "$GODOT_DIR" "$MINE" "$A_KEY" "$STUDIO_KIT_CONFIG"; } > "$SEEN"\n',
+                encoding="utf-8")
+            os.chmod(bin_dir / "python3", 0o755)
+            godot_dir = str(odd / "godot's \"dir\" $(id)")
+            was = {"PATH": f"{bin_dir}:/usr/bin:/bin", "GODOT_DIR": godot_dir, "A_KEY": "never written", "STUDIO_KIT_CONFIG": "kit.local.json"}
+            odd_wrapper = odd / "timed-run.sh"
+            text = setup_team.cron_wrapper("Odd\nGame", "dry-run", was)
+            odd_wrapper.write_text(text, encoding="utf-8")
+            (odd / "timed-env.sh").write_text(f"export MINE='from timed-env.sh'\nexport SEEN={shlex.quote(str(seen))}\n", encoding="utf-8")
+            odd_team = {"roles": [{"role": "coder", "active": True, "routines": [
+                {"name": "dry-run: work the 100% 'queue'", "schedule": {"kind": "interval", "amount": 60, "unit": "minutes"}}]}]}
+            odd_lines, odd_warnings = setup_team.cron_timers(odd_team, "dry-run", odd_wrapper)
+            command = odd_lines[0].split(" ", 5)[5]
+            check(len(odd_lines) == 1 and "%" not in command.replace("\\%", "") and any("%" in w for w in odd_warnings),
+                  f"a % in a crontab line is written \\%, with a warning, since a bare one ends the command: {odd_lines}")
+            r = subprocess.run(["env", "-i", "/bin/sh", "-c", command.replace("\\%", "%")], cwd=str(root), capture_output=True, text=True)
+            got = seen.read_text(encoding="utf-8").splitlines() if seen.exists() else []
+            check(r.returncode == 0 and got[:7] == [f"arg={KIT / 'tools' / 'runner' / 'run_role.py'}", "arg=--game", "arg=dry-run",
+                                                    "arg=--role", "arg=coder", "arg=--routine", "arg=work the 100% 'queue'"]
+                  and len([g for g in got if g.startswith("arg=")]) == 7,
+                  f"a crontab line run with no environment starts the runner with each argument whole: {r.returncode} {got[:8]} {r.stderr[-200:]}")
+            check(f"godot={godot_dir}" in got and "mine=from timed-env.sh" in got and "key=" in got
+                  and f"config={Path('kit.local.json').resolve()}" in got and "never written" not in text and "A_KEY" not in text,
+                  f"the run gets Godot's folder and the settings file from timed-run.sh, and anything else from timed-env.sh. "
+                  f"A key in the environment is not written to the file: {got[7:]}")
+            check("\n# Starts one timed run for Odd Game." in text and text.startswith("#!/bin/sh\n") and "\r" not in text,
+                  "timed-run.sh is sh, and a game's name cannot add a line to it")
+        long_wrapper = "/home/someone/" + "a-long-folder-name/" * 60 + "timed-run.sh"
+        long_lines, long_warnings = setup_team.cron_timers(
+            {"roles": [{"role": "qa", "active": True, "routines": [{"name": "g: review", "schedule": {"kind": "daily"}}]}]}, "g", long_wrapper)
+        check(len(long_lines) == 1 and any("about 1,000" in w for w in long_warnings)
+              and setup_team.cron_timers({"roles": [{"role": "qa", "active": True, "routines": [
+                  {"name": "g: review", "schedule": {"kind": "daily"}}]}]}, "g", "/t/timed-run.sh")[1] == [],
+              "a crontab line too long for cron is warned about, and a usual one is not")
+        bad = run_json([PY, SETUP, "--name", "Dry Run", "--slug", "dry run$(id)", "--repo", repo])
+        check(bad.get("ok") is False and "lowercase words joined by hyphens" in bad.get("message", "")
+              and not (shared / "dry run$(id)").exists(),
+              "setup_team.py refuses a slug that is not lowercase words and hyphens, and makes no folder for it")
+        whens = {(60, "minutes"): ("0 * * * *", False), (15, "minutes"): ("*/15 * * * *", False),
+                 (45, "minutes"): ("*/30 * * * *", True), (90, "minutes"): ("0 * * * *", True),
+                 (4, "hours"): ("0 */4 * * *", False), (24, "hours"): ("0 0 * * *", False), (1, "minutes"): ("* * * * *", False)}
+        got = {k: setup_team.cron_when({"schedule": {"kind": "interval", "amount": k[0], "unit": k[1]}}) for k in whens}
+        check(all(got[k][0] == want and bool(got[k][1]) == warned for k, (want, warned) in whens.items()),
+              f"an interval becomes a cron schedule, with a warning where cron has none that fits: {got}")
+        check(setup_team.cron_when({"schedule": {"kind": "weekly", "weekday": "saturday", "time": "07:00"}}) == ("0 7 * * 6", None)
+              and setup_team.cron_when({"schedule": {"kind": "daily", "time": "08:30"}}) == ("30 8 * * *", None)
+              and setup_team.cron_when({"schedule": {"kind": "linked"}, "fallback_schedule": {"kind": "daily", "time": "9:05"}})
+              == ("5 9 * * *", None) and setup_team.cron_when({"schedule": {"kind": "manual"}}) is None,
+              "daily and weekly schedules become cron ones, a linked routine uses its safety net, and no schedule means no timer")
+        make_sh, remove_sh = setup_team.cron_scripts("Dry\nRun", "dry-run", ["0 * * * * PATH='/a b:/c' run \\% x"])
+        check("\n# cron timers for Dry Run." in make_sh and "STUDIO_CRON" in make_sh and "\r" not in make_sh + remove_sh
+              and make_sh.startswith("#!/bin/sh\n") and remove_sh.startswith("#!/bin/sh\n") and "crontab -r" in remove_sh,
+              "the two scripts are sh, with sh's line endings, and a game's name cannot add a line to them")
         ws = shared / "dry-run" / "workspaces"
         rendered = (team_path.parent / "coder" / "AGENTS.md").read_text(encoding="utf-8")
         check((ws / "coder" / "AGENTS.md").read_text(encoding="utf-8") == rendered
@@ -630,7 +796,7 @@ def main():
             check(made2.get("ok") and made2.get("engine") == "python" and out.get("ok")
                   and json.loads(team2.read_text(encoding="utf-8")).get("engine") == "python"
                   and cfg2["engine"] == "python" and "--game plain-game" in cfg2["wake_command"]
-                  and "run.cmd test" in cfg2["verify_cmd"],
+                  and cfg2["verify_cmd"] == {"windows": ".\\run.cmd test", "posix": "./run.sh test"},
                   "setup_team.py sets up a game made with --engine python, and leaves its engine and its check alone")
             notes = (KIT / "scaffold" / "engines" / "python" / "roles" / "coder.md").read_text(encoding="utf-8")
             rules = (shared / "plain-game" / "workspaces" / "coder" / "AGENTS.md").read_text(encoding="utf-8")

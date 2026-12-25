@@ -20,7 +20,9 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-GODOT_CONSOLE_NAME = "Godot_v4.7-stable_win64_console.exe"
+# The name Godot 4.7 is downloaded under, inside GODOT_DIR.
+GODOT_CONSOLE_NAME = {"win32": "Godot_v4.7-stable_win64_console.exe",
+                      "darwin": "Godot.app/Contents/MacOS/Godot"}.get(sys.platform, "Godot_v4.7-stable_linux.x86_64")
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 ERROR_MARKERS = ("SCRIPT ERROR:", "Parse Error:", "Failed to load script")
 # The scene's script never ran, so nothing will ever quit the process.
@@ -32,13 +34,14 @@ FATAL_GRACE = 3.0
 
 def godot():
     """The console Godot binary: GODOT_CONSOLE, else the one inside GODOT_DIR.
-    run.cmd sets GODOT_CONSOLE before it calls this script."""
-    exe = os.environ.get("GODOT_CONSOLE")
+    The launcher (run.cmd, or run.sh on macOS and Linux) sets GODOT_CONSOLE
+    before it calls this script. Off Windows, GODOT names the same program."""
+    exe = os.environ.get("GODOT_CONSOLE") or (os.environ.get("GODOT") if sys.platform != "win32" else None)
     if not exe and os.environ.get("GODOT_DIR"):
         exe = str(Path(os.environ["GODOT_DIR"]) / GODOT_CONSOLE_NAME)
     if not exe:
         sys.exit("Godot is not set up: set GODOT_DIR (the folder holding Godot 4.7's executables) "
-                 "or GODOT_CONSOLE. See run.cmd.")
+                 "or GODOT_CONSOLE. See run.cmd, or run.sh on macOS and Linux.")
     return exe
 
 

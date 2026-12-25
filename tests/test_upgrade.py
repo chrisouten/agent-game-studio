@@ -72,10 +72,13 @@ def head(repo):
     return git(repo, "rev-parse", "HEAD").stdout.strip()
 
 
-def by_hand(repo, message):
-    """A commit to the game's base branch the way a person makes one."""
+def by_hand(repo, message, broken_pre_commit=False):
+    """A commit to the game's base branch the way a person makes one.
+    broken_pre_commit: the commit is of a pre-commit hook that cannot run, so
+    git is told not to start it. Away from Windows, sh cannot read a hook saved
+    with Windows line endings."""
     git(repo, "add", "-A", gate=True)
-    r = git(repo, "commit", "-q", "-m", message, gate=True)
+    r = git(repo, "commit", "-q", *(["--no-verify"] if broken_pre_commit else []), "-m", message, gate=True)
     if r.returncode != 0:  # a result like any other: the checks after it say what went wrong
         check(False, f"the test's own commit ({message}) was not made: {(r.stdout + r.stderr).strip()[:200]}")
 
@@ -225,7 +228,7 @@ def main():
         print("== a file that was changed in the game")
         (repo / PRE_COMMIT).write_bytes(norm(repo / PRE_COMMIT).replace(b"\n", b"\r\n")
                                         + b"# A line somebody added in the game.\r\n")
-        by_hand(repo, "a hook edited in the game, and saved with the wrong line endings")
+        by_hand(repo, "a hook edited in the game, and saved with the wrong line endings", broken_pre_commit=True)
         before, edited = head(repo), (repo / PRE_COMMIT).read_bytes()
         code, out = upgrade(repo)
         f = state_of(out, PRE_COMMIT)
@@ -272,7 +275,7 @@ def main():
         check(code == 0 and mode(repo, REF_HOOK) == ["100755"] and clean(repo), f"and --apply has git track it: {out.get('message')}")
 
         print("== the settings file")
-        gone = ("qa_max_rounds", "wake_command", "lock_path")
+        gone = ("qa_max_rounds", "wake_command", "lock_path", "worktree_init_cmd")
 
         def older(lines):
             kept = [ln for ln in lines if not ln.strip().startswith(tuple(f'"{k}"' for k in gone))]
@@ -283,20 +286,22 @@ def main():
         set_config(repo, older, "settings from an older kit, with the game's own values")
         was = (repo / CONFIG).read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n")
         code, out = upgrade(repo)
-        check(out["config"]["add"] == {"qa_max_rounds": 2, "wake_command": ""} and "slug" in out["config"]["cannot_add"].get("lock_path", "")
+        both_forms = {"windows": "", "posix": ""}  # the python template has no such command, in either form
+        check(out["config"]["add"] == {"qa_max_rounds": 2, "wake_command": "", "worktree_init_cmd": both_forms} and "slug" in out["config"]["cannot_add"].get("lock_path", "")
               and out["config"]["only_in_game"] == ["wake"], f"the report lists what would be added and what cannot be: {out['config']}")
         code, bad = upgrade(repo, "--apply", "--slug", "Upgrade Me")
         check(code == 1 and "is not a slug" in bad.get("message", "") and clean(repo), f"a slug that is not one is refused: {bad.get('message')}")
         code, out = upgrade(repo, "--apply", "--slug", "upgrade-me")
         cfg = config(repo)
-        check(code == 0 and cfg["qa_max_rounds"] == 2 and cfg["wake_command"] == "" and cfg["lock_path"] == "~/.studio-upgrade-me.lock",
-              f"--apply adds the missing keys with the kit's values: {out.get('message')}")
+        check(code == 0 and cfg["qa_max_rounds"] == 2 and cfg["wake_command"] == "" and cfg["lock_path"] == "~/.studio-upgrade-me.lock"
+              and cfg["worktree_init_cmd"] == both_forms and "{{" not in (repo / CONFIG).read_text(encoding="utf-8"),
+              f"--apply adds the missing keys with the kit's values, a command in both its forms: {out.get('message')}")
         check(cfg["timeout_minutes"] == 45 and cfg["wake"] == {"coder": {"agent": "Our Own Coder"}} and cfg["project_name"] == "Upgrade Me",
               "the game's own values and its own key are kept")
         now = (repo / CONFIG).read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n")
         rest = iter(now)
-        check(len(now) == len(was) + 3 and all(any(ln == other for other in rest) for ln in was) and clean(repo),
-              "every line the file had is still there, in order, with three new ones")
+        check(len(now) == len(was) + 4 and all(any(ln == other for other in rest) for ln in was) and clean(repo),
+              "every line the file had is still there, in order, with four new ones")
         template = list(json.loads((TOY / "scaffold/common" / CONFIG).read_text(encoding="utf-8")))
         mine = [k for k in config(repo) if k in template]
         check(mine == [k for k in template if k in mine], "and the new keys sit where the kit's template has them")

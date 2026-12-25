@@ -410,8 +410,34 @@ def make_worktree(cfg, slug):
     return wt, branch
 
 
+def platform_cmd(cfg, key):
+    """One of the game's own commands, as this computer runs it. The setting
+    is one command for every computer, or two: {"windows": ..., "posix": ...},
+    where posix is macOS and Linux. A game has two because its launcher is
+    run.cmd on Windows and run.sh elsewhere. Where the form for this computer
+    is empty or left out, the other one is used, so a command is never skipped
+    for having only one form. "" means there is no command. None means the
+    setting is neither shape, such as a misspelt key: the caller must not read
+    that as "no command", or a typing mistake would turn the tests off."""
+    value = cfg.get(key, "")
+    if isinstance(value, dict):
+        if not value or set(value) - {"windows", "posix"}:
+            return None
+        mine, other = ("windows", "posix") if os.name == "nt" else ("posix", "windows")
+        value = value.get(mine) or value.get(other)
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else None
+
+
+BAD_CMD = 'in tools/studio/studio.config.json must be one command, or {"windows": "...", "posix": "..."}'
+
+
 def run_worktree_init(cfg, wt):
-    cmd = cfg.get("worktree_init_cmd", "")
+    cmd = platform_cmd(cfg, "worktree_init_cmd")
+    if cmd is None:
+        log(f'WARN: worktree init not run: "worktree_init_cmd" {BAD_CMD}')
+        return f'worktree init not run: "worktree_init_cmd" {BAD_CMD}'
     if not cmd:
         return ""
     try:
@@ -453,7 +479,9 @@ def changed_paths(cfg, wt):
 # ------------------------------------------------------------------- verification
 def run_verification(cfg, wt):
     """Returns (ok, note)."""
-    cmd = cfg.get("verify_cmd", "")
+    cmd = platform_cmd(cfg, "verify_cmd")
+    if cmd is None:
+        return False, f'verification could not run: "verify_cmd" {BAD_CMD}'
     if not cmd:
         return True, "verification disabled"
     mins = float(cfg.get("verify_timeout_minutes", 20))

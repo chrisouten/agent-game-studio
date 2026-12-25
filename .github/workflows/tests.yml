@@ -10,9 +10,14 @@ permissions:
 
 jobs:
   gate:
-    # The kit is Windows-first (run.cmd, py launcher, task worktrees), so the
-    # dry run is checked where it is used.
-    runs-on: windows-latest
+    # The kit is Windows-first, and that is where it is used most. The same
+    # dry runs are checked on Linux and macOS, where the launchers are run.sh
+    # and the timers are cron's.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -41,11 +46,16 @@ jobs:
         run: python tests/test_upgrade.py
       - name: Role files render for the default provider
         run: python render_roles.py --name "Example Game" --slug example-game --repo example-repo --out "${{ runner.temp }}/team" --studio
-      - name: A plain Python game is made and runs its own tests, with no engine installed
+      - name: A plain Python game is made and runs its own tests, with no engine installed (Windows)
+        if: runner.os == 'Windows'
         # The game's launcher starts Python through the py launcher unless
         # STUDIO_PYTHON names one. Here it is the Python set up above.
         env:
           STUDIO_PYTHON: ${{ env.pythonLocation }}\python.exe
+        run: python new_game.py ci-demo --name "CI Demo" --engine python --dest "${{ runner.temp }}/games"
+      - name: A plain Python game is made and runs its own tests, with no engine installed (Linux and macOS)
+        if: runner.os != 'Windows'
+        # run.sh starts python3 from PATH, which is the Python set up above.
         run: python new_game.py ci-demo --name "CI Demo" --engine python --dest "${{ runner.temp }}/games"
 
   scan:

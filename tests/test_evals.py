@@ -212,7 +212,7 @@ def unit_checks():
         forms = evallib.spellings(full)
         given = next((f for f in forms if "~" in Path(f).name and "\\\\" not in f and "/" not in f), str(full))
         rules = "\n".join(f"Your worktrees are in {f}-worktrees and the kit is {k}." for f, k in
-                          ((str(full), str(full / "kit")), (str(full).replace("\\", "/"), given + "\\kit")))
+                          ((str(full), str(full / "kit")), (str(full).replace("\\", "/"), given + os.sep + "kit")))
         folded = evallib.fold_paths(rules, Path(given) / "kit", Path(given))
         check(folded == "\n".join(["Your worktrees are in <sandbox>-worktrees and the kit is <kit>."] * 2),
               f"a sandbox's folder is taken out of the fingerprint however it is written: {folded!r}")

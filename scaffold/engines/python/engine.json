@@ -6,6 +6,7 @@
   "playtest_cmd": "run.cmd playtest",
   "worktree_init_cmd": "",
   "verify_cmd": ".\\run.cmd test",
+  "verify_cmd_posix": "./run.sh test",
   "check": {
     "cmd": ".\\run.cmd test",
     "timeout_minutes": 5

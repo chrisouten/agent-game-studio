@@ -22,9 +22,10 @@ skipped is code in the gate, because an agent can forget an instruction.
 
 The kit was built on one setup and expects it:
 
-- **Windows.** The launchers are `.cmd` files and the paths use backslashes.
-  The gate itself is plain Python and may run elsewhere, but nothing else has
-  been tried on macOS or Linux.
+- **Windows.** The kit was built there, and this page writes its commands
+  the Windows way. The kit's own programs also run on macOS and Linux, but
+  the role files do not yet give agents the commands for those systems. See
+  [macOS and Linux](#macos-and-linux) for what is checked there.
 - **A game engine, or none.** Every game starts from an engine template. The
   kit has two. `godot` is a Godot 4.7 project in GDScript, and is the template
   the kit was first built for. `python` is a headless game in plain Python,
@@ -71,7 +72,7 @@ merge with real agents, and lists what that run used.
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
 | `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
-| `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
+| `inbox.cmd`, `inbox.sh`, `inbox/` | Your inbox: one local page with every game's questions (below). |
 | `quickstart/` | A walkthrough of one task from brief to merge, with a sample pitch and a sample first brief. |
 | `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, takes a real task through the gate in the plain Python one, and checks the quickstart's commands and sample brief. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. `test_records.py` checks the list of games and the shared quota, with many programs writing at once. `test_upgrade.py` checks `upgrade_game.py` on a game with an older gate. |
 | `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). Past runs are in [`evals/HISTORY.md`](evals/HISTORY.md). |
@@ -174,7 +175,7 @@ A `godot` game also gets, from `scaffold/engines/godot/files/`:
 | Path | Notes |
 |---|---|
 | `project.godot`, `scenes/`, `scripts/` | A Godot 4.7 project with a placeholder main scene and `scripts/core/seeded_rng.gd`. |
-| `run.cmd` | The launcher: play, editor, import, test, shot, playtest. It finds Godot through `GODOT_DIR`. |
+| `run.cmd`, `run.sh` | The launcher: play, editor, import, test, shot, playtest. It finds Godot through `GODOT_DIR`. `run.sh` is for macOS and Linux. |
 | `tools/test_runner.py`, `tests/test_util.gd` | Runs every `tests/*Test.tscn` headless, with a timeout per scene. |
 | `tools/capture/` | `run.cmd shot`: render a scene in a real window and save a PNG. |
 
@@ -184,7 +185,7 @@ A `python` game gets instead, from `scaffold/engines/python/files/`:
 |---|---|
 | `game/core/` | Where the rules go. `seeded_rng.py` is the one source of randomness. `policy.py` is the one place a player decision goes through, with a bot that picks any legal option by seed. |
 | `game/main.py` | A placeholder front end. |
-| `run.cmd` | The launcher: play, test, playtest. It needs only Python, which it starts through the `py` launcher. Set `STUDIO_PYTHON` to a `python.exe` on a computer with no launcher. |
+| `run.cmd`, `run.sh` | The launcher: play, test, playtest. `run.sh` is for macOS and Linux. It needs only Python, which `run.cmd` starts through the `py` launcher. Set `STUDIO_PYTHON` to a `python.exe` on a computer with no launcher. |
 | `tools/test_runner.py`, `tests/test_smoke.py` | Runs every `tests/test_*.py` with `unittest`, each file in its own process with a timeout. |
 
 ## Engine templates
@@ -651,12 +652,99 @@ Art and Audio role is idle until you hand it a brief.
 - Paid image generation is counted. `gen_image.py` refuses past 25 paid
   images in 24 hours until you approve more.
 
+## macOS and Linux
+
+The kit's own programs run on macOS and Linux: the gate, `new_game.py`, the
+runner, the inbox, the records, the security scan and `upgrade_game.py`.
+Every dry run passes on GitHub's Linux and macOS machines on each change.
+
+Read this page's commands with these changes:
+
+| On Windows | On macOS and Linux |
+|---|---|
+| `py -3 <script>` | `python3 <script>` |
+| `run.cmd test` in a game | `./run.sh test` |
+| `inbox.cmd` | `./inbox.sh` |
+| `timers.cmd`, `remove-timers.cmd` | `timers.sh`, `remove-timers.sh` |
+| `setx GODOT_DIR "<folder>"` | `export GODOT_DIR="<folder>"` in your shell's startup file |
+| `tools\studio\studio_task.py` | `tools/studio/studio_task.py` |
+
+- **Launchers.** A new game has `run.sh` beside `run.cmd`. Its settings give
+  each of the gate's two commands in both forms,
+  `{"windows": ".\\run.cmd test", "posix": "./run.sh test"}`, and the gate
+  runs the one for the computer it is on. So one game works on either kind of
+  computer. `run.sh` starts `python3` from your PATH. Set `STUDIO_PYTHON` to
+  use another one.
+- **Godot.** `run.sh` looks in `GODOT_DIR` for `Godot_v4.7-stable_linux.x86_64`
+  on Linux and `Godot.app` on macOS. Set `GODOT` to the program itself if
+  yours has another name.
+- **Timers.** They need cron installed and running. `setup_team.py` writes
+  three files in the team folder:
+  - `timers.sh` puts one line per routine in your crontab, between two marker
+    lines. `remove-timers.sh` takes them out. Every other line of your crontab
+    is kept as it is, apart from blank lines at its very end. If one of the
+    two marker lines has been deleted by hand, both scripts stop and change
+    nothing, and you take the game's lines out yourself with `crontab -e`.
+  - `timed-run.sh` is what each crontab line starts. Cron starts a program
+    with almost no environment and reads no shell startup file, so this file
+    holds your PATH, `GODOT_DIR`, `GODOT`, `GODOT_CONSOLE`, `STUDIO_PYTHON` and
+    `STUDIO_KIT_CONFIG` as they were when you ran `setup_team.py`. Run
+    `setup_team.py` again after you change one of them.
+  - Anything else a timed run needs goes in a file of your own,
+    `timed-env.sh`, in the same folder: one `export NAME=value` line each. A
+    key your agent reads from the environment is the usual case.
+    `setup_team.py` never writes or changes that file. `timed-run.sh` runs it
+    at the start of every timed run, so a mistake in it stops them all, and
+    cron shows no error. After you change it, try one run by hand:
+    `sh timed-run.sh --role coder --dry-run`. Save it with Unix line endings.
+  - Both files are in the game's shared folder, which every role can read and
+    write. So a role can read a key kept in `timed-env.sh`, and an agent you
+    keep in a sandbox could change what the next timed run starts. With the
+    example agent commands, which give an agent the run of your account, this
+    adds nothing new.
+
+  Cron cannot run every 45 or 90 minutes, so such an interval becomes the
+  next shorter one it can run (30 and 60), and `setup_team.py` says so.
+- **A game made before this.** It has no `run.sh`, and its settings name
+  `run.cmd` alone. To run it on macOS or Linux:
+  1. Bring its gate up to date: `python3 upgrade_game.py <repo> --apply`.
+     An older gate does not know a command can have two forms.
+  2. Copy `run.sh` from `scaffold/engines/<engine>/files/` into the game and
+     mark it as a program: `git add run.sh`, then
+     `git update-index --chmod=+x run.sh`.
+  3. In `tools/studio/studio.config.json`, give `verify_cmd` both forms, as
+     shown under Launchers. For a Godot game do the same for
+     `worktree_init_cmd`, with `import` in place of `test`.
+  4. Commit both files on the game's `main`, with `STUDIO_TASK=1` set
+     ([By hand](#by-hand)).
+
+What is not there yet, or not checked:
+
+- **Role files, skills and a game's own docs still speak Windows.** They tell
+  agents to run `py -3` and `run.cmd`, and write paths with backslashes. An
+  agent on macOS or Linux has to translate, and may get it wrong. Until that
+  is fixed, treat a team on those systems as untried.
+- **The Coder benchmark runs on Windows only.** `evals/run_eval.py` itself
+  runs on any of the three, but the one benchmark the kit has is a Godot game
+  whose commands name `run.cmd`.
+- **No real agent has run there.** Every check so far is a dry run with
+  stand-in agents.
+- **Godot has not been run there.** `run.sh` for the Godot template is
+  checked with a stand-in program in Godot's place.
+- **Cron has not fired a real timer.** The scripts are checked against a
+  stand-in for `crontab`, and one crontab line is run the way cron runs it.
+  On macOS, cron may need permission to read your folders before a timed run
+  can start (System Settings, Privacy and Security, Full Disk Access).
+- **A `run.sh` reached through a symbolic link to the file** takes the link's
+  folder for the game. A link to the game's folder works.
+
 ## By hand
 
 The hooks apply to you too. To commit to a game's `main` yourself:
 
     set STUDIO_TASK=1 && git commit ...        (cmd)
     $env:STUDIO_TASK=1; git commit ...         (PowerShell)
+    STUDIO_TASK=1 git commit ...               (macOS and Linux)
 
 If a merge or reset is refused by the hook, git has already changed the index
 and files. `git reset --hard HEAD` (with `STUDIO_TASK=1`) puts them back.

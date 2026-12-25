@@ -259,8 +259,10 @@ def template_fills(repo, cfg, slug):
         spec = engines.load(engine)
         fills["{{WORKTREE_INIT_CMD}}"] = spec["worktree_init_cmd"]
         fills["{{VERIFY_CMD}}"] = spec["verify_cmd"]
+        fills["{{WORKTREE_INIT_CMD_POSIX}}"] = spec["worktree_init_cmd_posix"]
+        fills["{{VERIFY_CMD_POSIX}}"] = spec["verify_cmd_posix"]
     except ValueError:
-        for key in ("{{WORKTREE_INIT_CMD}}", "{{VERIFY_CMD}}"):
+        for key in ("{{WORKTREE_INIT_CMD}}", "{{VERIFY_CMD}}", "{{WORKTREE_INIT_CMD_POSIX}}", "{{VERIFY_CMD_POSIX}}"):
             missing[key] = f'the kit has no engine template "{engine}" to take it from'
     return fills, missing
 
@@ -280,6 +282,14 @@ def filled(value, fills, missing):
             if why:
                 return None, why
             out.append(item)
+        return out, ""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            item, why = filled(item, fills, missing)
+            if why:
+                return None, why
+            out[key] = item
         return out, ""
     return value, ""
 
@@ -648,9 +658,10 @@ def roles_report(repo, cfg, kit, slug, name, agent_folders):
                        f'one. kit.local.json now says "{kit["harness"]}".')
     behind = sorted(set(differ))
     if behind:
-        again = (f'py -3 "{KIT / "tools" / "runner" / "setup_team.py"}" --name "{name}" --slug {slug} --repo "{repo}"'
+        py = "py -3" if os.name == "nt" else "python3"
+        again = (f'{py} "{KIT / "tools" / "runner" / "setup_team.py"}" --name "{name}" --slug {slug} --repo "{repo}"'
                  if harness in ("command", "none") else
-                 f'py -3 "{KIT / "render_roles.py"}" --name "{name}" --slug {slug} --repo "{repo}" '
+                 f'{py} "{KIT / "render_roles.py"}" --name "{name}" --slug {slug} --repo "{repo}" '
                  f'--out "{shared / "team"}" --harness {harness}')
         out["message"] = ("These roles have a copy that differs from what the kit renders now: "
                           + ", ".join(behind) + ".")

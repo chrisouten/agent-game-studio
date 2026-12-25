@@ -226,7 +226,10 @@ def main():
         for name in ("TASK_REPORT.md", "QA_VERDICT.json", "QA_NOTES.md"):
             check(not (g.repo / name).exists() and name not in g.git(["ls-files"]).stdout,
                   f"{name} must never reach main")
-        time.sleep(5)
+        # The holder looks at the lock file every few seconds, and not at all in its first ten.
+        deadline = time.monotonic() + 20
+        while pid_alive(holder) and time.monotonic() < deadline:
+            time.sleep(0.5)
         check(not pid_alive(holder), "the lock holder process exits once the lock is released")
 
         print("== questions, and the dependency is now met")
@@ -868,6 +871,35 @@ def main():
                     break
                 except Exception:
                     time.sleep(1)
+
+    print("== a game's command for this kind of computer")
+    sys.path.insert(0, str(KIT / "scaffold" / "common" / "tools" / "studio"))
+    import studio_task
+    both = {"verify_cmd": {"windows": ".\\run.cmd test", "posix": "./run.sh test"},
+            "worktree_init_cmd": {"windows": ".\\run.cmd import", "posix": ""}, "plain": "one for all",
+            "posix_only": {"posix": "make test"}, "none": {"windows": "", "posix": ""}, "null": None,
+            "misspelt": {"win": ".\\run.cmd test", "linux": "./run.sh test"}, "extra": {"windows": "a", "mac": "b"},
+            "empty": {}, "list": ["make", "test"]}
+    keys = ("verify_cmd", "worktree_init_cmd", "plain", "missing", "posix_only", "none", "null")
+    bad = ("misspelt", "extra", "empty", "list")
+    real = os.name
+    got, wrong, verdict = {}, {}, {}
+    try:
+        for system in ("nt", "posix"):
+            studio_task.os.name = system
+            got[system] = [studio_task.platform_cmd(both, key) for key in keys]
+            wrong[system] = [studio_task.platform_cmd(both, key) for key in bad]
+            verdict[system] = [studio_task.run_verification({"verify_cmd": both[key]}, Path(root))[0] for key in bad]
+    finally:
+        studio_task.os.name = real
+    check(got["nt"] == [".\\run.cmd test", ".\\run.cmd import", "one for all", "", "make test", "", ""],
+          f"on Windows the gate runs a command's Windows form, and the other where there is no Windows one: {got['nt']}")
+    check(got["posix"] == ["./run.sh test", ".\\run.cmd import", "one for all", "", "make test", "", ""],
+          f"elsewhere it runs the other form, and the Windows one where there is no other, so no command is skipped: {got['posix']}")
+    check(wrong == {"nt": [None] * 4, "posix": [None] * 4},
+          f"a setting that is neither one command nor the two forms is not read as a command: {wrong}")
+    check(verdict == {"nt": [False] * 4, "posix": [False] * 4},
+          f"and a submit with such a verify_cmd fails. It is not passed as 'verification disabled': {verdict}")
 
     print("\n" + "=" * 60)
     print(f"  {checks} checks, {len(failures)} failed")
