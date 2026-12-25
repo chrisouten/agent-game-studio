@@ -218,6 +218,20 @@ def godot_repo(repo):
     check(".godot/" in ignore and "tasks/**/*.import" in ignore and "captures/" in ignore, "godot: Godot's ignore rules are there")
     attrs = text_of(repo / ".gitattributes").splitlines()
     check("*.tscn text eol=lf" in attrs and "* text=auto" in attrs, "godot: Godot's line-ending rules are there")
+    if not WINDOWS:
+        check(git(repo, ["ls-files", "-s", "run.sh"]).stdout.startswith("100755"), "godot: run.sh is marked as a program")
+        env = {k: v for k, v in os.environ.items() if k not in ("GODOT", "GODOT_DIR", "GODOT_CONSOLE")}
+        r = run(["./run.sh", "playtest"], repo, env=env)
+        check(r.returncode == 1 and "Godot is not set up" in r.stdout,
+              f"godot: with no Godot set up run.sh stops with exit code 1 (got {r.returncode}: {r.stdout[-200:]}{r.stderr[-200:]})")
+        # A stand-in for Godot: the launcher only checks that the program it is given is there.
+        for name in ("GODOT", "GODOT_CONSOLE"):
+            r = run([str(repo / "run.sh"), "playtest", "--seeds", "1-3"], root, env=dict(env, **{name: sys.executable}))
+            check(r.returncode == 2 and "not built yet" in r.stdout and "Importing" not in r.stdout,
+                  f"godot: given {name}, run.sh says the playtest harness is not built and stops there, "
+                  f"with exit code 2 (got {r.returncode})")
+        r = run(["./run.sh", "playtest"], repo, env=dict(env, GODOT_DIR=str(root / "no godot here")))
+        check(r.returncode == 1 and "Godot not found" in r.stdout, "godot: a GODOT_DIR with no Godot in it stops run.sh")
     if WINDOWS:
         # Started the way an agent or a script starts it, with no "call" in front.
         # The launcher only checks that the Godot it is given exists, and a new
@@ -248,23 +262,25 @@ def python_repo(root):
         check(not hit, f"python: {f} mentions {hit.group(0) if hit else ''}")
 
     print("== python: new_game.py runs the new repo's own tests")
-    if WINDOWS:
-        code, made = new_game(root / "python-checked", "python")
-        check(code == 0 and made.get("check") == "tests passed", f"python: the scaffold check passes: {made.get('check')}")
-        repo = Path(made["repo"])
-        check(not (Path(made["worktrees"]) / "_scaffold_check").exists(), "python: the throwaway worktree is gone")
-        check(git(repo, ["status", "--porcelain"]).stdout.strip() == "", "python: the check leaves the repo clean")
-        check(len(git(repo, ["log", "--oneline"]).stdout.splitlines()) == 1, "python: a test run adds no commit")
-    else:
-        print("  (not Windows: run.cmd cannot run here, so the test runner is called directly)")
+    code, made = new_game(root / "python-checked", "python")
+    check(code == 0 and made.get("check") == "tests passed", f"python: the scaffold check passes: {made.get('check')}")
+    check(made.get("check_cmd") == (".\\run.cmd test" if WINDOWS else "./run.sh test"),
+          f"python: with this computer's own launcher: {made.get('check_cmd')}")
+    repo = Path(made["repo"])
+    check(not (Path(made["worktrees"]) / "_scaffold_check").exists(), "python: the throwaway worktree is gone")
+    check(git(repo, ["status", "--porcelain"]).stdout.strip() == "", "python: the check leaves the repo clean")
+    check(len(git(repo, ["log", "--oneline"]).stdout.splitlines()) == 1, "python: a test run adds no commit")
+    check(git(repo, ["ls-files", "-s", "run.sh"]).stdout.startswith("100755")
+          and b"\r" not in (repo / "run.sh").read_bytes() and "{{" not in text_of(repo / "run.sh"),
+          "python: run.sh is marked as a program, has the line endings sh needs, and its placeholders are filled")
 
     print("== python: a real task through the gate, with the template's own test command")
     cfg_path = repo / "tools/studio/studio.config.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     lock = root / "python.lock"
+    check(cfg.get("verify_cmd") == ".\\run.cmd test" and cfg.get("verify_cmd_posix") == "./run.sh test",
+          f"python: the settings name the launcher for both kinds of computer: {cfg.get('verify_cmd')} {cfg.get('verify_cmd_posix')}")
     cfg.update(push=False, lock_path=str(lock), harness="none")
-    if not WINDOWS:
-        cfg["verify_cmd"] = f'"{PY}" tools/test_runner.py'
     cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     git(repo, ["add", "-A"], gate=True)
     git(repo, ["commit", "-m", "test setup"], gate=True)
@@ -282,7 +298,7 @@ def python_repo(root):
     def runner(*names):
         if WINDOWS:
             return run(".\\run.cmd test " + " ".join(names), wt, shell=True)
-        return run([PY, "tools/test_runner.py"] + list(names), wt)
+        return run(["./run.sh", "test"] + list(names), wt)
 
     r = runner()
     check(r.returncode == 0 and "TEST SUITE PASSED" in r.stdout, f"the scaffold's tests pass in a worktree: {r.stdout[-300:]}{r.stderr[-300:]}")
@@ -323,6 +339,30 @@ def python_repo(root):
             check(r.returncode == 0 and "TEST SUITE PASSED" in r.stdout, "with STUDIO_PYTHON unset the launcher uses py -3")
         else:
             print("  (no py launcher on this computer: the launcher's default is not run here)")
+    else:
+        r = run(["./run.sh"], wt)
+        check(r.returncode == 0 and "Python Game" in r.stdout, "run.sh starts the placeholder game")
+        r = run(["./run.sh", "playtest", "--seeds", "1-3", "--player", "bot"], wt)
+        check(r.returncode == 2 and "not built yet" in r.stdout, "run.sh says the playtest harness is not built, with exit code 2")
+        # By its full path, from another folder, as a script or a timer starts it.
+        r = run([str(wt / "run.sh"), "test", "test_smoke"], root)
+        check(r.returncode == 0 and "TEST SUITE PASSED" in r.stdout,
+              f"started from another folder, run.sh still runs the game's own tests: {r.stdout[-200:]}{r.stderr[-200:]}")
+        r = run([str(wt / "run.sh")], root)
+        check(r.returncode == 0 and "Python Game" in r.stdout, "and still starts the game")
+        harness = wt / "tools" / "playtest" / "playtest.py"
+        harness.parent.mkdir()
+        harness.write_text("import sys\nprint('HARNESS', sys.argv[1:])\nsys.exit(5)\n", encoding="utf-8")
+        r = run(["./run.sh", "playtest", "--seeds", "1-3", "--note", "two words", "--out", str(root / "playtest-out" / "batch")], wt)
+        shutil.rmtree(harness.parent)
+        check(r.returncode == 5 and "HARNESS" in r.stdout and "'two words'" in r.stdout and "batch" in r.stdout,
+              f"run.sh runs a playtest harness that is built, hands it every argument whole and passes its exit code on "
+              f"(got {r.returncode}: {r.stdout[-200:]})")
+        r = run(["./run.sh", "test"], wt, env=dict(os.environ, STUDIO_PYTHON=str(root / "no such folder" / "python3")))
+        check(r.returncode == 1 and "check STUDIO_PYTHON" in r.stdout,
+              "a STUDIO_PYTHON that is not there stops run.sh, and it does not fall back to another Python")
+        r = run(["./run.sh", "test", "test_smoke"], wt, env=dict(os.environ, STUDIO_PYTHON=sys.executable))
+        check(r.returncode == 0 and "TEST SUITE PASSED" in r.stdout, "a STUDIO_PYTHON that is there is the Python run.sh uses")
     (wt / "game/core/score.py").write_text('"""Adding up a score."""\n\n\ndef total(points):\n    return sum(points) + 1\n', encoding="utf-8")
     (wt / "tests/test_score.py").write_text(
         "import unittest\n\nfrom game.core.score import total\n\n\nclass ScoreTest(unittest.TestCase):\n"
@@ -786,8 +826,6 @@ def quickstart(root):
     cfg_path = repo / "tools/studio/studio.config.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     cfg.update(push=False, lock_path=str(root / "quickstart.lock"), harness="none")
-    if not WINDOWS:
-        cfg["verify_cmd"] = f'"{PY}" tools/test_runner.py'
     cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     git(repo, ["add", "-A"], gate=True)
     git(repo, ["commit", "-m", "test setup"], gate=True)

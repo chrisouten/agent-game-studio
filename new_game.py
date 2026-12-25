@@ -43,7 +43,7 @@ import engines
 import kit_config
 
 KIT = Path(__file__).resolve().parent
-TEXT_SUFFIXES = {".md", ".json", ".cmd", ".py", ".txt", ""}
+TEXT_SUFFIXES = {".md", ".json", ".cmd", ".sh", ".py", ".txt", ""}
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
@@ -120,7 +120,9 @@ def main():
              "{{PLAYTEST_CMD}}": engine["playtest_cmd"],
              # These two land inside JSON strings (studio.config.json), so they are escaped for one.
              "{{WORKTREE_INIT_CMD}}": json.dumps(engine["worktree_init_cmd"])[1:-1],
-             "{{VERIFY_CMD}}": json.dumps(engine["verify_cmd"])[1:-1]}
+             "{{VERIFY_CMD}}": json.dumps(engine["verify_cmd"])[1:-1],
+             "{{WORKTREE_INIT_CMD_POSIX}}": json.dumps(engine["worktree_init_cmd_posix"])[1:-1],
+             "{{VERIFY_CMD_POSIX}}": json.dumps(engine["verify_cmd_posix"])[1:-1]}
 
     skip = shutil.ignore_patterns("__pycache__", "*.pyc", *engine["copy_ignore"])
     shutil.copytree(engines.COMMON, repo, ignore=skip)
@@ -162,13 +164,19 @@ def main():
     git(["config", "studio.base", "main"], repo)
     git(["config", "core.autocrlf", "false"], repo)
     git(["add", "-A"], repo)
-    # Hooks must be executable for Git to run them on any platform.
-    git(["update-index", "--chmod=+x", "tools/studio/hooks/pre-commit",
-         "tools/studio/hooks/reference-transaction"], repo)
+    # Hooks must be executable for Git to run them on any platform. So must a
+    # shell launcher, and a copy made on Windows carries no such mark.
+    programs = ["tools/studio/hooks/pre-commit", "tools/studio/hooks/reference-transaction"]
+    programs += sorted(f.name for f in repo.glob("*.sh"))
+    git(["update-index", "--chmod=+x"] + programs, repo)
+    if os.name != "nt":
+        for rel in programs:
+            os.chmod(repo / rel, 0o755)
     git(["commit", "-m", f"Scaffold {name} from Agent Game Studio"], repo, env=env)
     sha = git(["rev-parse", "--short", "HEAD"], repo)
 
     checked = "skipped"
+    check_cmd = engine["check_cmd"] if os.name == "nt" else engine["check_cmd_posix"] or engine["check_cmd"]
     if not a.no_check:
         # Prove the scaffold runs its tests, in a throwaway worktree: nothing
         # but the gate works in the main checkout.
@@ -176,7 +184,7 @@ def main():
         worktrees.mkdir(parents=True, exist_ok=True)
         git(["worktree", "add", "--detach", str(check), "main"], repo)
         try:
-            r = subprocess.run(engine["check_cmd"], shell=True, cwd=str(check), capture_output=True,
+            r = subprocess.run(check_cmd, shell=True, cwd=str(check), capture_output=True,
                                text=True, encoding="utf-8", errors="replace",
                                timeout=engine["check_timeout_minutes"] * 60, creationflags=NO_WINDOW)
             checked = "tests passed" if r.returncode == 0 else (
@@ -202,7 +210,7 @@ def main():
         "ok": checked in ("skipped", "tests passed"),
         "game": name, "slug": a.slug, "engine": engine["name"],
         "repo": str(repo), "worktrees": str(worktrees),
-        "head_commit": sha, "check": checked, "check_cmd": engine["check_cmd"],
+        "head_commit": sha, "check": checked, "check_cmd": check_cmd,
         "gate": str(repo / "tools" / "studio" / "studio_task.py"),
         "shared_folder": str(kit["shared_dir"] / a.slug), "harness": kit["harness"],
         "next": "Ask the designer to approve a private GitHub remote "

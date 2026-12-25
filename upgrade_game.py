@@ -259,8 +259,10 @@ def template_fills(repo, cfg, slug):
         spec = engines.load(engine)
         fills["{{WORKTREE_INIT_CMD}}"] = spec["worktree_init_cmd"]
         fills["{{VERIFY_CMD}}"] = spec["verify_cmd"]
+        fills["{{WORKTREE_INIT_CMD_POSIX}}"] = spec["worktree_init_cmd_posix"]
+        fills["{{VERIFY_CMD_POSIX}}"] = spec["verify_cmd_posix"]
     except ValueError:
-        for key in ("{{WORKTREE_INIT_CMD}}", "{{VERIFY_CMD}}"):
+        for key in ("{{WORKTREE_INIT_CMD}}", "{{VERIFY_CMD}}", "{{WORKTREE_INIT_CMD_POSIX}}", "{{VERIFY_CMD_POSIX}}"):
             missing[key] = f'the kit has no engine template "{engine}" to take it from'
     return fills, missing
 

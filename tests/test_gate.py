@@ -226,7 +226,10 @@ def main():
         for name in ("TASK_REPORT.md", "QA_VERDICT.json", "QA_NOTES.md"):
             check(not (g.repo / name).exists() and name not in g.git(["ls-files"]).stdout,
                   f"{name} must never reach main")
-        time.sleep(5)
+        # The holder looks at the lock file every few seconds, and not at all in its first ten.
+        deadline = time.monotonic() + 20
+        while pid_alive(holder) and time.monotonic() < deadline:
+            time.sleep(0.5)
         check(not pid_alive(holder), "the lock holder process exits once the lock is released")
 
         print("== questions, and the dependency is now met")

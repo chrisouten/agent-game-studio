@@ -72,10 +72,13 @@ def head(repo):
     return git(repo, "rev-parse", "HEAD").stdout.strip()
 
 
-def by_hand(repo, message):
-    """A commit to the game's base branch the way a person makes one."""
+def by_hand(repo, message, broken_pre_commit=False):
+    """A commit to the game's base branch the way a person makes one.
+    broken_pre_commit: the commit is of a pre-commit hook that cannot run, so
+    git is told not to start it. Away from Windows, sh cannot read a hook saved
+    with Windows line endings."""
     git(repo, "add", "-A", gate=True)
-    r = git(repo, "commit", "-q", "-m", message, gate=True)
+    r = git(repo, "commit", "-q", *(["--no-verify"] if broken_pre_commit else []), "-m", message, gate=True)
     if r.returncode != 0:  # a result like any other: the checks after it say what went wrong
         check(False, f"the test's own commit ({message}) was not made: {(r.stdout + r.stderr).strip()[:200]}")
 
@@ -225,7 +228,7 @@ def main():
         print("== a file that was changed in the game")
         (repo / PRE_COMMIT).write_bytes(norm(repo / PRE_COMMIT).replace(b"\n", b"\r\n")
                                         + b"# A line somebody added in the game.\r\n")
-        by_hand(repo, "a hook edited in the game, and saved with the wrong line endings")
+        by_hand(repo, "a hook edited in the game, and saved with the wrong line endings", broken_pre_commit=True)
         before, edited = head(repo), (repo / PRE_COMMIT).read_bytes()
         code, out = upgrade(repo)
         f = state_of(out, PRE_COMMIT)

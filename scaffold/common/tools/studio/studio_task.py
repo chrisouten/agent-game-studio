@@ -410,8 +410,17 @@ def make_worktree(cfg, slug):
     return wt, branch
 
 
+def platform_cmd(cfg, key):
+    """One of the game's own commands, as this computer runs it. A game made
+    on Windows names its launcher run.cmd. Where the settings also have the
+    key with "_posix" on the end, macOS and Linux use that one."""
+    if os.name != "nt" and str(cfg.get(key + "_posix") or "").strip():
+        return cfg[key + "_posix"]
+    return cfg.get(key, "")
+
+
 def run_worktree_init(cfg, wt):
-    cmd = cfg.get("worktree_init_cmd", "")
+    cmd = platform_cmd(cfg, "worktree_init_cmd")
     if not cmd:
         return ""
     try:
@@ -453,7 +462,7 @@ def changed_paths(cfg, wt):
 # ------------------------------------------------------------------- verification
 def run_verification(cfg, wt):
     """Returns (ok, note)."""
-    cmd = cfg.get("verify_cmd", "")
+    cmd = platform_cmd(cfg, "verify_cmd")
     if not cmd:
         return True, "verification disabled"
     mins = float(cfg.get("verify_timeout_minutes", 20))
