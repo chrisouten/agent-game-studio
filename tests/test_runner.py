@@ -297,18 +297,34 @@ def main():
             batch.write_text("@echo off\r\n", encoding="utf-8")
             values = dict.fromkeys(run_role.FILLS, "x")
 
-            def refused(repo):
+            def refused(repo, program=batch, literal="--dir"):
                 try:
-                    run_role.fill_command("batch", {"command": [str(batch), "--dir", "{repo}"]}, dict(values, repo=repo))
+                    run_role.fill_command("batch", {"command": [str(program), literal, "{repo}"]},
+                                          dict(values, repo=repo))
                 except run_role.Stop as stop:
                     return str(stop)
                 return ""
-            check(all("batch file" in refused(repo) and "Nothing was started" in refused(repo)
-                      for repo in ("C:\\Games\\R&D\\MyGame", "C:\\Games\\100%PATH%\\x", "C:\\Games\\a|b", 'C:\\Games\\"q"')),
-                  "a batch-file agent is not started with an argument cmd.exe could read as a command: "
-                  + refused("C:\\Games\\R&D\\MyGame")[:120])
-            check(refused("C:\\Games\\My Game (2)\\x") == "",
-                  "and a path with spaces and brackets is passed to it as before")
+            # Each was started for real against a stand-in batch file shaped like
+            # npm's, in the review of this guard: the first list did not arrive
+            # as written, or ran part of itself as a command, and the second did.
+            unsafe = ["C:\\Games\\R&D\\x", "C:\\Games\\a|b", "C:\\Games\\a<b", "C:\\Games\\a>b", "C:\\Games\\a^b",
+                      "C:\\Games\\%TEMP%\\x", "C:\\My Games\\%TEMP%\\x", 'sp a"b&c d', "two\nlines"]
+            safe = ["C:\\Games\\x", "C:\\My Games\\R&D\\x", "C:\\My Games\\a^b", "C:\\My Games\\a|b", "C:\\Games\\100%\\x",
+                    "C:\\Games\\Game(2)\\x", 'effort="high"', 'a"b&c', "C:\\Games\\wow!"]
+            wrong = [a for a in unsafe if "Nothing was started" not in refused(a)]
+            check(not wrong, "a batch-file agent is not started with an argument cmd.exe would act on: "
+                             f"{wrong or refused(unsafe[0])[:110]}")
+            wrong = [a for a in safe if refused(a)]
+            check(not wrong, f"an argument cmd.exe leaves alone still reaches it, such as one quoted whole: {wrong}")
+            check("Nothing was started" in refused("C:\\Games\\x", literal="--flag=a&b"),
+                  "an argument written out in the command is looked at too, not only a filled-in one")
+            for name, bad in (("R&D", True), ("My R&D", False), ("ok(1)", True), ("50%TEMP%", True), ("one%", True)):
+                (root / "progs" / name).mkdir(parents=True)
+                shim = root / "progs" / name / "stand_in.cmd"
+                shim.write_text("@echo off\r\n", encoding="utf-8")
+                said = refused("C:\\Games\\x", program=shim)
+                check(("its own path" in said) == bad,
+                      f"a batch file in a folder named {name} is {'refused' if bad else 'started'}: {said[:90]}")
         write_settings()
         tiers = run_json([PY, KIT / "kit_config.py"])["models"]
 

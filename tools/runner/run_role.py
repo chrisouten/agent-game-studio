@@ -73,8 +73,6 @@ SKILL_DIRS = (".agents/skills", ".claude/skills")
 FILLS = ("prompt", "prompt_file", "model", "effort", "workspace", "repo", "worktrees", "shared",
          "kit", "role", "agent_name", "game", "slug")
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
-# What cmd.exe can act on inside an argument to a batch file.
-BATCH_UNSAFE = '&|<>^%"\r\n'
 
 
 class Stop(Exception):
@@ -283,6 +281,24 @@ def command_values(team, role, ws, agent, prompt):
     }
 
 
+def batch_unsafe(arg, program=False):
+    """The characters in one argument that cmd.exe would act on. Windows starts
+    a batch file through cmd.exe, which reads & | < > ^ outside quotes as part
+    of a command, and fills in %NAME% inside quotes too. The argument is
+    looked at as Python will quote it: one with a space is quoted whole.
+    tests/test_runner.py has the cases this was checked against."""
+    text = subprocess.list2cmdline([arg])
+    bad, quoted = set(), False
+    for c in text:
+        if c == '"':
+            quoted = not quoted
+        elif c in "\r\n" or (not quoted and c in ("&|<>^()" if program else "&|<>^")):
+            bad.add(c)
+    if text.count("%") >= (1 if program else 2):
+        bad.add("%")
+    return sorted(bad)
+
+
 def fill_command(agent_name, agent, values):
     """(argv, how the prompt travels: "argument", "file" or "stdin"), from an
     agent's command and a value for every name in FILLS."""
@@ -302,19 +318,17 @@ def fill_command(agent_name, agent, values):
     argv[0] = program
     how = "argument" if "prompt" in used else "file" if "prompt_file" in used else "stdin"
     if sys.platform == "win32" and program.lower().endswith((".cmd", ".bat")):
-        # Windows starts a batch file through cmd.exe, which can read & | < > ^
-        # in an argument as a command and fills in %NAME%.
         if how == "argument":
             raise Stop(f"{program} is a batch file, and Windows cannot pass a prompt to one safely as an argument. "
                        "Take {prompt} out of the command so the prompt goes to standard input, or use {prompt_file}.")
-        for arg in argv[1:]:
-            bad = sorted(set(arg) & set(BATCH_UNSAFE))
+        for n, arg in enumerate(argv):
+            bad = batch_unsafe(arg, program=n == 0)
             if bad:
                 shown = " ".join(c if c.isprintable() else "(a line break)" for c in bad)
-                raise Stop(f"{program} is a batch file, and Windows can read {shown} in an argument as part of a "
-                           f"command. The argument is `{arg.strip()}`. Nothing was started. Use a folder whose "
-                           "path has none of these characters, or name the agent's own program in kit.local.json "
-                           "in place of the batch file.")
+                what = "its own path" if n == 0 else f"the argument `{arg.strip()}`"
+                raise Stop(f"{program} is a batch file, and Windows can read {shown} in {what} as part of a "
+                           "command. Nothing was started. Take that out of the path or the command in "
+                           "kit.local.json, or name the agent's own program there in place of the batch file.")
     return argv, how
 
 

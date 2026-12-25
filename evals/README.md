@@ -210,6 +210,10 @@ It has no paths, so it can be committed. Commit one when it is the baseline
 other people should compare with, and say in the commit which agent command
 made it.
 
+`<provider>` is the `provider` in `kit.local.json`, also when the agent has
+model ids of its own. Before you save a baseline from an agent of another
+provider, set `provider` to match, so the file's name says what made it.
+
 The tracked `paddle-rally-coder-anthropic.json` was made with the example
 command under [The agent command](#the-agent-command), on Claude Opus at high
 effort, with the judge. If your command or your judge differs, the runner

@@ -368,9 +368,9 @@ what OpenBot does is missing.
   mostly with a stand-in agent in the tests. Their real runs so far are the
   [quickstart](quickstart/README.md)'s sample game on Claude Code, its first
   task on the Gemini CLI, and the Coder's [eval](evals/HISTORY.md) cases on
-  Claude Code, all on Windows. Codex has had no real run. The Playtester, Art and Audio and the Design Partner get
-  a workspace and can be started with `--message`, but nobody has tried them
-  that way yet.
+  Claude Code, all on Windows. Codex has had no real run. The Playtester,
+  Art and Audio and the Design Partner get a workspace and can be started
+  with `--message`, but nobody has tried them that way yet.
 - **A `linked` schedule in `routines.json`** ("run when that other routine
   ends") is something OpenBot does. With the runner, the gate's wake does
   that job, and the timer that backs it up uses the routine's
@@ -429,9 +429,10 @@ And one for Google's Gemini CLI:
 
 The Gemini command has no `{prompt}`, so the prompt goes to standard input.
 On Windows `gemini` is a batch file, and the runner passes no prompt to one
-as an argument. It also refuses to start a batch file when an argument has
-`&`, `%` or another character that Windows can read as part of a command.
-A folder path with one of those needs another agent, or another folder.
+as an argument. It also refuses to start a batch file when its path or an
+argument has something Windows would read as part of a command, such as `&`
+in a folder name with no space in the path, or `%NAME%`. The message names
+the argument.
 
 An agent's own `models` are its ids for the tiers. A role on that agent gets
 them, whichever provider the team's files were made for. So two agents from
@@ -558,7 +559,7 @@ change often, so this table says what each filled column has had:
 
 | Column | Date | With | What ran |
 |---|---|---|---|
-| `anthropic` | 22 December 2026 | Claude Code 2.1 | `strong` and `standard` ran the [quickstart](quickstart/README.md). `frontier` has had no run through the kit. |
+| `anthropic` | 22 December 2026 | Claude Code 2.1 | `strong` and `standard` ran the [quickstart](quickstart/README.md). `frontier` has had no run through the runner. |
 | `google` | 25 December 2026 | Gemini CLI 0.50 | `strong` and `standard` ran the quickstart's first task. `frontier` answered one test prompt. |
 
 The `openai` and `local` columns are empty. Fill in the ids your harness

@@ -252,8 +252,9 @@ added, which is how the token counts were read. The Coder and QA were on
   for each run, rounded to the nearest 10,000. 1.69 million of the 2.01
   million were cached input.
 - The example as written, with no flag added, had one run: the Coder on the
-  paused game, in a team whose files were made for Anthropic models. It ran
-  on `gemini-4-neon` and replied `[[no-update]]` in 23 seconds.
+  paused game, in a team whose files were made for Anthropic models. The
+  runner gave it `gemini-4-neon`, and it replied `[[no-update]]` in 23
+  seconds.
 - The CLI was signed in with an API key, not a subscription.
 
 ## After this
