@@ -432,7 +432,8 @@ On Windows `gemini` is a batch file, and the runner passes no prompt to one
 as an argument. It also refuses to start a batch file when its path or an
 argument has something Windows would read as part of a command, such as `&`
 in a folder name with no space in the path, or `%NAME%`. The message names
-the argument.
+the path or the argument. The check was made for the launcher npm writes.
+Another batch file can still change an argument on its way through.
 
 An agent's own `models` are its ids for the tiers. A role on that agent gets
 them, whichever provider the team's files were made for. So two agents from

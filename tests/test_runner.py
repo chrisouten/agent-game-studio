@@ -290,41 +290,44 @@ def main():
                       f"an empty tier: {made.get('message')}")
                 check(not row, f"provider {provider}: its column is not filled in, and the README's table has no "
                                "row for it")
+        # gemini is a batch file on Windows. cmd.exe starts those, and it can read
+        # part of a command line as a command of its own. The rule works on the
+        # text of the command line, so it is checked on made-up paths.
+        shim = "C:\\Tools\\npm\\agent.cmd"
+
+        def refused(*args, program=shim):
+            return run_role.batch_refusal([program, *args])
+        unsafe = [["--dir", "C:\\Games\\R&D\\x"], ["C:\\Games\\a|b"], ["C:\\Games\\a<b"], ["C:\\Games\\a>b"], ["C:\\Games\\a^b"],
+                  ["C:\\Games\\%TEMP%\\x"], ["C:\\My Games\\%TEMP%\\x"], ['sp a"b&c d'], ["two\nlines"], ["--flag=a&b"],
+                  # an odd quote in one argument unquotes the next, which is quoted whole
+                  ['a"b', "C:\\Smith & Sons\\x"], ['7" Heroes Coder', "--dir", "C:\\Smith & Sons\\Games\\x"], ['a"b&c'],
+                  # one % in each of two arguments can pair up
+                  ["%PATH:a=", "b%"]]
+        safe = [["C:\\Games\\x"], ["--dir", "C:\\My Games\\R&D\\x"], ["C:\\Smith & Sons\\x", "C:\\Smith & Sons\\x-worktrees"],
+                ["C:\\My Games\\a^b"], ["C:\\My Games\\a|b"], ["C:\\Games\\100%\\x"], ["C:\\Games\\Game(2)\\x"],
+                ['effort="high"', "C:\\Smith & Sons\\x"], ["C:\\Games\\wow!"], [""], ["a b\\"], ["a\tb&c"]]
+        wrong = [a for a in unsafe if "Nothing was started" not in refused(*a)]
+        check(not wrong, "a batch-file agent is not started with a command line cmd.exe would act on: "
+                         f"{wrong or refused(*unsafe[0])[:110]}")
+        wrong = [a for a in safe if refused(*a)]
+        check(not wrong, f"a command line cmd.exe leaves alone is still started, such as an argument quoted whole: {wrong}")
+        paths = {"C:\\Tools\\R&D\\agent.cmd": True, "C:\\My Tools\\R&D\\agent.cmd": True, "C:\\My Tools\\a^b\\agent.cmd": True,
+                 "C:\\Tools\\50%\\agent.cmd": True, "C:\\Tools\\ok(1)\\agent.cmd": True, "C:\\Tools\\p,q\\agent.cmd": True,
+                 "C:\\Tools\\p;q\\agent.cmd": True, "C:\\Tools\\p=q\\agent.cmd": True,
+                 "C:\\Program Files (x86)\\nodejs\\agent.cmd": False, shim: False}
+        wrong = [path for path, bad in paths.items() if ("its own path" in refused("x", program=path)) != bad]
+        check(not wrong, f"a batch file is refused for what cmd.exe would act on in its own path, and only for that: {wrong}")
         if sys.platform == "win32":
-            # gemini is a batch file on Windows. cmd.exe starts those, and it can
-            # read part of an argument as a command of its own.
             batch = root / "stand_in.cmd"
             batch.write_text("@echo off\r\n", encoding="utf-8")
             values = dict.fromkeys(run_role.FILLS, "x")
-
-            def refused(repo, program=batch, literal="--dir"):
-                try:
-                    run_role.fill_command("batch", {"command": [str(program), literal, "{repo}"]},
-                                          dict(values, repo=repo))
-                except run_role.Stop as stop:
-                    return str(stop)
-                return ""
-            # Each was started for real against a stand-in batch file shaped like
-            # npm's, in the review of this guard: the first list did not arrive
-            # as written, or ran part of itself as a command, and the second did.
-            unsafe = ["C:\\Games\\R&D\\x", "C:\\Games\\a|b", "C:\\Games\\a<b", "C:\\Games\\a>b", "C:\\Games\\a^b",
-                      "C:\\Games\\%TEMP%\\x", "C:\\My Games\\%TEMP%\\x", 'sp a"b&c d', "two\nlines"]
-            safe = ["C:\\Games\\x", "C:\\My Games\\R&D\\x", "C:\\My Games\\a^b", "C:\\My Games\\a|b", "C:\\Games\\100%\\x",
-                    "C:\\Games\\Game(2)\\x", 'effort="high"', 'a"b&c', "C:\\Games\\wow!"]
-            wrong = [a for a in unsafe if "Nothing was started" not in refused(a)]
-            check(not wrong, "a batch-file agent is not started with an argument cmd.exe would act on: "
-                             f"{wrong or refused(unsafe[0])[:110]}")
-            wrong = [a for a in safe if refused(a)]
-            check(not wrong, f"an argument cmd.exe leaves alone still reaches it, such as one quoted whole: {wrong}")
-            check("Nothing was started" in refused("C:\\Games\\x", literal="--flag=a&b"),
-                  "an argument written out in the command is looked at too, not only a filled-in one")
-            for name, bad in (("R&D", True), ("My R&D", False), ("ok(1)", True), ("50%TEMP%", True), ("one%", True)):
-                (root / "progs" / name).mkdir(parents=True)
-                shim = root / "progs" / name / "stand_in.cmd"
-                shim.write_text("@echo off\r\n", encoding="utf-8")
-                said = refused("C:\\Games\\x", program=shim)
-                check(("its own path" in said) == bad,
-                      f"a batch file in a folder named {name} is {'refused' if bad else 'started'}: {said[:90]}")
+            try:
+                run_role.fill_command("batch", {"command": [str(batch), "--dir", "{repo}"]}, dict(values, repo="C:\\Games\\R&D\\x"))
+                said = ""
+            except run_role.Stop as stop:
+                said = str(stop)
+            check("batch file" in said and "Nothing was started" in said,
+                  f"and the runner stops with that reason before it starts a batch-file agent: {said[:110]}")
         write_settings()
         tiers = run_json([PY, KIT / "kit_config.py"])["models"]
 

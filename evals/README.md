@@ -213,6 +213,9 @@ made it.
 `<provider>` is the `provider` in `kit.local.json`, also when the agent has
 model ids of its own. Before you save a baseline from an agent of another
 provider, set `provider` to match, so the file's name says what made it.
+The judge takes its model from the same provider. Check that the judge's
+`backend` in `evals.json` can reach that model, or give the judge a `model`
+of its own there.
 
 The tracked `paddle-rally-coder-anthropic.json` was made with the example
 command under [The agent command](#the-agent-command), on Claude Opus at high
