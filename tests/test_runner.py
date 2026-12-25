@@ -777,15 +777,17 @@ def main():
               and len(coder["days"]) == 7 and coder["days"][0]["day"] == time.strftime("%Y-%m-%d")
               and sum(d["runs"] for d in coder["days"]) == 6,
               f"usage.py prints each role's runs of the last 24 hours, its cap, and the runs per day: {coder.get('last_24h')}")
+        # The page's own list of games: a game is known there by its repo folder, DryRun, and its shared folder is dry-run.
         page = run_json([PY, "-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import inbox_server; "
-                                   "print(json.dumps({'command': inbox_server.runs_view({'id': 'dry-run', 'harness': 'command'}), "
-                                   "'openbot': inbox_server.runs_view({'id': 'dry-run', 'harness': 'openbot'}), "
-                                   "'none yet': inbox_server.runs_view({'id': 'no-such-game', 'harness': 'command'})}))",
-                         KIT / "inbox"])
-        check((page.get("command") or {}).get("schedule") == "active" and page["command"]["roles"]["coder"]["last_24h"]["runs"] == 5
-              and page["command"]["roles"]["coder"]["cap"] == 3 and page.get("openbot") is None and page.get("none yet") is None
+                                   "games = {g['id']: g for g in inbox_server.state()['games']}; "
+                                   "print(json.dumps({'ids': sorted(games), 'runs': games.get('DryRun', {}).get('runs'), "
+                                   "'never ran': inbox_server.runs_view({'id': 'x', 'repo': sys.argv[2]})}))",
+                         KIT / "inbox", root / "no-such-game"])
+        check("DryRun" in page.get("ids", []) and (page.get("runs") or {}).get("schedule") == "active"
+              and page["runs"]["roles"]["coder"]["last_24h"]["runs"] == 5 and page["runs"]["roles"]["coder"]["cap"] == 3
+              and page.get("never ran") is None
               and "game.runs.roles" in (KIT / "inbox" / "index.html").read_text(encoding="utf-8"),
-              "the inbox page is given the same counts for a game on the runner, and none for another harness")
+              f"the inbox page is given the same counts for a game that has run on the runner, found by its repo: {page.get('ids')}")
         for what, bad in (("a cap below 0", {"max_runs_per_day": -1}), ("a cap that is text", {"max_runs_per_day": {"coder": "ten"}}),
                           ("a cap that is true", {"max_runs_per_day": True}), ("a schedule that is a number", {"schedule": 4}),
                           ("an image limit below 0", {"paid_image_limit": -1}), ("an image limit that is text", {"paid_image_limit": "25"})):

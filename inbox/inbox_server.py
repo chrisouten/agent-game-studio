@@ -187,19 +187,27 @@ def state():
 
 
 def runs_view(game):
-    """Runs per role for a game whose roles run on the kit's runner: the last
-    24 hours, each role's cap, and the last seven days (tools/runner/usage.py).
-    None for a game on another harness, or one whose roles have not run."""
-    if game.get("harness") != "command":
-        return None
+    """Runs per role for a game whose roles have run on the kit's runner: the
+    last 24 hours, each role's cap, and the last seven days
+    (tools/runner/usage.py), with the schedule the team was made for. None
+    for a game with no such runs, which is every game on OpenBot.
+
+    A game's shared folder is named by its slug, and its repo folder is not.
+    The team.json that names this repo says which shared folder is its."""
     try:
         cfg = kit_config.load()
         sys.path.insert(0, str(HERE.parent / "tools" / "runner"))
         import usage
-        roles = usage.summary(cfg["shared_dir"] / game["id"] / "workspaces", cfg)
-        return {"roles": roles, "schedule": kit_config.schedule_for(cfg, game["id"])} if roles else None
+        mine = os.path.normcase(str(Path(game["repo"]).resolve()))
+        for team_path in sorted(cfg["shared_dir"].glob("*/team/team.json")):
+            team = read_json(team_path) or {}
+            if not team.get("repo") or os.path.normcase(str(Path(team["repo"]).resolve())) != mine:
+                continue
+            roles = usage.summary(team_path.parent.parent / "workspaces", cfg)
+            return {"roles": roles, "schedule": str(team.get("schedule") or "active")} if roles else None
     except Exception:
-        return None
+        pass
+    return None
 
 
 def tell_soon(game, slug):
