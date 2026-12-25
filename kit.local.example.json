@@ -16,9 +16,12 @@
                   "--model", "{model}", "-"],
       "models": {"strong": "", "standard": ""}
     },
-    "gemini": ["gemini", "--model", "{model}", "--approval-mode", "yolo", "--skip-trust",
-               "--include-directories", "{repo}", "--include-directories", "{worktrees}",
-               "--include-directories", "{shared}"]
+    "gemini": {
+      "command": ["gemini", "--model", "{model}", "--approval-mode", "yolo", "--skip-trust",
+                  "--include-directories", "{repo}", "--include-directories", "{worktrees}",
+                  "--include-directories", "{shared}"],
+      "models": {"frontier": "gemini-4-carbon", "strong": "gemini-4-neon", "standard": "gemini-4-hydrogen"}
+    }
   },
   "role_agents": {}
 }

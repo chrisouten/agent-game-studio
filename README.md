@@ -366,9 +366,9 @@ what OpenBot does is missing.
   `py -3 tools\records\studio_records.py games add` yourself.
 - **Only the Coder, QA and Producer have been run through the runner,** and
   mostly with a stand-in agent in the tests. Their real runs so far are the
-  [quickstart](quickstart/README.md)'s sample game on Claude Code and its
-  first task on the Gemini CLI, both on Windows. Codex has had no real run.
-  The Playtester, Art and Audio and the Design Partner get
+  [quickstart](quickstart/README.md)'s sample game on Claude Code, its first
+  task on the Gemini CLI, and the Coder's [eval](evals/HISTORY.md) cases on
+  Claude Code, all on Windows. Codex has had no real run. The Playtester, Art and Audio and the Design Partner get
   a workspace and can be started with `--message`, but nobody has tried them
   that way yet.
 - **A `linked` schedule in `routines.json`** ("run when that other routine
@@ -418,22 +418,31 @@ OpenAI's Codex:
       "models": {"strong": "<a model id>", "standard": "<a model id>"}
     }
 
-An agent's own `models` are its ids for the tiers, so two agents from
-different providers can share one team. To put one role on another agent:
+And one for Google's Gemini CLI:
+
+    "gemini": {
+      "command": ["gemini", "--model", "{model}", "--approval-mode", "yolo", "--skip-trust",
+                  "--include-directories", "{repo}", "--include-directories", "{worktrees}",
+                  "--include-directories", "{shared}"],
+      "models": {"frontier": "gemini-4-carbon", "strong": "gemini-4-neon", "standard": "gemini-4-hydrogen"}
+    }
+
+The Gemini command has no `{prompt}`, so the prompt goes to standard input.
+On Windows `gemini` is a batch file, and the runner passes no prompt to one
+as an argument. It also refuses to start a batch file when an argument has
+`&`, `%` or another character that Windows can read as part of a command.
+A folder path with one of those needs another agent, or another folder.
+
+An agent's own `models` are its ids for the tiers. A role on that agent gets
+them, whichever provider the team's files were made for. So two agents from
+different providers can share one team, and `"agent": "gemini"` is enough to
+run every role on Gemini. To put one role on another agent:
 
     "role_agents": {"qa": "codex"}
 
-And one for Google's Gemini CLI:
-
-    "gemini": ["gemini", "--model", "{model}", "--approval-mode", "yolo", "--skip-trust",
-               "--include-directories", "{repo}", "--include-directories", "{worktrees}",
-               "--include-directories", "{shared}"]
-
-It has no `{prompt}`, so the prompt goes to standard input. On Windows
-`gemini` is a batch file, and the runner passes no prompt to one as an
-argument. This entry has no `models` of its own, so set
-`"provider": "google"` with it. The tiers then come from the Google column
-of `models.json`.
+A role on an agent with no `models` of its own gets the id in the team's
+files. `setup_team.py` writes those ids from `provider` and `models`, so run
+it again after you change either.
 
 Any other agent works the same way, if it can take a prompt and run with
 nobody watching. The Claude Code and Gemini examples have had real runs, on
@@ -448,10 +457,10 @@ game's tests. So the agent can do whatever your user account can. The role
 files say where it may write, and the gate guards `main`, but those are
 rules the agent can break. All three tools have tighter settings (permission
 rules in Claude Code, a sandbox in Codex, approval modes in the Gemini CLI).
-If you use them, the agent still has to
-write to the game's repo, its worktrees folder, the game's shared folder and
-the gate's lock file in your home folder (`lock_path` in
-`studio.config.json`), and it needs the network to push. The Art and Audio
+If you use them, the agent still has to write to the game's repo, its
+worktrees folder, the game's shared folder and the gate's lock file in your
+home folder (`lock_path` in `studio.config.json`), and it needs the network
+to push. The Art and Audio
 role also books voice requests in `quota.json`, which is in the shared
 folder itself, one level above the game's own folder there.
 
@@ -472,7 +481,8 @@ engine from the repo, so its command stays the same. It then:
 - writes `timers.cmd` into the team folder. It does not run it.
 
 Run `setup_team.py` again after you change a role file, a skill,
-`routines.json` or the game's own additions. It is safe to run twice.
+`routines.json`, the game's own additions, or `provider` or `models` in
+`kit.local.json`. It is safe to run twice.
 
 The gate merges nothing while `tools\studio\studio.config.json` has an
 uncommitted change. So every run looks at that file. When something is
@@ -544,11 +554,11 @@ always. To stop the timed runs as well, run `remove-timers.cmd`.
 | `standard` | Producer, Playtester, Art and Audio | Bookkeeping, playtest runs and asset jobs. |
 
 `models.json` turns a tier into a model id for each provider. Model ids
-change often, so a column is filled in only after its ids have been run:
+change often, so this table says what each filled column has had:
 
-| Column | Run on | With | What ran |
+| Column | Date | With | What ran |
 |---|---|---|---|
-| `anthropic` | 22 December 2026 | Claude Code 2.1 | `strong` and `standard` ran the [quickstart](quickstart/README.md). `frontier` has not been run through the runner. |
+| `anthropic` | 22 December 2026 | Claude Code 2.1 | `strong` and `standard` ran the [quickstart](quickstart/README.md). `frontier` has had no run through the kit. |
 | `google` | 25 December 2026 | Gemini CLI 0.50 | `strong` and `standard` ran the quickstart's first task. `frontier` answered one test prompt. |
 
 The `openai` and `local` columns are empty. Fill in the ids your harness
