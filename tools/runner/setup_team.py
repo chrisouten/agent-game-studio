@@ -226,7 +226,8 @@ def cron_wrapper(name, slug, env=None):
         lines += [f"{key}={shlex.quote(value)}", f"export {key}"]
     lines += ["# Anything else a run needs, such as a key your agent reads from the environment,",
               "# goes in timed-env.sh beside this file, one line each:  export NAME=value",
-              "# setup_team.py never writes or reads that file.",
+              "# setup_team.py never writes or changes that file. This script runs it, so a",
+              "# mistake in it stops every timed run. Try one with:  sh timed-run.sh --role coder --dry-run",
               'here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1',
               'if [ -f "$here/timed-env.sh" ]; then . "$here/timed-env.sh"; fi',
               f'exec {runner_command(slug)} "$@"']
@@ -263,19 +264,19 @@ def cron_timers(team, slug, wrapper):
 def cron_scripts(name, slug, lines):
     """(timers.sh, remove-timers.sh). The timers sit in the user's crontab
     between two marker lines, so a second run replaces them and every other
-    line stays as it is. A crontab with the first marker and not the second
-    is left alone: taking out "everything after the first" could take out a
-    line of the user's own."""
+    line stays as it is. A crontab with one of the two markers and not the
+    other is left alone: there is no telling which lines between were the
+    game's and which the user's own."""
     begin = f"# >>> {TASK_FOLDER}: {slug} (made by setup_team.py, changed by timers.sh)"
     end = f"# <<< {TASK_FOLDER}: {slug}"
     title = re.sub(r"\s+", " ", name).strip()
     # Prints the crontab without this game's block. A line may end with a
     # carriage return, if the crontab was saved by a Windows editor.
     without = ("awk -v b=\"$BEGIN\" -v e=\"$END\" '{ l = $0; sub(/\\r$/, \"\", l) } "
-               "l == b { skip = 1; next } skip && l == e { skip = 0; next } !skip { print } "
-               "END { if (skip) exit 3 }'")
+               "l == b { skip = 1; next } l == e { if (skip) skip = 0; else stray = 1; next } !skip { print } "
+               "END { if (skip || stray) exit 3 }'")
     half = ['if [ $? -eq 3 ]; then',
-            f'  echo "Your crontab has the first marker line for {slug} and not the last one. Nothing was changed."',
+            f'  echo "Your crontab has one of the two marker lines for {slug} and not the other. Nothing was changed."',
             f'  echo "Take the lines for {slug} out by hand with crontab -e, then run this again."',
             "  exit 1", "fi"]
     head = ["#!/bin/sh", f"BEGIN={shlex.quote(begin)}", f"END={shlex.quote(end)}",

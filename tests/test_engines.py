@@ -268,7 +268,8 @@ def godot_repo(repo):
         check(args[2:] == shot + ["--scene", "Main", "--out", "out dir/a.png", "--frames", "3", "--key", "two words", ""],
               f"godot: run.sh shot hands on the scene's own arguments after the first three, each one whole: {args}")
         log = stand.parent / "calls.log"
-        log.unlink()
+        if log.exists():
+            log.unlink()
         run([sys.executable, "tools/test_runner.py"], repo, env=with_dir)
         check(log.exists() and "--headless" in log.read_text(encoding="utf-8"),
               "godot: started without the launcher, the game's test runner finds Godot in GODOT_DIR under the same name")

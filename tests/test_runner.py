@@ -470,14 +470,16 @@ def main():
             r = run(["sh", remove_sh_path], root, env=cron_env)
             check(r.returncode == 0 and tab.read_text(encoding="utf-8") == theirs + mine,
                   "another game's timers in the same crontab are left alone")
-            # The last marker was deleted by hand: everything after the first could be the user's own.
-            half = mine + "# >>> Agent Game Studio: dry-run (made by setup_team.py, changed by timers.sh)\n" + lines[0] + "\n" + after
-            for script in (timers_sh, remove_sh_path):
-                tab.write_text(half, encoding="utf-8")
-                r = run(["sh", script], root, env=cron_env)
-                check(r.returncode == 1 and "Nothing was changed" in r.stdout and tab.read_text(encoding="utf-8") == half,
-                      f"{script.name} changes nothing in a crontab that has the first marker line and not the last: "
-                      f"{r.returncode} {r.stdout}{r.stderr}")
+            # One marker was deleted by hand: there is no telling which lines were the game's.
+            no_last = mine + "# >>> Agent Game Studio: dry-run (made by setup_team.py, changed by timers.sh)\n" + lines[0] + "\n" + after
+            no_first = mine + lines[0] + "\n# <<< Agent Game Studio: dry-run\n" + after
+            for which, half in (("last", no_last), ("first", no_first)):
+                for script in (timers_sh, remove_sh_path):
+                    tab.write_text(half, encoding="utf-8")
+                    r = run(["sh", script], root, env=cron_env)
+                    check(r.returncode == 1 and "Nothing was changed" in r.stdout and tab.read_text(encoding="utf-8") == half,
+                          f"{script.name} changes nothing in a crontab whose {which} marker line is missing: "
+                          f"{r.returncode} {r.stdout}{r.stderr}")
             # A crontab saved by a Windows editor: the block is still found, and not added a second time.
             tab.write_bytes(once.replace("\n", "\r\n").encode("utf-8"))
             r = run(["sh", timers_sh], root, env=cron_env)
@@ -495,6 +497,17 @@ def main():
                   "with no crontab at all, remove-timers.sh says so and makes none")
         import setup_team
         if sys.platform != "win32":
+            kit_was = setup_team.KIT
+            try:
+                setup_team.KIT = Path("/somewhere/a kit's \"own\" $HOME")
+                woke = shlex.split(setup_team.runner_command("g"))
+            finally:
+                setup_team.KIT = kit_was
+            check(woke == ["python3", str(Path("/somewhere/a kit's \"own\" $HOME") / "tools" / "runner" / "run_role.py"), "--game", "g"],
+                  f"the runner's command line keeps a kit path whole, whatever characters it has: {woke}")
+            r = run(["sh", KIT / "inbox.sh"], root, env=dict(os.environ, STUDIO_PYTHON=str(root / "no such python3")))
+            check(r.returncode == 1 and "check STUDIO_PYTHON" in r.stdout,
+                  f"inbox.sh says so when the Python it is given is not there, and starts nothing: {r.returncode} {r.stdout}")
             # One crontab line, run the way cron runs it: with no environment, through sh,
             # after cron has turned \% back into %. python3 is a stand-in that writes down
             # what it was given. The folders have every character a shell could trip on.

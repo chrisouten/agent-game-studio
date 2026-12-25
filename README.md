@@ -684,7 +684,7 @@ Read this page's commands with these changes:
     lines. `remove-timers.sh` takes them out. Every other line of your crontab
     is kept as it is, apart from blank lines at its very end. If one of the
     two marker lines has been deleted by hand, both scripts stop and change
-    nothing.
+    nothing, and you take the game's lines out yourself with `crontab -e`.
   - `timed-run.sh` is what each crontab line starts. Cron starts a program
     with almost no environment and reads no shell startup file, so this file
     holds your PATH, `GODOT_DIR`, `GODOT`, `GODOT_CONSOLE`, `STUDIO_PYTHON` and
@@ -692,9 +692,16 @@ Read this page's commands with these changes:
     `setup_team.py` again after you change one of them.
   - Anything else a timed run needs goes in a file of your own,
     `timed-env.sh`, in the same folder: one `export NAME=value` line each. A
-    key your agent reads from the environment is the usual case. The kit
-    never writes or reads that file. Keep it readable by you alone
-    (`chmod 600 timed-env.sh`).
+    key your agent reads from the environment is the usual case.
+    `setup_team.py` never writes or changes that file. `timed-run.sh` runs it
+    at the start of every timed run, so a mistake in it stops them all, and
+    cron shows no error. After you change it, try one run by hand:
+    `sh timed-run.sh --role coder --dry-run`. Save it with Unix line endings.
+  - Both files are in the game's shared folder, which every role can read and
+    write. So a role can read a key kept in `timed-env.sh`, and an agent you
+    keep in a sandbox could change what the next timed run starts. With the
+    example agent commands, which give an agent the run of your account, this
+    adds nothing new.
 
   Cron cannot run every 45 or 90 minutes, so such an interval becomes the
   next shorter one it can run (30 and 60), and `setup_team.py` says so.
@@ -737,6 +744,7 @@ The hooks apply to you too. To commit to a game's `main` yourself:
 
     set STUDIO_TASK=1 && git commit ...        (cmd)
     $env:STUDIO_TASK=1; git commit ...         (PowerShell)
+    STUDIO_TASK=1 git commit ...               (macOS and Linux)
 
 If a merge or reset is refused by the hook, git has already changed the index
 and files. `git reset --hard HEAD` (with `STUDIO_TASK=1`) puts them back.
