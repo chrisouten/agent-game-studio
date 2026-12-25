@@ -3,6 +3,7 @@
 
     py -3 render_roles.py --name "Game Name" --slug game-slug --repo <repo path> --out <folder>
                           [--studio] [--provider <name>] [--engine <name>] [--harness <name>]
+                          [--platform windows|posix]
     py -3 render_roles.py --studio-only --out <folder> [--provider <name>] [--harness <name>]
 
 Writes <out>/<role>/AGENTS.md for each per-game role: the role file from roles/,
@@ -50,9 +51,23 @@ workspace/<role>/ are listed for copying into that agent's workspace.
 The studio-level roles (game-manager, design-partner-studio) belong to no game.
 With --studio they are written too; with --studio-only they are all that is
 written, which is how the studio is set up before its first game.
+
+macOS and Linux: the role files and skills in the kit are written the Windows
+way (`py -3`, `run.cmd`, paths with backslashes). Rendered on macOS or Linux,
+the kit's own text is changed to that system's commands (posix_text below),
+each role gets a short note on reading a game's own files, and the kit's
+skills are written out the same way under <out>/skills/, which is where
+team.json then says to install them from. A game's own additions are left as
+they were written. On Windows nothing is changed: the files are byte for byte
+what they were before this existed. --platform renders for the other kind of
+computer. It is there for tests and for reading what the other one gets: the
+paths filled in are still this computer's.
 """
 import argparse
 import json
+import os
+import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -62,6 +77,54 @@ import kit_config
 KIT = Path(__file__).resolve().parent
 GAME_ROLES = ["design-partner", "producer", "coder", "qa", "playtester", "art-audio"]
 STUDIO_ROLES = ["game-manager", "design-partner-studio"]
+
+
+POSIX_NOTE = """## On macOS and Linux
+
+This computer runs macOS or Linux, and the commands above are written for it.
+Files you read in a game's repo (`AGENTS.md`, `docs/`, a brief) or in the kit
+may still give a command the Windows way. Here:
+
+- where one says `run.cmd`, run `./run.sh` with the same words after it;
+- where one says `py -3`, run `python3`;
+- write paths with `/`, not `\\`.
+"""
+
+
+def posix_text(text):
+    """The kit's role and skill text, with its Windows commands changed to
+    the ones macOS and Linux use: python3 for the py launcher, run.sh and the
+    other .sh files for the .cmd ones, / in paths. Every backslash in that
+    text is a path separator, which tests/test_engines.py holds it to, so
+    they are all changed. Not for text a person wrote for one game."""
+    # skills/run-playtest: how a batch is started at low priority.
+    text = re.sub(r"^[ \t]*\(From PowerShell, wrap it:[^\n]*\)\n", "", text, flags=re.M)
+    text = text.replace("`_playtest`, in cmd:", "`_playtest`:").replace('start "" /belownormal /wait /b ', "nice -n 10 ")
+    text = re.sub(r"\bpyw? -3\b", "python3", text)
+    text = text.replace("\\", "/")
+    text = re.sub(r"(?<![\w./])run\.cmd\b", "./run.sh", text)
+    return re.sub(r"\b(run|timers|remove-timers|inbox)\.cmd\b", r"\1.sh", text)
+
+
+def sync_skill(src, target):
+    """Write the kit skill at `src` to `target` as macOS and Linux need it.
+    Left alone when it is already that, so a role mid-run never sees it move."""
+    want = {}
+    for f in sorted(src.rglob("*")):
+        if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc":
+            data = f.read_bytes()
+            if f.suffix == ".md":
+                data = posix_text(data.decode("utf-8").replace("\r\n", "\n")).encode("utf-8")
+            want[f.relative_to(src).as_posix()] = data
+    have = ({f.relative_to(target).as_posix(): f.read_bytes() for f in target.rglob("*") if f.is_file()}
+            if target.is_dir() else None)
+    if have == want:
+        return
+    if target.exists():
+        shutil.rmtree(target)
+    for rel, data in want.items():
+        (target / rel).parent.mkdir(parents=True, exist_ok=True)
+        (target / rel).write_bytes(data)
 
 
 def skill_path(name, game_dir, harness=""):
@@ -233,6 +296,8 @@ def main():
     ap.add_argument("--provider", default="")
     ap.add_argument("--engine", default="")
     ap.add_argument("--harness", default="")
+    ap.add_argument("--platform", choices=("windows", "posix"), default="",
+                    help="render for the other kind of computer. The default is this one.")
     a = ap.parse_args()
     if not a.studio_only and not (a.name and a.slug and a.repo):
         return stop("Give --name, --slug and --repo for a game's team, or --studio-only for the studio roles alone.")
@@ -268,7 +333,9 @@ def main():
         if game_dir and (game_dir / "game.json").exists():
             game = json.loads((game_dir / "game.json").read_text(encoding="utf-8"))
     out = Path(a.out)
-    common = (KIT / "roles" / "_common.md").read_text(encoding="utf-8")
+    posix = (a.platform or ("windows" if os.name == "nt" else "posix")) == "posix"
+    kit_text = posix_text if posix else (lambda t: t)  # the kit's own text, for the computer it is rendered for
+    common = kit_text((KIT / "roles" / "_common.md").read_text(encoding="utf-8"))
     spec = json.loads((KIT / "routines.json").read_text(encoding="utf-8"))
     game_roles = [] if a.studio_only else GAME_ROLES
     studio_roles = STUDIO_ROLES if (a.studio or a.studio_only) else []
@@ -283,19 +350,23 @@ def main():
 
     pages = []  # written at the very end, so a stop leaves the folder as it was
     for role in game_roles + studio_roles:
-        text = (KIT / "roles" / f"{role}.md").read_text(encoding="utf-8")
+        text = kit_text((KIT / "roles" / f"{role}.md").read_text(encoding="utf-8"))
         if role in GAME_ROLES:
             text = text.rstrip() + "\n\n" + common
         notes = harness_notes(harness, role, role in GAME_ROLES)
         if notes:
-            text = text.rstrip() + "\n\n" + notes + "\n"
+            text = text.rstrip() + "\n\n" + kit_text(notes) + "\n"
         if role in GAME_ROLES:
             notes = engine_notes(engine, role)
             if notes:
-                text = text.rstrip() + "\n\n" + notes + "\n"
+                text = text.rstrip() + "\n\n" + kit_text(notes) + "\n"
+            if posix:
+                text = text.rstrip() + "\n\n" + POSIX_NOTE
             extra = game_dir / "roles" / f"{role}.md" if game_dir else None
             if extra and extra.exists():
                 text = text.rstrip() + "\n\n" + extra.read_text(encoding="utf-8")
+        elif posix:
+            text = text.rstrip() + "\n\n" + POSIX_NOTE
         for section in SECTIONS:
             if points_nowhere(text, section):
                 where = notes_folder(harness).relative_to(KIT).as_posix()
@@ -341,6 +412,20 @@ def main():
             team["studio_roles"].append(r)
     except ValueError as e:
         return stop(str(e))
+    if posix:
+        # The kit's skills, written out for macOS and Linux. A game's own are installed from where they are.
+        copies = {}
+        for r in team["roles"] + team["studio_roles"]:
+            for name, folder in r["skill_paths"].items():
+                if game_dir is None or game_dir not in Path(folder).parents:
+                    copies[name] = Path(folder)
+                    r["skill_paths"][name] = str(out / "skills" / name)
+        for name, folder in copies.items():
+            sync_skill(folder, out / "skills" / name)
+        if (out / "skills").is_dir():
+            for old in (out / "skills").iterdir():
+                if old.is_dir() and old.name not in copies:
+                    shutil.rmtree(old)
     for dest, text in pages:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(text, encoding="utf-8", newline="\n")
