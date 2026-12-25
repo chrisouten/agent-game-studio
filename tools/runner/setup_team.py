@@ -161,6 +161,24 @@ def schedule_args(routine):
     return None
 
 
+def timed_runs_a_day(team):
+    """About how many timed runs the active roles' schedules start in a day:
+    the number to look at before the timers go in. Runs on a handoff are on
+    top of it, and so is a weekly routine on its day."""
+    runs = 0.0
+    for role in team.get("roles") or []:
+        for routine in (role.get("routines") or []) if role.get("active") else []:
+            s = routine.get("schedule") or {}
+            if s.get("kind") == "linked":
+                s = routine.get("fallback_schedule") or {}
+            if s.get("kind") == "interval":
+                minutes = int(s.get("amount", 60)) * {"minutes": 1, "hours": 60}.get(s.get("unit", "minutes"), 1)
+                runs += 1440 / max(1, min(minutes, 1439))
+            elif s.get("kind") == "daily":
+                runs += 1
+    return round(runs)
+
+
 CRON_DAYS = {"sunday": 0, "monday": 1, "tuesday": 2, "wednesday": 3, "thursday": 4, "friday": 5, "saturday": 6}
 
 
@@ -459,6 +477,7 @@ def main():
         "ok": True, "game": a.name, "slug": a.slug, "repo": str(repo), "team": str(team_path),
         "roles": agents, "workspaces": workspaces, "gate": gate,
         "timers": {"file": str(timers_file) if make else None, "count": len(make),
+                   "schedule": team.get("schedule"), "timed_runs_a_day": timed_runs_a_day(team) if make else 0,
                    "warnings": warnings, "note": net + " " + how},
         "next": [
             f'Try one role without starting an agent: {runner_command(a.slug)} --role coder --dry-run',

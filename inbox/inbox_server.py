@@ -182,8 +182,24 @@ def state():
                         sets.append(s)
         sets.sort(key=lambda s: s["filed"])
         out.append({"id": g["id"], "name": g["name"], "repo": str(g["repo"]), "sets": sets,
-                    "work": queue_view(g["repo"])})
+                    "work": queue_view(g["repo"]), "runs": runs_view(g)})
     return {"games": out, "generated": now()}
+
+
+def runs_view(game):
+    """Runs per role for a game whose roles run on the kit's runner: the last
+    24 hours, each role's cap, and the last seven days (tools/runner/usage.py).
+    None for a game on another harness, or one whose roles have not run."""
+    if game.get("harness") != "command":
+        return None
+    try:
+        cfg = kit_config.load()
+        sys.path.insert(0, str(HERE.parent / "tools" / "runner"))
+        import usage
+        roles = usage.summary(cfg["shared_dir"] / game["id"] / "workspaces", cfg)
+        return {"roles": roles, "schedule": kit_config.schedule_for(cfg, game["id"])} if roles else None
+    except Exception:
+        return None
 
 
 def tell_soon(game, slug):

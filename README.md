@@ -642,8 +642,9 @@ Art and Audio role is idle until you hand it a brief.
 - The Coder and QA use your `strong` tier. A busy day of tasks on a top model
   uses a lot of a subscription's allowance, or real money on an API key.
 - Start with one game. Watch a day of usage before you start a second.
-- To spend less: lengthen the intervals in `routines.json` before spin-up,
-  put a cheaper model on the `standard` tier, or pause a game (below).
+- To spend less: put a game on the quiet schedule or cap a role's runs
+  ([Running less often](#running-less-often)), put a cheaper model on the
+  `standard` tier, or pause a game (below).
 - With command-line agents the same holds. Every timer in `timers.cmd` is a
   run, also when it finds nothing to do. With `"harness": "command"` you can
   leave the timers out and pay only for handoffs. No timed run then picks
@@ -651,7 +652,59 @@ Art and Audio role is idle until you hand it a brief.
 - An AI playtest is one model call per decision. The default batch is three
   seeds, and anything larger needs your approval by the Playtester's rules.
 - Paid image generation is counted. `gen_image.py` refuses past 25 paid
-  images in 24 hours until you approve more.
+  images in 24 hours until you approve more. `"paid_image_limit"` in
+  `kit.local.json` changes the 25, and the Art and Audio role is told the
+  number when its files are made.
+
+### Running less often
+
+Three settings in `kit.local.json` and one report.
+
+**A schedule.** `"schedule": "quiet"` moves the timed runs from every hour
+to every four. For one game that is about 19 timed runs a day in place of
+73. A handoff still wakes the next role at once, so tasks move at the same
+speed. What slows is the safety net: a task whose run died waits up to four
+hours for a timer to find it. The daily digest and the weekly playtest keep
+their times.
+
+    "schedule": "quiet"
+    "schedule": {"default": "active", "my-game": "quiet"}
+
+The second form picks a schedule per game. The schedules are under
+`"schedules"` in `routines.json`, where you can add one of your own with
+another `interval_minutes`.
+
+A schedule takes effect when a team's files are made again:
+
+- **With the runner,** run `setup_team.py` for the game again, then
+  `timers.cmd` (`timers.sh` on macOS and Linux). That replaces the game's
+  timers. `setup_team.py` prints the schedule and about how many timed runs
+  a day it comes to.
+- **With OpenBot,** the Game Manager reads the schedule when it spins a
+  game up. A team that is already running keeps the routines it has until
+  you change them in OpenBot. That has not been tried.
+
+**A cap, with the runner only.** `"max_runs_per_day"` is the most runs one
+role of one game makes in any 24 hours. Past it, a timed run starts no
+agent. A run the gate woke starts none either, and its reason is kept for
+the role's next run. A run you start by hand with `--message` always starts.
+
+    "max_runs_per_day": 40
+    "max_runs_per_day": {"default": 0, "coder": 40, "qa": 40}
+
+0 is no cap, which is the default. A cap that is too low stops the team
+until the oldest run is a day old: the Coder's submit wakes QA, QA is at
+its cap, and the task waits. Set one well above a normal day's count, as a
+stop for a team that is spinning.
+
+**The count.** `usage.py` prints each role's runs for the last 24 hours and
+for each of the last seven days:
+
+    py -3 tools\runner\usage.py --game <slug>
+
+The inbox page's Queue tab shows the same numbers for a game on the runner.
+They are runs and minutes. The runner never sees what a run was billed, so
+look at your provider's own usage page for tokens and money.
 
 ## macOS and Linux
 

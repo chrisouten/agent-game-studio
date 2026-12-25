@@ -3,7 +3,7 @@
 
     py -3 render_roles.py --name "Game Name" --slug game-slug --repo <repo path> --out <folder>
                           [--studio] [--provider <name>] [--engine <name>] [--harness <name>]
-                          [--platform windows|posix]
+                          [--platform windows|posix] [--schedule <name>]
     py -3 render_roles.py --studio-only --out <folder> [--provider <name>] [--harness <name>]
 
 Writes <out>/<role>/AGENTS.md for each per-game role: the role file from roles/,
@@ -51,6 +51,12 @@ workspace/<role>/ are listed for copying into that agent's workspace.
 The studio-level roles (game-manager, design-partner-studio) belong to no game.
 With --studio they are written too; with --studio-only they are all that is
 written, which is how the studio is set up before its first game.
+
+Schedules: --schedule names one of the "schedules" in routines.json, and the
+default is the one kit.local.json gives this game ("schedule"), else "active".
+A schedule with "interval_minutes" replaces the interval of every routine
+that runs on one, and of every fallback_schedule, in what team.json records.
+team.json says which schedule it was made for.
 
 macOS and Linux: the role files and skills in the kit are written the Windows
 way (`py -3`, `run.cmd`, paths with backslashes). Rendered on macOS or Linux,
@@ -225,6 +231,19 @@ def skills_for(role, r, harness, game_dir, extra=()):
     return names, paths
 
 
+def timed(routine, schedule):
+    """A routine as the named schedule has it: with "interval_minutes", every
+    interval it runs on, its own or its fallback, is that many minutes."""
+    minutes = schedule.get("interval_minutes")
+    if minutes is None:
+        return routine
+    out = dict(routine)
+    for key in ("schedule", "fallback_schedule"):
+        if isinstance(out.get(key), dict) and out[key].get("kind") == "interval":
+            out[key] = dict(out[key], amount=minutes, unit="minutes")
+    return out
+
+
 def engine_of(repo):
     """The engine template a game repo was made from, or "" if it does not say."""
     try:
@@ -352,6 +371,8 @@ def main():
     ap.add_argument("--provider", default="")
     ap.add_argument("--engine", default="")
     ap.add_argument("--harness", default="")
+    ap.add_argument("--schedule", default="", help='one of the "schedules" in routines.json. The default is the one '
+                                                   "kit.local.json gives this game, else active.")
     ap.add_argument("--platform", choices=("windows", "posix"), default="",
                     help="render for the other kind of computer. The default is this one.")
     a = ap.parse_args()
@@ -368,7 +389,8 @@ def main():
         return stop(f'--harness is "{harness}". It must be one of: ' + ", ".join(kit_config.HARNESSES) + ".")
 
     fills = {"{{KIT}}": str(KIT), "{{PROJECTS}}": str(cfg["projects_dir"]),
-             "{{SHARED_ROOT}}": str(cfg["shared_dir"]), "{{ENGINES}}": engines.listing()}
+             "{{SHARED_ROOT}}": str(cfg["shared_dir"]), "{{ENGINES}}": engines.listing(),
+             "{{PAID_IMAGE_LIMIT}}": str(cfg["paid_image_limit"])}
     game_dir, game, engine = None, {}, None
     if not a.studio_only:
         repo = Path(a.repo).resolve()
@@ -393,6 +415,15 @@ def main():
     kit_text = posix_text if posix else (lambda t: t)  # the kit's own text, for the computer it is rendered for
     common = kit_text((KIT / "roles" / "_common.md").read_text(encoding="utf-8"))
     spec = json.loads((KIT / "routines.json").read_text(encoding="utf-8"))
+    schedules = {k: v for k, v in (spec.get("schedules") or {}).items() if not k.startswith("_")}
+    schedule_name = a.schedule or kit_config.schedule_for(cfg, a.slug)
+    schedule = schedules.get(schedule_name, {} if schedule_name == "active" else None)
+    minutes = schedule.get("interval_minutes") if isinstance(schedule, dict) else None
+    if not isinstance(schedule, dict) or not (minutes is None or (isinstance(minutes, int) and not isinstance(minutes, bool)
+                                                                 and 1 <= minutes <= 1439)):
+        return stop(f'The schedule "{schedule_name}" is not one routines.json has, or its "interval_minutes" is not a '
+                    f'whole number from 1 to 1439. It has: {", ".join(sorted(set(schedules) | {"active"}))}. A game\'s '
+                    f'schedule is "schedule" in kit.local.json, or --schedule.')
     game_roles = [] if a.studio_only else GAME_ROLES
     studio_roles = STUDIO_ROLES if (a.studio or a.studio_only) else []
 
@@ -438,7 +469,7 @@ def main():
     team = {"game": a.name, "slug": a.slug, "engine": engine["name"] if engine else None,
             "repo": fills.get("{{REPO}}"),
             "worktrees": fills.get("{{WORKTREES}}"), "shared": fills.get("{{SHARED}}"),
-            "kit": str(KIT), "harness": harness, "provider": provider,
+            "kit": str(KIT), "harness": harness, "provider": provider, "schedule": schedule_name,
             "game_additions": str(game_dir) if game_dir else None, "roles": [], "studio_roles": []}
     try:
         check_spec(spec)
@@ -453,9 +484,10 @@ def main():
             ws = game_dir / "workspace" / role if game_dir else None
             r["workspace_files"] = [{"from": str(f), "to": f.relative_to(ws).as_posix()}
                                     for f in sorted(ws.rglob("*")) if f.is_file()] if ws and ws.is_dir() else []
-            r["routines"] = [harness_settings(spec, harness, "routine",
-                                              dict(x, name=x["name"].replace("{{GAME_SLUG}}", a.slug),
-                                                   instruction=x["instruction"].replace("{{GAME_NAME}}", a.name)))
+            r["routines"] = [timed(harness_settings(spec, harness, "routine",
+                                                    dict(x, name=x["name"].replace("{{GAME_SLUG}}", a.slug),
+                                                         instruction=x["instruction"].replace("{{GAME_NAME}}", a.name))),
+                                   schedule)
                              for x in r.get("routines", [])]
             team["roles"].append(r)
         for role in studio_roles:
@@ -486,8 +518,8 @@ def main():
     written = [str(dest) for dest, _ in pages]
     out.mkdir(parents=True, exist_ok=True)
     (out / "team.json").write_text(json.dumps(team, indent=2), encoding="utf-8")
-    print(json.dumps({"ok": True, "written": written, "team": str(out / "team.json"),
-                      "provider": provider, "engine": engine["name"] if engine else None}, indent=2))
+    print(json.dumps({"ok": True, "written": written, "team": str(out / "team.json"), "provider": provider,
+                      "engine": engine["name"] if engine else None, "schedule": schedule_name}, indent=2))
     return 0
 
 

@@ -18,6 +18,15 @@ optional; a missing file means every default.
                    (default: models.json's default_provider)
     models         tier -> model id, overriding models.json for this machine,
                    e.g. {"standard": "some-cheaper-model"}
+    schedule       how often the timed runs happen: a name under "schedules"
+                   in routines.json. "active" is every hour, "quiet" every
+                   four. One name for every game, or an object of game slug
+                   to name, with "default" for the rest, e.g.
+                   {"default": "active", "my-game": "quiet"}. It takes effect
+                   when the team's files are made again (README, "What it
+                   costs"). (default: "active")
+    paid_image_limit   the paid images tools/art/gen_image.py makes in 24
+                   hours before the designer must approve more (default: 25)
 
 A relative projects_dir or shared_dir starts at the folder the settings file
 is in, whatever folder a command is started from: "../shared" is a folder
@@ -41,6 +50,13 @@ see README, "Without OpenBot"):
                    (default: the only one, when there is only one)
     role_agents    role -> agent name, for roles that run on another one,
                    e.g. {"qa": "codex"}
+    max_runs_per_day   the most runs one role of one game makes in any 24
+                   hours. One number for every role, or an object of role to
+                   number, with "default" for the rest, e.g.
+                   {"default": 0, "coder": 40}. 0 is no cap. Past it a timed
+                   or woken run is refused, and a woken one is kept for the
+                   role's next run. A run by hand with --message always
+                   starts. (default: 0)
 
 The file is kit.local.json unless the STUDIO_KIT_CONFIG environment variable
 names another one (the tests do this, so they never read yours). The
@@ -56,6 +72,7 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent
 LOCAL = Path(os.environ.get("STUDIO_KIT_CONFIG") or os.environ.get("STUDIOKIT_CONFIG") or KIT / "kit.local.json")
 HARNESSES = ("openbot", "command", "none")
+PAID_IMAGE_LIMIT = 25
 
 
 def _path(value):
@@ -99,10 +116,37 @@ def load():
         if name and name not in agents:
             raise ValueError(f'{where} in {LOCAL.name} names "{name}", which is not under "agents". '
                              + (f'It has: {", ".join(sorted(agents))}.' if agents else '"agents" is empty.'))
+    schedule = raw.get("schedule") or "active"
+    schedule = {"default": schedule} if isinstance(schedule, str) else schedule
+    if not isinstance(schedule, dict) or not all(isinstance(v, str) and v for v in schedule.values()):
+        raise ValueError(f'"schedule" in {LOCAL.name} must be the name of a schedule, such as "quiet", or an object '
+                         'of game slug to name with "default" for the rest.')
+    caps = raw.get("max_runs_per_day") or 0
+    caps = caps if isinstance(caps, dict) else {"default": caps}
+    if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in caps.values()):
+        raise ValueError(f'"max_runs_per_day" in {LOCAL.name} must be a whole number, 0 for no cap, or an object of '
+                         'role to such a number with "default" for the rest.')
+    limit = raw.get("paid_image_limit")
+    limit = PAID_IMAGE_LIMIT if limit is None else limit
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+        raise ValueError(f'"paid_image_limit" in {LOCAL.name} must be a whole number, 0 or more.')
     return {"projects_dir": projects, "harness": harness, "shared_dir": shared,
             "provider": str(raw.get("provider") or ""), "models": models,
             "agents": agents, "agent": agent,
-            "role_agents": {str(r): str(n) for r, n in role_agents.items()}}
+            "role_agents": {str(r): str(n) for r, n in role_agents.items()},
+            "schedule": {"default": "active", **{str(k): v for k, v in schedule.items()}},
+            "max_runs_per_day": {"default": 0, **{str(k): v for k, v in caps.items()}},
+            "paid_image_limit": limit}
+
+
+def schedule_for(cfg, slug):
+    """The name of the schedule a game's timed runs follow."""
+    return cfg["schedule"].get(slug) or cfg["schedule"]["default"]
+
+
+def run_cap(cfg, role):
+    """The most runs a role makes in 24 hours, or 0 for no cap."""
+    return cfg["max_runs_per_day"].get(role, cfg["max_runs_per_day"]["default"])
 
 
 def _agents(raw):
@@ -155,4 +199,5 @@ if __name__ == "__main__":
                       "projects_dir": str(c["projects_dir"]), "harness": c["harness"],
                       "shared_dir": str(c["shared_dir"]), "provider": provider, "models": tiers,
                       "agent": c["agent"] or None, "agents": {k: v["command"] for k, v in c["agents"].items()},
-                      "role_agents": c["role_agents"]}, indent=2))
+                      "role_agents": c["role_agents"], "schedule": c["schedule"],
+                      "max_runs_per_day": c["max_runs_per_day"], "paid_image_limit": c["paid_image_limit"]}, indent=2))

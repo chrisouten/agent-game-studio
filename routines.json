@@ -6,6 +6,11 @@
       "routine": {"runIn": "thread", "limitPolicy": "wait", "missedPolicy": "run-once"}
     }
   },
+  "schedules": {
+    "_about": "Named schedules for the timed runs. 'schedule' in kit.local.json picks one, for every game or for one. 'active' is the routines as they are written below. A schedule with 'interval_minutes' gives that interval to every routine that runs on an interval and to every fallback_schedule. Daily and weekly routines keep their times, and a run on a handoff happens on every schedule.",
+    "active": {},
+    "quiet": {"interval_minutes": 240}
+  },
   "roles": {
     "design-partner": {
       "title": "Design Partner",

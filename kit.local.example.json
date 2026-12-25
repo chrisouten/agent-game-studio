@@ -5,6 +5,8 @@
   "shared_dir": "~/OpenBot/Shared",
   "provider": "anthropic",
   "models": {},
+  "schedule": "active",
+  "paid_image_limit": 25,
 
   "agent": "claude",
   "agents": {
@@ -23,5 +25,6 @@
       "models": {"frontier": "gemini-4-carbon", "strong": "gemini-4-neon", "standard": "gemini-4-hydrogen"}
     }
   },
-  "role_agents": {}
+  "role_agents": {},
+  "max_runs_per_day": 0
 }

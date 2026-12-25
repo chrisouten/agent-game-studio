@@ -54,7 +54,21 @@ def newest(folder, since, stem=None):
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 API_DEFAULT_MODEL = "gemini-3.1-flash-image"
 LEDGER = Path.home() / ".studio-paid-images.jsonl"
-PAID_LIMIT = 25  # paid images in any 24 hours before the designer must approve more
+
+
+def paid_limit():
+    """Paid images in any 24 hours before the designer must approve more:
+    "paid_image_limit" in kit.local.json, else 25. A settings file that cannot
+    be read gives 25 too, so a broken file never lifts the limit."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        import kit_config
+        return kit_config.load()["paid_image_limit"]
+    except Exception:
+        return 25
+
+
+PAID_LIMIT = paid_limit()
 
 
 def api_key():

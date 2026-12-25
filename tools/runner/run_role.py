@@ -31,6 +31,11 @@ On a timer (harness "none", or as a safety net), Task Scheduler calls it with
 
 What one run does:
 
+  0. Counts the role's runs of the last 24 hours when kit.local.json has a
+     "max_runs_per_day" for it. At the cap a timed or woken run exits with
+     code 2 and starts no agent. A woken run leaves its note first, and the
+     role's next run does it. A run with --message is never held back.
+     (usage.py, beside this file, prints the counts.)
   1. Takes the role's lock, so two runs of one role for one game never
      overlap. If a run is going, a woken run leaves a note for it and exits
      with code 2; the run that is going does the noted run when it finishes.
@@ -61,7 +66,9 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(KIT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kit_config  # noqa: E402
+import usage  # noqa: E402
 
 DEFAULT_TIMEOUT_MINUTES = 180
 MAX_FOLLOW_UPS = 5       # noted runs one process will do before it stops
@@ -634,6 +641,24 @@ def main():
                  "command": [x if x != prompt else "<the prompt>" for x in argv], "prompt_goes_by": how,
                  "timeout_minutes": timeout_minutes, "prompt": prompt})
             return 0
+
+        cap = kit_config.run_cap(cfg, role_name)
+        if cap and not job.get("message"):
+            made = usage.recent(ws)
+            if made >= cap:
+                # A woken run carries a reason nobody else has: it is kept for the role's next run.
+                kept = bool(job.get("reason"))
+                if kept:
+                    leave_pending(ws, job)
+                out = {"ok": True, "action": "capped", "role": role_name, "runs_last_24h": made, "max_runs_per_day": cap,
+                       "message": f"{role_name} has made {made} runs for this game in the last 24 hours, and "
+                                  f'"max_runs_per_day" in {kit_config.LOCAL.name} allows {cap}. Nothing was started. '
+                                  + ("This run is kept, and the role's next run does it. " if kept else "")
+                                  + "A run by hand with --message still starts."}
+                note(cfg, f"{where}: capped, {made} runs in 24 hours and the cap is {cap}"
+                     + (" (kept for the next run)" if kept else ""))
+                say(out)
+                return 2
 
         # A lock older than the longest a run can take, with follow-ups, belongs to nothing alive.
         max_seconds = timeout_minutes * 60 * (MAX_FOLLOW_UPS + 1) + 600
