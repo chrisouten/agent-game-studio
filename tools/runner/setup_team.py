@@ -273,7 +273,8 @@ def cron_scripts(name, slug, lines):
     # Prints the crontab without this game's block. A line may end with a
     # carriage return, if the crontab was saved by a Windows editor.
     without = ("awk -v b=\"$BEGIN\" -v e=\"$END\" '{ l = $0; sub(/\\r$/, \"\", l) } "
-               "l == b { skip = 1; next } l == e { if (skip) skip = 0; else stray = 1; next } !skip { print } "
+               "l == b { if (skip) stray = 1; skip = 1; next } "
+               "l == e { if (skip) skip = 0; else stray = 1; next } !skip { print } "
                "END { if (skip || stray) exit 3 }'")
     half = ['if [ $? -eq 3 ]; then',
             f'  echo "Your crontab has one of the two marker lines for {slug} and not the other. Nothing was changed."',
