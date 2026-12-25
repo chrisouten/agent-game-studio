@@ -77,6 +77,12 @@ and may name that harness. One thing is meant to stay: in `routines.json`,
 a setting or a skill that only one harness has goes under a key with that
 harness's name, such as `"openbot"`.
 
+Write those files the Windows way: `py -3`, `run.cmd`, paths with
+backslashes. `render_roles.py` changes that text for macOS and Linux
+(`posix_text`), and it takes every backslash for a path separator, so use one
+for nothing else. `tests/test_engines.py` fails if a Windows command is left
+after the change.
+
 ## Before a change is done
 
 Run the dry runs. They need no Godot, no harness and no network:

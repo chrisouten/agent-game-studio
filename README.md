@@ -23,9 +23,10 @@ skipped is code in the gate, because an agent can forget an instruction.
 The kit was built on one setup and expects it:
 
 - **Windows.** The kit was built there, and this page writes its commands
-  the Windows way. The kit's own programs also run on macOS and Linux, but
-  the role files do not yet give agents the commands for those systems. See
-  [macOS and Linux](#macos-and-linux) for what is checked there.
+  the Windows way. The kit's own programs also run on macOS and Linux, and a
+  team set up there is given that system's commands, but no real agent has
+  run on either. See [macOS and Linux](#macos-and-linux) for what is checked
+  there.
 - **A game engine, or none.** Every game starts from an engine template. The
   kit has two. `godot` is a Godot 4.7 project in GDScript, and is the template
   the kit was first built for. `python` is a headless game in plain Python,
@@ -705,6 +706,12 @@ Read this page's commands with these changes:
 
   Cron cannot run every 45 or 90 minutes, so such an interval becomes the
   next shorter one it can run (30 and 60), and `setup_team.py` says so.
+- **What agents are told.** The role files and skills in the kit are written
+  the Windows way. `render_roles.py` and `setup_team.py` change the kit's own
+  text when they run on macOS or Linux: `python3` for `py -3`, `./run.sh` for
+  `run.cmd`, `/` in paths. The skills are written out that way under the
+  team folder's `skills/`, and each role is installed from there. A game's
+  own additions in `games/<slug>/` are left as you wrote them.
 - **A game made before this.** It has no `run.sh`, and its settings name
   `run.cmd` alone. To run it on macOS or Linux:
   1. Bring its gate up to date: `python3 upgrade_game.py <repo> --apply`.
@@ -720,10 +727,10 @@ Read this page's commands with these changes:
 
 What is not there yet, or not checked:
 
-- **Role files, skills and a game's own docs still speak Windows.** They tell
-  agents to run `py -3` and `run.cmd`, and write paths with backslashes. An
-  agent on macOS or Linux has to translate, and may get it wrong. Until that
-  is fixed, treat a team on those systems as untried.
+- **A game's own `AGENTS.md` and docs still speak Windows.** They are part
+  of the game's repo, which both kinds of computer share, so they name
+  `run.cmd` and `py -3`. Each role's rules on macOS and Linux end with a
+  short note on reading them. An agent can still get that wrong.
 - **The Coder benchmark runs on Windows only.** `evals/run_eval.py` itself
   runs on any of the three, but the one benchmark the kit has is a Godot game
   whose commands name `run.cmd`.
