@@ -12,34 +12,44 @@ copy (scaffold/common/tools/studio/) does not reach that game. This script
 compares the two and, with --apply, copies the kit's files in.
 
 The gate's files. Each is one of:
-  same      nothing to do
-  missing   the game does not have it
-  behind    the game's copy is one the kit had at an earlier commit
-  changed   the game's copy is not one this kit has had: someone edited it in
-            the game, or it comes from a kit older than this one's history, or
-            the kit here is not a git checkout and has no history to look in
+  same       nothing to do
+  untracked  the game has the kit's copy, and git does not track it
+  missing    the game does not have it
+  behind     the game's copy is one the kit had at an earlier commit
+  changed    the game's copy is not one this kit has had: someone edited it in
+             the game, or it comes from a kit older than this one's history,
+             or the kit here has no history to look in (a zip, a shallow clone)
 --apply copies in the files that are missing or behind. A changed file stops
 it, and nothing is copied, until you pass --replace-all.
 
 studio.config.json. The game's values are kept. A key the kit's template has
-and the game's file does not is added with the template's value. A key only
-the game has is left alone. The harness is the exception among the defaults:
-a game with no "harness" gets "openbot", which is what its gate does today
-with the key missing.
+and the game's file does not is added with the template's value, where the
+script can work that value out: "lock_path" needs the game's slug. A key
+only the game has is left alone. Two defaults keep a game doing what it does
+today: a game with no "engine" is a Godot one, and a game with no "harness"
+gets "openbot", which is what its gate does with the key missing. Any other
+added key takes effect as the template has it, so read the report first.
 
---apply refuses, and changes nothing, while a task is in progress, while the
-game holds its lock or a gate command is running, when the checkout is not on
-the base branch, and when tools/studio/ or the index has uncommitted changes.
-It commits on the base branch the way a person does (README, "By hand"), and
-turns the hooks on for that checkout if they are off. If the commit fails,
-the files are put back.
+Run it on the checkout the game's gate runs in: that is where a task in
+progress shows. --apply refuses, and changes nothing, while a task is in
+progress or the game holds its lock, when the checkout is not on the base
+branch, when tools/studio/ or the index has uncommitted changes, and when
+the kit's own copy of the gate has uncommitted changes. While it works it
+holds the gate's turn marker, which start, submit, verdict, finish and fail
+wait for. The gate's other commands (queue, ask, answers, commit, retry) do
+not wait: one that runs at the same moment makes its own commit, and if git
+is busy for more than a few seconds the upgrade gives up. It commits on the
+base branch the way a person does (README, "By hand"), and turns the hooks
+on for that checkout if they are off. If anything fails, the files are put
+back, and the message says so or says what could not be.
 
 Role files. With the game's slug (--slug, or the list of games in the shared
 folder knows the repo), the script renders the role files as the kit has them
 now and compares them with the copies it can find: the team folder
 (<shared>/<slug>/team), the runner's workspaces, and every AGENTS.md under a
-folder given with --agents that starts with a role's own first line. It only
-reports. It never copies a role file.
+folder given with --agents that starts with a role's own first line. That
+line holds the game's name and the role, so another game of the same name
+matches too. It only reports. It never copies a role file.
 
 Prints one JSON object. Exit code 1 on any refusal.
 """
@@ -52,6 +62,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -68,15 +79,30 @@ HOOKS = GATE + "/hooks"
 NOT_COPIED = ("studio.config.json", "studio.log", "studio.log.1")
 FILL_RE = re.compile(r"\{\{[A-Z_]+\}\}")
 COMMIT_RE = re.compile(r"^([0-9a-f]{7,40})\t(\d{4}-\d\d-\d\d)$")
+SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 WALK_DEPTH = 4
+PATIENCE = 6  # seconds to wait for another git command in the game to finish
 
 
 class Stop(Exception):
     """A refusal. The message is for the person at the keyboard."""
 
 
-def git(folder, *args, env=None):
-    return subprocess.run(["git", *args], cwd=str(folder), capture_output=True, env=env, creationflags=NO_WINDOW)
+def git(folder, *args, env=None, data=None):
+    return subprocess.run(["git", *args], cwd=str(folder), capture_output=True, env=env, input=data,
+                          creationflags=NO_WINDOW)
+
+
+def git_patient(folder, *args, env=None):
+    """A git command that changes the index. Another command in the game (the
+    gate's queue, ask, answers or commit) may hold the index for a moment, so
+    try again for a few seconds before giving up."""
+    deadline = time.monotonic() + PATIENCE
+    while True:
+        r = git(folder, *args, env=env)
+        if r.returncode == 0 or b"index.lock" not in (r.stderr or b"") or time.monotonic() > deadline:
+            return r
+        time.sleep(0.25)
 
 
 def said(result):
@@ -88,8 +114,9 @@ def complaint(result):
 
 
 def norm(data):
-    """A file's bytes with one kind of line ending, so a checkout's setting is not a difference."""
-    return data.replace(b"\r\n", b"\n")
+    """A text file's bytes with one kind of line ending, so a checkout's
+    setting is not a difference. Anything else is left as it is."""
+    return data if b"\0" in data else data.replace(b"\r\n", b"\n")
 
 
 def pid_alive(pid):
@@ -114,39 +141,43 @@ def pid_alive(pid):
 
 
 # ------------------------------------------------------------- the gate's files
-def kit_files():
+def kit_state():
+    """What kind of copy of the kit this is: its commit, how much history it
+    has, and any change to its own gate that is not committed."""
+    top = git(KIT, "rev-parse", "--show-toplevel")
+    if top.returncode != 0 or Path(said(top)).resolve() != KIT:
+        return {"folder": str(KIT), "commit": None, "history": "none"}  # a zip, or a folder inside another repo
+    status = git(KIT, "status", "--porcelain", "--", KIT_GATE.relative_to(KIT).as_posix())
+    return {"folder": str(KIT), "commit": said(git(KIT, "rev-parse", "--short", "HEAD")) or None,
+            "history": "shallow" if said(git(KIT, "rev-parse", "--is-shallow-repository")) == "true" else "full",
+            "uncommitted_gate_changes": [line[3:].strip() for line in
+                                         (status.stdout or b"").decode("utf-8", "replace").splitlines() if line.strip()]}
+
+
+def kit_files(kit):
     """The files a game gets under tools/studio/, as (path in the game, file in the kit)."""
-    listed = git(KIT, "ls-files", "--", KIT_GATE.relative_to(KIT).as_posix())
-    if listed.returncode == 0 and said(listed):
+    found = []
+    if kit["history"] != "none":
+        listed = git(KIT, "ls-files", "--", KIT_GATE.relative_to(KIT).as_posix())
         found = [KIT / line for line in said(listed).splitlines()]
-    else:  # the kit is not a git checkout
-        found = [f for f in sorted(KIT_GATE.rglob("*")) if f.is_file()
-                 and "__pycache__" not in f.parts and f.suffix != ".pyc"]
+    if not found:
+        found = [f for f in sorted(KIT_GATE.rglob("*")) if "__pycache__" not in f.parts and f.suffix != ".pyc"]
     return [(GATE + "/" + f.relative_to(KIT_GATE).as_posix(), f) for f in sorted(found)
             if f.is_file() and f.name not in NOT_COPIED]
 
 
-def kit_versions(kit_file):
-    """What the kit's history has for one file, newest first: (commit, date,
-    bytes). None when there is no history to read."""
-    rel = kit_file.relative_to(KIT).as_posix()
-    log = git(KIT, "log", "--follow", "--format=%h%x09%cs", "--name-only", "--", rel)
-    if log.returncode != 0:
+def kit_had(data):
+    """The commit that brought one version of a file into the kit, as (commit,
+    date), or None. Looked up by content, so a version that arrived through a
+    merge or sat at an older path is found too."""
+    oid = said(git(KIT, "hash-object", "-t", "blob", "--stdin", data=data))
+    if not oid:
         return None
-    versions, commit = [], None
-    for line in said(log).splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        m = COMMIT_RE.match(line)
-        if m:
-            commit = m.groups()
-        elif commit:  # the file's path at that commit: --follow goes through a rename
-            blob = git(KIT, "cat-file", "blob", f"{commit[0]}:{line}")
-            if blob.returncode == 0:
-                versions.append((commit[0], commit[1], norm(blob.stdout)))
-            commit = None
-    return versions
+    log = git(KIT, "log", f"--find-object={oid}", "--format=%h%x09%cs", "--", "scaffold")
+    if log.returncode != 0:  # git has no such object: the kit never held this version
+        return None
+    found = [m.groups() for m in map(COMMIT_RE.match, said(log).splitlines()) if m]
+    return found[-1] if found else None
 
 
 def line_counts(have, want):
@@ -162,37 +193,47 @@ def line_counts(have, want):
     return {"added": added, "removed": removed}
 
 
-def file_report(repo, rel, kit_file):
+def file_report(repo, rel, kit_file, kit, tracked):
     want = norm(kit_file.read_bytes())
     path = repo / rel
     if not path.is_file():
         return {"path": rel, "state": "missing"}
     have = norm(path.read_bytes())
     if have == want:
-        return {"path": rel, "state": "same"}
+        return {"path": rel, "state": "same" if rel in tracked else "untracked"}
     out = {"path": rel, "state": "changed", "lines": line_counts(have, want)}
-    versions = kit_versions(kit_file)
-    if versions is None:
+    if rel not in tracked:
+        out["untracked"] = True
+    if kit["history"] == "none":
         out["why"] = "the kit here is not a git checkout, so it has no history to look for this copy in"
         return out
-    for n, (commit, date, data) in enumerate(versions):
-        if data == have:
-            out.update(state="behind", kit_commit=commit, kit_date=date,
-                       changes_since=n + (0 if versions[0][2] == want else 1))
-            return out
-    out["why"] = "this copy is not one the kit's history has"
+    was = kit_had(have)
+    if was:
+        out.update(state="behind", kit_commit=was[0], kit_date=was[1])
+    elif kit["history"] == "shallow":
+        out["why"] = "the kit here is a shallow clone, and this copy is not in the history it has"
+    else:
+        out["why"] = "this copy is not one the kit's history has"
     return out
 
 
-def hook_modes(repo):
-    """Hooks the game's git does not have marked as programs. Git runs a hook only when it is."""
-    listed = git(repo, "ls-files", "-s", "--", HOOKS)
+def hook_modes(repo, hooks):
+    """The kit's hooks that the game's git does not have marked as programs. Git runs a hook only when it is."""
+    listed = git(repo, "ls-files", "-s", "--", *hooks) if hooks else None
     plain = []
-    for line in said(listed).splitlines():
+    for line in said(listed).splitlines() if listed else []:
         meta, _, path = line.partition("\t")
         if meta.split()[:1] != ["100755"]:
             plain.append(path)
     return plain
+
+
+def hooks_on(repo):
+    value = said(git(repo, "config", "--get", "core.hooksPath"))
+    try:
+        return bool(value) and (repo / value).resolve() == (repo / HOOKS).resolve()
+    except OSError:
+        return False
 
 
 # ------------------------------------------------------------------- the config
@@ -351,6 +392,16 @@ def take_turn(repo):
     raise Stop("Another gate command keeps starting in this game. Nothing was changed. Run this again.")
 
 
+def release(busy):
+    """Give the turn marker back. A gate command that is waiting may have it open for a moment."""
+    for _ in range(40):
+        try:
+            busy.unlink(missing_ok=True)
+            return
+        except OSError:
+            time.sleep(0.05)
+
+
 def checkout_problems(repo, cfg):
     top = git(repo, "rev-parse", "--show-toplevel")
     if top.returncode != 0 or Path(said(top)).resolve() != repo:
@@ -370,64 +421,113 @@ def checkout_problems(repo, cfg):
 
 
 # ------------------------------------------------------------------------ apply
-def apply(repo, cfg, files, config, order, config_text):
-    """Copy the kit's files in and commit them. Returns what it did. Raises
-    Stop with everything put back when the commit fails."""
+def write_whole(path, data):
+    """Write a file so that no program ever reads half of it."""
+    tmp = path.with_name(path.name + ".upgrading")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def apply(repo, cfg, kit, files, config, order, config_text):
+    """Copy the kit's files in and commit them. Returns what it did. On any
+    failure it puts the game's files back and raises Stop, which says whether
+    that worked."""
     env = dict(os.environ, STUDIO_TASK="1")  # a person's commit to the base branch, as README "By hand" describes
-    kit = dict(kit_files())
-    wrote, created = [], []
-    for f in files:
-        if f["state"] == "same":
-            continue
-        path = repo / f["path"]
-        data = norm(kit[f["path"]].read_bytes())
-        if path.is_file():
-            # A hook is read by sh and needs \n. Anything else keeps the line endings the game has it in.
-            if not f["path"].startswith(HOOKS + "/") and b"\r\n" in path.read_bytes():
-                data = data.replace(b"\n", b"\r\n")
-        else:
-            created.append(f["path"])
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        wrote.append(f["path"])
-    if config["add"]:
-        (repo / CONFIG).write_bytes(with_keys(config_text, cfg, order, config["add"]).encode("utf-8"))
-        wrote.append(CONFIG)
-    hooks = [rel for rel in kit if rel.startswith(HOOKS + "/")]
-    if os.name != "nt":
-        for rel in hooks:
-            os.chmod(repo / rel, 0o755)
+    source = dict(kit_files(kit))
+    hooks = [rel for rel in source if rel.startswith(HOOKS + "/")]
+    originals, wrote, created = {}, [], []
 
     def put_back(why):
-        git(repo, "reset", "-q", "--", GATE, env=env)
-        kept = [p for p in wrote if p not in created]
-        if kept:
-            git(repo, "checkout", "-q", "--", *kept, env=env)
-        for rel in created:
-            (repo / rel).unlink(missing_ok=True)
+        left = []
+        for rel in wrote:
+            try:
+                if rel in created:
+                    (repo / rel).unlink(missing_ok=True)
+                elif (repo / rel).read_bytes() != originals[rel]:  # the write that failed changed nothing
+                    write_whole(repo / rel, originals[rel])
+            except OSError as e:
+                left.append(f"{rel} ({e})")
+        if said(git(repo, "diff", "--cached", "--name-only", "--", GATE)):
+            back = git_patient(repo, "reset", "-q", "--", GATE, env=env)
+            if back.returncode != 0:
+                left.append(f"what git has staged under {GATE}/ ({complaint(back)[:160]})")
+        if left:
+            raise Stop(f"{why} Not everything could be put back: {', and '.join(left)}. Run `git status` in the "
+                       f"game and restore {GATE}/ from its last commit before any task runs.")
         raise Stop(f"{why} The game's files were put back as they were.")
 
-    if wrote:
-        added = git(repo, "add", "--", *wrote, env=env)
-        if added.returncode != 0:
-            put_back(f"git could not take the new files ({complaint(added)}).")
-    marked = git(repo, "update-index", "--chmod=+x", "--", *hooks, env=env)
-    if marked.returncode != 0:
-        put_back(f"git could not mark the hooks as programs ({complaint(marked)}).")
-    out = {"files": wrote, "commit": None}
-    if git(repo, "diff", "--cached", "--quiet").returncode != 0:
-        head = said(git(KIT, "rev-parse", "--short", "HEAD"))
-        message = ("Studio: upgrade the gate from the kit\n\n"
-                   + (f"Kit commit {head}.\n" if head else "")
-                   + "".join(f"- {p}\n" for p in wrote)
-                   + ("" if wrote else "- hooks marked as programs\n")
-                   + ("- config keys added: " + ", ".join(config["add"]) + "\n" if config["add"] else ""))
-        done = git(repo, "commit", "-q", "-m", message, env=env)
-        if done.returncode != 0:
-            put_back(f"The commit failed ({complaint(done)}).")
-        out["commit"] = said(git(repo, "rev-parse", "--short", "HEAD"))
+    try:
+        add = [f["path"] for f in files if f["state"] == "untracked"]
+        try:
+            for f in files:
+                rel, path = f["path"], repo / f["path"]
+                if f["state"] in ("same", "untracked"):
+                    continue
+                raw = source[rel].read_bytes()
+                data, text, hook = norm(raw), b"\0" not in raw, rel.startswith(HOOKS + "/")
+                if path.is_file():
+                    originals[rel] = path.read_bytes()
+                    # A hook is read by sh and needs \n. Any other text keeps the line endings the game has it in.
+                    if text and not hook and b"\r\n" in originals[rel]:
+                        data = data.replace(b"\n", b"\r\n")
+                else:
+                    created.append(rel)
+                    if text and rel.lower().endswith((".cmd", ".bat")):
+                        data = data.replace(b"\n", b"\r\n")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                wrote.append(rel)
+                write_whole(path, data)
+            if config["add"]:
+                originals[CONFIG] = (repo / CONFIG).read_bytes()
+                wrote.append(CONFIG)
+                write_whole(repo / CONFIG, with_keys(config_text, cfg, order, config["add"]).encode("utf-8"))
+            if os.name != "nt":
+                for rel in hooks:
+                    os.chmod(repo / rel, 0o755)
+        except OSError as e:
+            put_back(f"A file under {GATE}/ could not be written ({e}).")
+
+        add += wrote
+        if add:
+            added = git_patient(repo, "add", "--", *add, env=env)
+            if added.returncode != 0:
+                put_back(f"git could not take the new files ({complaint(added)}).")
+        marked = git_patient(repo, "update-index", "--chmod=+x", "--", *hooks, env=env)
+        if marked.returncode != 0:
+            put_back(f"git could not mark the hooks as programs ({complaint(marked)}).")
+
+        def staged():
+            return [p for p in said(git(repo, "diff", "--cached", "--name-only")).splitlines() if p.strip()]
+        # The commit takes all that is staged. Another command's files must not ride along in it.
+        deadline = time.monotonic() + PATIENCE
+        others = [p for p in staged() if not p.startswith(GATE + "/")]
+        while others and time.monotonic() < deadline:
+            time.sleep(0.25)
+            others = [p for p in staged() if not p.startswith(GATE + "/")]
+        if others:
+            put_back("Something else was staged in the game while this ran (" + ", ".join(others[:5]) + ").")
+
+        out = {"files": add, "commit": None}
+        if staged():
+            message = ("Studio: upgrade the gate from the kit\n\n"
+                       + (f"Kit commit {kit['commit']}.\n" if kit["commit"] else "")
+                       + "".join(f"- {p}\n" for p in add)
+                       + ("" if add else "- hooks marked as programs\n")
+                       + ("- config keys added: " + ", ".join(config["add"]) + "\n" if config["add"] else ""))
+            done = git_patient(repo, "commit", "-q", "-m", message, env=env)
+            if done.returncode != 0:
+                put_back(f"The commit failed ({complaint(done)}).")
+            out["commit"] = said(git(repo, "rev-parse", "--short", "HEAD"))
+    except Stop:
+        raise
+    except Exception as e:  # never leave a game half upgraded behind a traceback
+        put_back(f"The upgrade hit an unexpected error ({e!r}).")
+
     settings = {}
-    if said(git(repo, "config", "--get", "core.hooksPath")) != HOOKS:
+    if not hooks_on(repo):
         git(repo, "config", "core.hooksPath", HOOKS)
         settings["core.hooksPath"] = HOOKS
     if not said(git(repo, "config", "--get", "studio.base")):
@@ -479,7 +579,7 @@ def roles_report(repo, cfg, kit, slug, name, agent_folders):
     tmp = Path(tempfile.mkdtemp(prefix="ags_upgrade_"))
     try:
         cmd = [sys.executable, str(KIT / "render_roles.py"), "--name", name, "--slug", slug, "--repo", str(repo),
-               "--out", str(tmp), "--studio", "--harness", harness]
+               "--out", str(tmp), "--harness", harness]
         if team.get("provider"):
             cmd += ["--provider", str(team["provider"])]
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -540,7 +640,7 @@ def roles_report(repo, cfg, kit, slug, name, agent_folders):
         again = (f'py -3 "{KIT / "tools" / "runner" / "setup_team.py"}" --name "{name}" --slug {slug} --repo "{repo}"'
                  if harness in ("command", "none") else
                  f'py -3 "{KIT / "render_roles.py"}" --name "{name}" --slug {slug} --repo "{repo}" '
-                 f'--out "{shared / "team"}"')
+                 f'--out "{shared / "team"}" --harness {harness}')
         out["message"] = ("These roles have a copy that differs from what the kit renders now: "
                           + ", ".join(behind) + ".")
         out["next"] = (f"Run {again}. On the runner each workspace follows at the role's next run."
@@ -595,33 +695,40 @@ def main(argv=None):
         return stop(f"{config_path} cannot be read as the gate's settings: {e}. Nothing was changed.")
 
     slug, name = a.slug.strip(), a.name.strip()
+    if slug and not SLUG_RE.match(slug):
+        return stop(f'"{slug}" is not a slug: lowercase letters and digits, in words joined by hyphens.')
     if not slug:
         slug, listed = find_game(kit["shared_dir"], repo)
         slug, name = slug or "", name or listed or ""
 
-    files = [file_report(repo, rel, f) for rel, f in kit_files()]
-    plain_hooks = hook_modes(repo)
-    config, order = config_report(repo, cfg, slug)
+    kit_is = kit_state()
     tracked = said(git(repo, "ls-files", "--", GATE)).splitlines()
+    source = kit_files(kit_is)
+    files = [file_report(repo, rel, f, kit_is, tracked) for rel, f in source]
+    plain_hooks = hook_modes(repo, [rel for rel, _ in source if rel.startswith(HOOKS + "/")])
+    config, order = config_report(repo, cfg, slug)
     ours = {f["path"] for f in files} | {CONFIG}
     resting = at_work(repo, cfg)
     todo = [f for f in files if f["state"] != "same"]
     changed = [f["path"] for f in files if f["state"] == "changed"]
-    head = said(git(KIT, "rev-parse", "--short", "HEAD"))
-    hooks_on = said(git(repo, "config", "--get", "core.hooksPath")) == HOOKS
+    on = hooks_on(repo)
     out = {
-        "ok": True, "repo": str(repo), "kit": {"folder": str(KIT), "commit": head or None},
+        "ok": True, "repo": str(repo), "kit": kit_is,
         "gate": {"files": files, "only_in_game": sorted(p for p in tracked if p not in ours),
-                 "hooks_not_marked_as_programs": plain_hooks, "hooks_on": hooks_on},
+                 "hooks_not_marked_as_programs": plain_hooks, "hooks_on": on},
         "config": config,
         "at_work": resting,
     }
-    work = bool(todo or config["add"] or plain_hooks or not hooks_on)
+    work = bool(todo or config["add"] or plain_hooks or not on)
 
     if a.apply:
         if resting:
             return stop("The game is at work: " + ", and ".join(resting) + ". Nothing was changed. Run this again "
                         "when the task has ended, or pause the queue first (tasks/STOP) and wait for it.", **out)
+        if kit_is.get("uncommitted_gate_changes"):
+            return stop("The kit's own copy of the gate has changes that are not committed: "
+                        + ", ".join(kit_is["uncommitted_gate_changes"]) + ". Nothing was changed. Commit or undo "
+                        "them in the kit first, so the game gets a version the kit's history has.", **out)
         problems = checkout_problems(repo, cfg)
         if problems:
             return stop("The game's checkout is not ready: " + ", and ".join(problems) + ". Nothing was changed.",
@@ -638,11 +745,11 @@ def main(argv=None):
             resting = at_work(repo, cfg)  # again, now that no gate command can start one
             if resting:
                 return stop("The game is at work: " + ", and ".join(resting) + ". Nothing was changed.", **out)
-            out["applied"] = apply(repo, cfg, files, config, order, config_text)
+            out["applied"] = apply(repo, cfg, kit_is, files, config, order, config_text)
         except Stop as e:
             return stop(str(e), **out)
         finally:
-            busy.unlink(missing_ok=True)
+            release(busy)
         did = out["applied"]
         if did["commit"]:
             out["message"] = (f"The gate was upgraded in commit {did['commit']} on the game's base branch. It goes "
@@ -661,7 +768,7 @@ def main(argv=None):
             parts.append("The settings file lacks " + ", ".join(config["add"]) + ".")
         if plain_hooks:
             parts.append("Git does not have every hook marked as a program.")
-        if not hooks_on:
+        if not on:
             parts.append("The hooks are not on for this checkout.")
         out["message"] = " ".join(parts) + " Nothing was changed."
         out["next"] = ("Run this again with --apply" + (" --replace-all" if changed else "") + " to bring the game "
@@ -669,6 +776,8 @@ def main(argv=None):
                                            if changed else ""))
     else:
         out["message"] = "The game's gate is the kit's. Nothing to do."
+    if config["cannot_add"] and not a.apply:
+        out["message"] += " Some settings the kit has could not be worked out: see config, cannot_add."
 
     if slug:
         out["roles"] = roles_report(repo, cfg, kit, slug, name, a.agents)

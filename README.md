@@ -674,35 +674,54 @@ copies the kit's in:
     py -3 upgrade_game.py <repo>              (what differs. Changes nothing.)
     py -3 upgrade_game.py <repo> --apply      (copy the kit's gate in and commit it)
 
-The report puts each file under `tools\studio\` in one of four states:
+Run it on the checkout the game's gate runs in. A second clone of the game
+does not show a task in progress.
+
+The report puts each file under `tools\studio\` in one of five states:
 
 | State | Meaning | What `--apply` does |
 |---|---|---|
 | `same` | The game has the kit's copy. | Nothing. |
+| `untracked` | The game has the kit's copy, and git does not track it. | Has git track it. |
 | `missing` | The game does not have the file. | Copies it in. |
 | `behind` | The game's copy is one the kit had at an earlier commit. The report names the commit. | Copies the kit's in. |
 | `changed` | The game's copy is not a version this kit has had. Someone edited it in the game, or it came from a kit older than this one's git history. | Stops and copies nothing, until you add `--replace-all`. |
 
-A kit downloaded as a zip has no history. There, every file that differs is
-`changed`.
+A kit downloaded as a zip, or cloned with `--depth 1`, has no history to look
+in. There, every file that differs is `changed`.
 
-**Settings.** `studio.config.json` keeps the game's values. A key the kit's
-template has and the game lacks is added with the template's value. The
-report lists those under `config`, `add`, so read it before you apply. Two
-keys get the value that keeps the game working as it does today: a game with
-no `engine` is a Godot one, and a game with no `harness` gets `"openbot"`. A
-key only the game has is left alone.
+**Settings.** `studio.config.json` keeps the game's values. A key only the
+game has is left alone. A key the kit's template has and the game lacks is
+added with the template's value, and the report lists those under `config`,
+`add`. Read that list before you apply:
 
-**When it refuses.** `--apply` changes nothing while a task is in progress,
-while the game holds its lock, or while a gate command is running. It also
-refuses when the checkout is off the base branch, has uncommitted changes
-under `tools\studio\`, or has anything staged. For a busy game, pause the
-queue (`tasks\STOP`) and wait for the task in progress to end.
+- A game with no `engine` is a Godot one, and a game with no `harness` gets
+  `"openbot"`. Both keep the game working as it does today.
+- `lock_path` can be added only when the script knows the game's slug
+  (`--slug`). Without it the key is listed under `cannot_add` and left out.
+- Any other added key takes effect. Every game made from this repo has all
+  of the template's keys except the newest. A game from before then may lack
+  `worktree_root`, `lock_path`, `worktree_init_cmd` or `verify_cmd`, and
+  adding one of those changes where its worktrees and lock are, or turns its
+  test step on.
+
+**When it refuses.** `--apply` changes nothing while a task is in progress or
+while the game holds its lock. It also refuses when the checkout is off the
+base branch, has uncommitted changes under `tools\studio\` or anything
+staged, and when the kit's own copy of the gate has uncommitted changes. For
+a busy game, pause the queue (`tasks\STOP`) and wait for the task in
+progress to end.
+
+While it works, `start`, `submit`, `verdict`, `finish` and `fail` wait for it.
+The gate's other commands do not. A `queue`, `ask`, `answers` or `commit` at
+the same moment makes its own commit, and if git stays busy for more than a
+few seconds the upgrade gives up.
 
 **What it leaves.** One commit on the game's base branch, made the way
 [By hand](#by-hand) describes. It reaches the remote with the gate's next
-merge. If the commit fails, the files are put back. `--apply` also turns the
-hooks on in a checkout that has them off, such as a fresh clone of a game.
+merge. If anything fails, the files are put back, and the message says so or
+names what could not be. `--apply` also turns the hooks on in a checkout that
+has them off, such as a fresh clone of a game.
 
 **Role files.** With the game's slug, the report also says which copies of a
 role's `AGENTS.md` differ from what the kit renders now:
@@ -712,13 +731,15 @@ role's `AGENTS.md` differ from what the kit renders now:
 It looks in the team folder (`<shared folder>\<slug>\team`), in the runner's
 workspaces, and under each `--agents` folder. There it goes four folders down
 and takes any `AGENTS.md` that starts with a role's own first line, so give it
-the folder your harness keeps its agents' workspaces under. The slug can be
-left out when the studio's list of games has the repo.
+the folder your harness keeps its agents' workspaces under. That line is the
+game's name and the role, so another game with the same name is listed too.
+The slug can be left out when the studio's list of games has the repo.
 
 This part only reports. To bring a team up to date on the runner, run
 `setup_team.py` again. On OpenBot, render the role files again and copy each
-into its agent's workspace, or ask the Game Manager to. Skills are not
-compared.
+into its agent's workspace, or ask the Game Manager to. A copy that differs
+may be behind the kit or edited by hand, and the report cannot tell which.
+Skills are not compared.
 
 The command covers `tools\studio\` and nothing else in the game. The
 launcher, `tools\ai_player\` and the game's `AGENTS.md` are the game's own
@@ -748,8 +769,9 @@ together with the scan itself.
 
 A change to a role file reaches an existing team only when it is copied out
 to that team's agents again. A change to `scaffold/common/tools/studio/`
-reaches an existing game only through `upgrade_game.py`. A task cannot change
-that folder. See [Upgrading a game](#upgrading-a-game).
+reaches an existing game only when it is copied into that repo and
+committed: `upgrade_game.py` does that, and so can you by hand. A task cannot
+change that folder. See [Upgrading a game](#upgrading-a-game).
 
 No test here starts Godot. After a change to `scaffold/engines/godot/`, make
 a game with `new_game.py` on a computer that has Godot 4.7, and read its

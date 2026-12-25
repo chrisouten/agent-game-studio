@@ -14,6 +14,7 @@ sees are inside it.
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -41,7 +42,8 @@ for name in ("TEMP", "TMP", "TMPDIR"):
 ENV.update(STUDIO_KIT_CONFIG=str(ROOT / "kit.local.json"),
            GIT_AUTHOR_NAME="Agent Game Studio tests", GIT_AUTHOR_EMAIL="tests@example.invalid",
            GIT_COMMITTER_NAME="Agent Game Studio tests", GIT_COMMITTER_EMAIL="tests@example.invalid",
-           GIT_CONFIG_NOSYSTEM="1")
+           GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(ROOT / "home" / "gitconfig"),
+           XDG_CONFIG_HOME=str(ROOT / "home"))
 
 checks = 0
 failures = []
@@ -85,6 +87,11 @@ def upgrade(repo, *args, kit=TOY):
         return r.returncode, json.loads(r.stdout)
     except ValueError:
         return r.returncode, {"ok": False, "message": "NOT JSON: " + (r.stdout + r.stderr)[:600]}
+
+
+def applied(out):
+    """What --apply said it did. Empty when it refused, so a check fails and the test goes on."""
+    return out.get("applied") or {}
 
 
 def norm(path):
@@ -142,10 +149,11 @@ def main():
     keep = "--keep" in sys.argv
     for d in ("home", "tmp", "games", "shared"):
         (ROOT / d).mkdir()
+    (ROOT / "home" / "gitconfig").write_text("", encoding="utf-8")
     (ROOT / "kit.local.json").write_text(json.dumps(
         {"projects_dir": "games", "shared_dir": "shared", "harness": "none"}), encoding="utf-8")
     try:
-        print("== a copy of the kit with two versions of the gate in its history")
+        print("== a copy of the kit with three versions of the gate, one of them from a merge")
         copy_kit(TOY)
         git(TOY, "init", "-q", "-b", "main")
         git(TOY, "add", "-A")
@@ -153,7 +161,17 @@ def main():
         first = git(TOY, "rev-parse", "--short", "HEAD").stdout.strip()
         old_gate = (TOY / KIT_GATE_FILE).read_bytes()
         newline = b"\r\n" if b"\r\n" in old_gate else b"\n"
-        (TOY / KIT_GATE_FILE).write_bytes(old_gate + b"# A later change to the gate." + newline)
+        git(TOY, "checkout", "-q", "-b", "side")
+        side_gate = old_gate + b"# A change made on a branch." + newline
+        (TOY / KIT_GATE_FILE).write_bytes(side_gate)
+        git(TOY, "commit", "-q", "-am", "the gate, changed on a branch")
+        side = git(TOY, "rev-parse", "--short", "HEAD").stdout.strip()
+        git(TOY, "checkout", "-q", "main")
+        (TOY / "NOTES.txt").write_text("Something else changes on main.\n", encoding="utf-8")
+        git(TOY, "add", "NOTES.txt")
+        git(TOY, "commit", "-q", "-m", "main moves on")
+        check(git(TOY, "merge", "-q", "--no-ff", "-m", "merge the branch", "side").returncode == 0, "the branch is merged")
+        (TOY / KIT_GATE_FILE).write_bytes(side_gate + b"# A later change to the gate." + newline)
         git(TOY, "commit", "-q", "-am", "the kit, a later gate")
         r = run([PY, TOY / "new_game.py", "upgrade-me", "--name", "Upgrade Me", "--engine", "python", "--no-check"], TOY)
         repo = ROOT / "games" / "UpgradeMe"
@@ -168,7 +186,7 @@ def main():
         check(out["config"] == {"add": {}, "cannot_add": {}, "only_in_game": []} and "Nothing to do" in out["message"],
               f"and there is nothing to add to its settings: {out.get('config')}")
         code, out = upgrade(repo, "--apply")
-        check(code == 0 and out["applied"]["commit"] is None and head(repo) == before and clean(repo),
+        check(code == 0 and applied(out).get("commit", "?") is None and head(repo) == before and clean(repo),
               f"--apply makes no commit when nothing differs: {out.get('message')}")
 
         print("== a game whose gate is an earlier version of the kit's")
@@ -177,13 +195,13 @@ def main():
         before = head(repo)
         code, out = upgrade(repo)
         f = state_of(out, GATE_FILE)
-        check(code == 0 and f.get("state") == "behind" and f.get("kit_commit") == first and f.get("changes_since") == 1
-              and f.get("lines") == {"added": 1, "removed": 0}, f"the report says which commit of the kit it is, and how far back: {f}")
+        check(code == 0 and f.get("state") == "behind" and f.get("kit_commit") == first
+              and f.get("lines") == {"added": 2, "removed": 0}, f"the report says which commit of the kit had it, and how much differs: {f}")
         check("--apply" in out.get("next", "") and "--replace-all" not in out.get("next", ""), f"and what to run: {out.get('next')}")
         check(head(repo) == before and clean(repo) and not (repo / "tasks" / ".gate_busy").exists(),
               "a report changes nothing in the game")
         code, out = upgrade(repo, "--apply")
-        check(code == 0 and out.get("applied", {}).get("commit") and norm(repo / GATE_FILE) == norm(TOY / KIT_GATE_FILE),
+        check(code == 0 and applied(out).get("commit") and norm(repo / GATE_FILE) == norm(TOY / KIT_GATE_FILE),
               f"--apply copies the kit's gate in: {out.get('message')}")
         log = git(repo, "log", "--format=%s%n%b", "-1").stdout
         check(git(repo, "rev-list", "--count", f"{before}..HEAD").stdout.strip() == "1" and clean(repo)
@@ -195,11 +213,19 @@ def main():
         check(r.returncode == 0 and json.loads(r.stdout).get("ok"), f"the upgraded gate runs: {r.stdout[:200]}{r.stderr[:200]}")
         code, out = upgrade(repo)
         check(state_of(out, GATE_FILE).get("state") == "same", "and the next report finds nothing to do")
+        (repo / GATE_FILE).write_bytes(side_gate)
+        by_hand(repo, "the gate the kit had from its branch")
+        code, out = upgrade(repo)
+        f = state_of(out, GATE_FILE)
+        check(f.get("state") == "behind" and f.get("kit_commit") == side,
+              f"a version that reached the kit through a merge is found too: {f}")
+        code, out = upgrade(repo, "--apply")
+        check(code == 0 and norm(repo / GATE_FILE) == norm(TOY / KIT_GATE_FILE) and clean(repo), "and is upgraded without --replace-all")
 
         print("== a file that was changed in the game")
-        with open(repo / PRE_COMMIT, "ab") as fh:
-            fh.write(b"# A line somebody added in the game.\n")
-        by_hand(repo, "a hook edited in the game")
+        (repo / PRE_COMMIT).write_bytes(norm(repo / PRE_COMMIT).replace(b"\n", b"\r\n")
+                                        + b"# A line somebody added in the game.\r\n")
+        by_hand(repo, "a hook edited in the game, and saved with the wrong line endings")
         before, edited = head(repo), (repo / PRE_COMMIT).read_bytes()
         code, out = upgrade(repo)
         f = state_of(out, PRE_COMMIT)
@@ -227,8 +253,15 @@ def main():
         unmark(repo, PRE_COMMIT)
         by_hand(repo, "one hook unmarked")
         code, out = upgrade(repo, "--apply")
-        check(code == 0 and out["applied"]["commit"] and mode(repo, PRE_COMMIT) == ["100755"] and clean(repo),
+        check(code == 0 and applied(out).get("commit") and mode(repo, PRE_COMMIT) == ["100755"] and clean(repo),
               f"a hook that is only unmarked gets a commit of its own: {out.get('message')}")
+        git(repo, "rm", "-q", "--cached", REF_HOOK, gate=True)
+        r = git(repo, "commit", "-q", "-m", "a hook git no longer tracks", gate=True)
+        code, out = upgrade(repo)
+        check(r.returncode == 0 and state_of(out, REF_HOOK).get("state") == "untracked" and "--apply" in out.get("next", ""),
+              f"a hook that is there and that git does not track is work to do: {state_of(out, REF_HOOK)}")
+        code, out = upgrade(repo, "--apply")
+        check(code == 0 and mode(repo, REF_HOOK) == ["100755"] and clean(repo), f"and --apply has git track it: {out.get('message')}")
 
         print("== the settings file")
         gone = ("qa_max_rounds", "wake_command", "lock_path")
@@ -244,6 +277,8 @@ def main():
         code, out = upgrade(repo)
         check(out["config"]["add"] == {"qa_max_rounds": 2, "wake_command": ""} and "slug" in out["config"]["cannot_add"].get("lock_path", "")
               and out["config"]["only_in_game"] == ["wake"], f"the report lists what would be added and what cannot be: {out['config']}")
+        code, bad = upgrade(repo, "--apply", "--slug", "Upgrade Me")
+        check(code == 1 and "is not a slug" in bad.get("message", "") and clean(repo), f"a slug that is not one is refused: {bad.get('message')}")
         code, out = upgrade(repo, "--apply", "--slug", "upgrade-me")
         cfg = config(repo)
         check(code == 0 and cfg["qa_max_rounds"] == 2 and cfg["wake_command"] == "" and cfg["lock_path"] == "~/.studio-upgrade-me.lock",
@@ -286,6 +321,10 @@ def main():
               and norm(repo / GATE_FILE) == old_gate.replace(b"\r\n", b"\n"), f"--apply refuses while a task is in progress: {out.get('message')}")
         code, out = upgrade(repo)
         check(code == 0 and out["at_work"] and state_of(out, GATE_FILE).get("state") == "behind", "a report still works, and says so")
+        state.write_text("{half a file", encoding="utf-8")
+        code, out = upgrade(repo, "--apply")
+        check(code == 1 and "cannot be read" in out.get("message", "") and head(repo) == before,
+              f"and while the task's record is there and cannot be read: {out.get('message')}")
         state.unlink()
         brief = repo / "tasks" / "inprogress" / "100-first.md"
         brief.write_text("# A brief\n", encoding="utf-8")
@@ -328,11 +367,39 @@ def main():
         (repo / "notes.txt").unlink()
         check(head(repo) == before and clean(repo) and busy.exists(), "none of those refusals changed anything")
 
-        print("== a commit that fails")
+        print("== when it cannot finish")
         git(repo, "rm", "-q", REF_HOOK, gate=True)
         by_hand(repo, "a hook gone again")
         set_config(repo, lambda lines: [ln for ln in lines if '"resume_attempts"' not in ln], "one setting short")
         before = head(repo)
+
+        def as_it_was():
+            return (head(repo) == before and clean(repo) and not (repo / REF_HOOK).exists() and "resume_attempts" not in config(repo)
+                    and norm(repo / GATE_FILE) == old_gate.replace(b"\r\n", b"\n") and not busy.exists()
+                    and not list((repo / GATE).rglob("*.upgrading")))
+        index_lock = repo / ".git" / "index.lock"
+        index_lock.write_bytes(b"")
+        code, out = upgrade(repo, "--apply")
+        index_lock.unlink()
+        check(code == 1 and "index.lock" in out.get("message", "") and "put back as they were" in out["message"],
+              f"with git's index held by another command, --apply gives up and says so: {out.get('message')}")
+        check(as_it_was(), "and the game is as it was once that command is done")
+        if os.name == "nt":
+            os.chmod(repo / GATE_FILE, stat.S_IREAD)
+            code, out = upgrade(repo, "--apply")
+            os.chmod(repo / GATE_FILE, stat.S_IWRITE | stat.S_IREAD)
+            check(code == 1 and "could not be written" in out.get("message", "") and "put back as they were" in out["message"],
+                  f"with a file it cannot replace, --apply stops with a message and no traceback: {out.get('message')}")
+            check(as_it_was(), "and the hook it had already put in is taken out again")
+        else:
+            check(True, "(a read-only file stops a replace on Windows only)")
+            check(True, "(so that case is checked there)")
+        with open(TOY / KIT_GATE_FILE, "ab") as fh:
+            fh.write(b"# An edit to the kit that is not committed." + newline)
+        code, out = upgrade(repo, "--apply")
+        check(code == 1 and "not committed" in out.get("message", "") and out["kit"]["uncommitted_gate_changes"] and as_it_was(),
+              f"--apply refuses while the kit's own gate has uncommitted changes: {out.get('message')}")
+        git(TOY, "checkout", "-q", "--", KIT_GATE_FILE)
         hooks = ROOT / "failing-hooks"
         hooks.mkdir()
         (hooks / "pre-commit").write_bytes(b"#!/bin/sh\necho no commits today >&2\nexit 1\n")
@@ -343,14 +410,19 @@ def main():
         code, out = upgrade(repo, "--apply")
         check(code == 1 and "put back" in out.get("message", "") and "no commits today" in out["message"],
               f"--apply says the commit failed, with git's reason: {out.get('message')}")
-        check(head(repo) == before and clean(repo) and not (repo / REF_HOOK).exists() and "resume_attempts" not in config(repo)
-              and norm(repo / GATE_FILE) == old_gate.replace(b"\r\n", b"\n") and not busy.exists(),
-              "and the game is as it was: no new file, no changed file, nothing staged, no marker")
+        check(as_it_was(), "and the game is as it was: no new file, no changed file, nothing staged, no marker")
         git(repo, "config", "--unset", "core.hooksPath")
+        git(repo, "config", "--unset", "studio.base")
         code, out = upgrade(repo, "--apply")
-        check(code == 0 and out["applied"]["commit"] and out["applied"].get("git_settings") == {"core.hooksPath": GATE + "/hooks"}
-              and git(repo, "config", "--get", "core.hooksPath").stdout.strip() == GATE + "/hooks",
-              f"with the hooks off, --apply upgrades and turns them on: {out.get('applied')}")
+        check(code == 0 and applied(out).get("commit")
+              and applied(out).get("git_settings") == {"core.hooksPath": GATE + "/hooks", "studio.base": "main"}
+              and git(repo, "config", "--get", "core.hooksPath").stdout.strip() == GATE + "/hooks"
+              and git(repo, "config", "--get", "studio.base").stdout.strip() == "main",
+              f"with the hooks off, --apply upgrades, turns them on and names the base branch: {out.get('applied')}")
+        git(repo, "config", "core.hooksPath", str(repo / GATE / "hooks").replace("\\", "/"))
+        code, out = upgrade(repo)
+        check(out["gate"]["hooks_on"] is True, "hooks named by their full path count as on")
+        git(repo, "config", "core.hooksPath", GATE + "/hooks")
         check(not busy.exists() and (repo / REF_HOOK).is_file() and config(repo)["resume_attempts"] == 3 and clean(repo),
               "a marker and a lock left by programs that have ended do not stop it")
         r = git(repo, "commit", "-q", "--allow-empty", "-m", "straight to main")
@@ -373,12 +445,19 @@ def main():
         before = head(repo)
         code, out = upgrade(repo, kit=plain)
         f = state_of(out, GATE_FILE)
-        check(code == 0 and f.get("state") == "changed" and "not a git checkout" in f.get("why", "") and out["kit"]["commit"] is None,
+        check(code == 0 and f.get("state") == "changed" and "not a git checkout" in f.get("why", "") and out["kit"]["commit"] is None
+              and out["kit"]["history"] == "none",
               f"the same older gate cannot be placed, and the report says why: {f}")
         code, out = upgrade(repo, "--apply", kit=plain)
         check(code == 1 and head(repo) == before, "so --apply asks for --replace-all")
+        shallow = ROOT / "kit-shallow"
+        r = run(["git", "clone", "-q", "--depth", "1", TOY.as_uri(), shallow], ROOT)
+        code, out = upgrade(repo, kit=shallow)
+        f = state_of(out, GATE_FILE)
+        check(r.returncode == 0 and f.get("state") == "changed" and "shallow" in f.get("why", "") and out["kit"]["history"] == "shallow",
+              f"a kit cloned without its history says that is why: {f} {r.stderr[-200:]}")
         code, out = upgrade(repo, "--apply", "--replace-all", kit=plain)
-        check(code == 0 and norm(repo / GATE_FILE) == norm(plain / KIT_GATE_FILE) and clean(repo), f"which works: {out.get('message')}")
+        check(code == 0 and norm(repo / GATE_FILE) == norm(plain / KIT_GATE_FILE) and clean(repo), f"--replace-all works: {out.get('message')}")
 
         print("== role files")
         code, out = upgrade(repo)
