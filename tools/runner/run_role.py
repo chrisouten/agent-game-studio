@@ -281,6 +281,50 @@ def command_values(team, role, ws, agent, prompt):
     }
 
 
+def batch_refusal(argv):
+    """Why a batch file must not be started with this command line, or "".
+
+    Windows starts a batch file through cmd.exe, which reads & | < > ^ outside
+    quotes as part of a command and fills in %NAME% inside quotes too. Python
+    quotes an argument whole when it has a space. cmd.exe carries the quote
+    state from one argument into the next, so an argument with an odd number
+    of quotes of its own is refused: it would unquote the ones after it. Two
+    % anywhere on the line are refused, because they can pair up.
+
+    The batch file's own path is held to more: & ^ and % break npm's launcher
+    also inside quotes, and with no space in the path cmd.exe cuts it at a
+    bracket, comma, semicolon or equals sign.
+
+    This assumes a batch file that hands its arguments on as %* and does not
+    turn on delayed expansion, which is what npm writes. Other shapes can
+    still change an argument. tests/test_runner.py has the cases."""
+    def refusal(bad, what):
+        shown = " ".join(c if c.isprintable() else "(a line break)" for c in sorted(bad))
+        return (f"{argv[0]} is a batch file, and Windows can read {shown} in {what} as part of a command. "
+                "Nothing was started. Take that out of the path or the command in kit.local.json, or name the "
+                "agent's own program there in place of the batch file.")
+
+    program = argv[0]
+    spaced = " " in program or "\t" in program
+    bad = {c for c in program if c in "&^%" or (not spaced and c in "(),;=")}
+    if bad:
+        return refusal(bad, "its own path")
+    if sum(arg.count("%") for arg in argv[1:]) >= 2:
+        return refusal({"%"}, "the argument `" + next(a for a in argv[1:] if "%" in a).strip() + "`")
+    for arg in argv[1:]:
+        bad, quoted = set(), False
+        for c in subprocess.list2cmdline([arg]):
+            if c == '"':
+                quoted = not quoted
+            elif c in "\r\n" or (not quoted and c in "&|<>^"):
+                bad.add(c)
+        if arg.count('"') % 2:
+            bad.add('"')
+        if bad:
+            return refusal(bad, f"the argument `{arg.strip()}`")
+    return ""
+
+
 def fill_command(agent_name, agent, values):
     """(argv, how the prompt travels: "argument", "file" or "stdin"), from an
     agent's command and a value for every name in FILLS."""
@@ -299,9 +343,13 @@ def fill_command(agent_name, agent, values):
                    "PATH. Install it, or give its full path in kit.local.json.")
     argv[0] = program
     how = "argument" if "prompt" in used else "file" if "prompt_file" in used else "stdin"
-    if how == "argument" and sys.platform == "win32" and program.lower().endswith((".cmd", ".bat")):
-        raise Stop(f"{program} is a batch file, and Windows cannot pass a prompt to one safely as an argument. "
-                   "Take {prompt} out of the command so the prompt goes to standard input, or use {prompt_file}.")
+    if sys.platform == "win32" and program.lower().endswith((".cmd", ".bat")):
+        if how == "argument":
+            raise Stop(f"{program} is a batch file, and Windows cannot pass a prompt to one safely as an argument. "
+                       "Take {prompt} out of the command so the prompt goes to standard input, or use {prompt_file}.")
+        why = batch_refusal(argv)
+        if why:
+            raise Stop(why)
     return argv, how
 
 

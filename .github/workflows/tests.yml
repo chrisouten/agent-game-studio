@@ -37,7 +37,7 @@ jobs:
         run: python tests/test_evals.py
       - name: The list of games and the shared daily quota
         run: python tests/test_records.py
-      - name: Role files render for every provider that is filled in
+      - name: Role files render for the default provider
         run: python render_roles.py --name "Example Game" --slug example-game --repo example-repo --out "${{ runner.temp }}/team" --studio
       - name: A plain Python game is made and runs its own tests, with no engine installed
         # The game's launcher starts Python through the py launcher unless

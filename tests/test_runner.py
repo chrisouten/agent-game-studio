@@ -239,6 +239,95 @@ def main():
         check(all((o.get("projects_dir"), o.get("shared_dir")) == want for o in seen),
               "a relative folder in the settings is read from the settings file's folder, wherever the command "
               f"is started: {[(o.get('projects_dir'), o.get('shared_dir')) for o in seen]}")
+
+        print("== the example settings, and the model columns")
+        example = json.loads((KIT / "kit.local.example.json").read_text(encoding="utf-8"))
+        settings.write_text(json.dumps(dict(example, harness="command", projects_dir=str(root), shared_dir=str(shared))),
+                            encoding="utf-8")
+        out = run_json([PY, KIT / "kit_config.py"])
+        check(out.get("ok") and sorted(out.get("agents", {})) == ["claude", "codex", "gemini"],
+              f"kit.local.example.json is accepted, with its three agents: {out.get('message') or sorted(out.get('agents', {}))}")
+        readme_lines = (KIT / "README.md").read_text(encoding="utf-8").splitlines()
+        readme = " ".join(" ".join(readme_lines).split())
+        for name, command in sorted(out.get("agents", {}).items()):
+            check(", ".join(json.dumps(a) for a in command) in readme,
+                  f"the README shows the {name} command as kit.local.example.json has it")
+        check(not any("{prompt" in a for a in out.get("agents", {}).get("gemini", ["{prompt}"])),
+              "the Gemini example sends the prompt by standard input: on Windows gemini is a batch file, "
+              "and the runner passes no prompt to one as an argument")
+        columns = json.loads((KIT / "models.json").read_text(encoding="utf-8"))
+        providers = columns["providers"]
+        # The example names another provider in "provider", so the Gemini entry
+        # must bring its own ids: the runner reads an agent's own before the team's.
+        gemini = example["agents"]["gemini"]
+        check(gemini.get("models") == providers["google"],
+              "the Gemini example carries the Google column's ids, so it works whichever provider the team was made for")
+        check(all(run_role.command_values({}, {"role": "coder", "tier": tier, "model": "another-providers-id"}, root,
+                                          gemini, "p")["model"] == providers["google"][tier]
+                  for tier in providers["google"]),
+              "and the runner gives a role on it that id, not the id written into the team's files")
+        check(all(sorted(c) == ["frontier", "standard", "strong"] for c in providers.values()),
+              "every provider's column in models.json has the three tiers, filled in or empty")
+        check(all(providers[columns["default_provider"]].values()), "the default provider's column is filled in")
+        for provider, column in sorted(providers.items()):
+            write_settings(provider=provider)
+            out = run_json([PY, KIT / "kit_config.py"])
+            check(out.get("ok") and out.get("models") == column, f"provider {provider}: the tiers come from its column")
+            # A game's roles and the studio's, so every tier is needed.
+            made = run_json([PY, KIT / "render_roles.py", "--name", "Column Check", "--slug", "column-check",
+                             "--repo", root / "no-repo-needed", "--out", root / f"team-{provider}", "--studio",
+                             "--engine", "python", "--harness", "command"])
+            row = any(line.startswith(f"| `{provider}` |") for line in readme_lines)
+            if all(column.values()):
+                check(made.get("ok"), f"provider {provider}: its column is filled in, and a whole team's roles are "
+                                      f"written from it: {made.get('message')}")
+                check(row, f"provider {provider}: the README's table of filled columns has its row")
+            else:
+                empty = sorted(t for t, v in column.items() if not v)
+                check(made["_code"] != 0 and f'no model for the provider "{provider}"' in made.get("message", "")
+                      and any(f'the tier "{t}"' in made.get("message", "") for t in empty),
+                      f"provider {provider}: a tier is empty, and the roles are refused with a message that names "
+                      f"an empty tier: {made.get('message')}")
+                check(not row, f"provider {provider}: its column is not filled in, and the README's table has no "
+                               "row for it")
+        # gemini is a batch file on Windows. cmd.exe starts those, and it can read
+        # part of a command line as a command of its own. The rule works on the
+        # text of the command line, so it is checked on made-up paths.
+        shim = "C:\\Tools\\npm\\agent.cmd"
+
+        def refused(*args, program=shim):
+            return run_role.batch_refusal([program, *args])
+        unsafe = [["--dir", "C:\\Games\\R&D\\x"], ["C:\\Games\\a|b"], ["C:\\Games\\a<b"], ["C:\\Games\\a>b"], ["C:\\Games\\a^b"],
+                  ["C:\\Games\\%TEMP%\\x"], ["C:\\My Games\\%TEMP%\\x"], ['sp a"b&c d'], ["two\nlines"], ["--flag=a&b"],
+                  # an odd quote in one argument unquotes the next, which is quoted whole
+                  ['a"b', "C:\\Smith & Sons\\x"], ['7" Heroes Coder', "--dir", "C:\\Smith & Sons\\Games\\x"], ['a"b&c'],
+                  # one % in each of two arguments can pair up
+                  ["%PATH:a=", "b%"]]
+        safe = [["C:\\Games\\x"], ["--dir", "C:\\My Games\\R&D\\x"], ["C:\\Smith & Sons\\x", "C:\\Smith & Sons\\x-worktrees"],
+                ["C:\\My Games\\a^b"], ["C:\\My Games\\a|b"], ["C:\\Games\\100%\\x"], ["C:\\Games\\Game(2)\\x"],
+                ['effort="high"', "C:\\Smith & Sons\\x"], ["C:\\Games\\wow!"], [""], ["a b\\"], ["a\tb&c"]]
+        wrong = [a for a in unsafe if "Nothing was started" not in refused(*a)]
+        check(not wrong, "a batch-file agent is not started with a command line cmd.exe would act on: "
+                         f"{wrong or refused(*unsafe[0])[:110]}")
+        wrong = [a for a in safe if refused(*a)]
+        check(not wrong, f"a command line cmd.exe leaves alone is still started, such as an argument quoted whole: {wrong}")
+        paths = {"C:\\Tools\\R&D\\agent.cmd": True, "C:\\My Tools\\R&D\\agent.cmd": True, "C:\\My Tools\\a^b\\agent.cmd": True,
+                 "C:\\Tools\\50%\\agent.cmd": True, "C:\\Tools\\ok(1)\\agent.cmd": True, "C:\\Tools\\p,q\\agent.cmd": True,
+                 "C:\\Tools\\p;q\\agent.cmd": True, "C:\\Tools\\p=q\\agent.cmd": True,
+                 "C:\\Program Files (x86)\\nodejs\\agent.cmd": False, shim: False}
+        wrong = [path for path, bad in paths.items() if ("its own path" in refused("x", program=path)) != bad]
+        check(not wrong, f"a batch file is refused for what cmd.exe would act on in its own path, and only for that: {wrong}")
+        if sys.platform == "win32":
+            batch = root / "stand_in.cmd"
+            batch.write_text("@echo off\r\n", encoding="utf-8")
+            values = dict.fromkeys(run_role.FILLS, "x")
+            try:
+                run_role.fill_command("batch", {"command": [str(batch), "--dir", "{repo}"]}, dict(values, repo="C:\\Games\\R&D\\x"))
+                said = ""
+            except run_role.Stop as stop:
+                said = str(stop)
+            check("batch file" in said and "Nothing was started" in said,
+                  f"and the runner stops with that reason before it starts a batch-file agent: {said[:110]}")
         write_settings()
         tiers = run_json([PY, KIT / "kit_config.py"])["models"]
 

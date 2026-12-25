@@ -26,8 +26,9 @@ Backends (the "backend" key):
                Any server that speaks the OpenAI chat completions API with
                JSON-schema structured output: OpenAI, a gateway, or a local
                model server such as Ollama or LM Studio. "base_url" in
-               ai_player.json (or STUDIO_AI_BASE_URL) is the address up to and
-               including /v1. The key is read from the environment variable
+               ai_player.json (or STUDIO_AI_BASE_URL) is the address that
+               /chat/completions is added to. For most servers it ends in /v1.
+               The key is read from the environment variable
                named by "api_key_env" (default STUDIO_AI_API_KEY) and is never
                written anywhere; a local server needs none. "effort" is sent
                as reasoning_effort only when "send_effort" is true, because
