@@ -702,11 +702,12 @@ added with the template's value, and the report lists those under `config`,
 - Any other added key takes effect. Every game made from this repo has all
   of the template's keys except the newest. A game from before then may lack
   `worktree_root`, `lock_path`, `worktree_init_cmd` or `verify_cmd`, and
-  adding one of those changes where its worktrees and lock are, or turns its
-  test step on.
+  adding one of those changes where its worktrees and lock are, or turns on
+  the step that sets up a task's worktree or the step that runs its tests.
 
-**When it refuses.** `--apply` changes nothing while a task is in progress or
-while the game holds its lock. It also refuses when the checkout is off the
+**When it refuses.** `--apply` changes nothing while a task is in progress,
+while the game holds its lock, or while a `start`, `submit`, `verdict`,
+`finish` or `fail` is running. It also refuses when the checkout is off the
 base branch, has uncommitted changes under `tools\studio\` or anything
 staged, and when the kit's own copy of the gate has uncommitted changes. For
 a busy game, pause the queue (`tasks\STOP`) and wait for the task in

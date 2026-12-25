@@ -250,6 +250,14 @@ def main():
         code, out = upgrade(repo, "--apply")
         check(code == 0 and (repo / REF_HOOK).is_file() and mode(repo, REF_HOOK) == ["100755"] and mode(repo, PRE_COMMIT) == ["100755"]
               and clean(repo), f"--apply puts the hook back and marks both as programs: {out.get('message')}")
+        (repo / GATE_FILE).write_bytes(b"")
+        by_hand(repo, "the gate emptied in the game")
+        code, out = upgrade(repo)
+        check(state_of(out, GATE_FILE).get("state") == "changed",
+              f"an emptied file is changed, though the kit has an empty file of its own: {state_of(out, GATE_FILE)}")
+        code, out = upgrade(repo, "--apply", "--replace-all")
+        check(code == 0 and norm(repo / GATE_FILE) == norm(TOY / KIT_GATE_FILE) and clean(repo),
+              f"and --replace-all brings the kit's back: {out.get('message')}")
         unmark(repo, PRE_COMMIT)
         by_hand(repo, "one hook unmarked")
         code, out = upgrade(repo, "--apply")

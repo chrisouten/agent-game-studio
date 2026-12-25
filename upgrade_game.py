@@ -166,17 +166,26 @@ def kit_files(kit):
             if f.is_file() and f.name not in NOT_COPIED]
 
 
-def kit_had(data):
-    """The commit that brought one version of a file into the kit, as (commit,
-    date), or None. Looked up by content, so a version that arrived through a
-    merge or sat at an older path is found too."""
+def kit_had(data, rel):
+    """The commit that brought one version of a gate file into the kit, as
+    (commit, date), or None. Looked up by content, so a version that arrived
+    through a merge or sat in an older folder is found too. It counts only
+    where the kit had that content as this same gate file: the kit has other
+    files, an empty one among them, that a game's copy must not match."""
     oid = said(git(KIT, "hash-object", "-t", "blob", "--stdin", data=data))
-    if not oid:
+    if not oid or not data.strip():
         return None
-    log = git(KIT, "log", f"--find-object={oid}", "--format=%h%x09%cs", "--", "scaffold")
+    log = git(KIT, "log", f"--find-object={oid}", "--format=%h%x09%cs", "--name-only", "--", "scaffold")
     if log.returncode != 0:  # git has no such object: the kit never held this version
         return None
-    found = [m.groups() for m in map(COMMIT_RE.match, said(log).splitlines()) if m]
+    tail = "/" + rel  # scaffold/tools/studio/... before the engines, scaffold/common/tools/studio/... since
+    found, commit = [], None
+    for line in said(log).splitlines():
+        m = COMMIT_RE.match(line)
+        if m:
+            commit = m.groups()
+        elif commit and ("/" + line.strip()).endswith(tail):
+            found.append(commit)
     return found[-1] if found else None
 
 
@@ -207,7 +216,7 @@ def file_report(repo, rel, kit_file, kit, tracked):
     if kit["history"] == "none":
         out["why"] = "the kit here is not a git checkout, so it has no history to look for this copy in"
         return out
-    was = kit_had(have)
+    was = kit_had(have, rel)
     if was:
         out.update(state="behind", kit_commit=was[0], kit_date=was[1])
     elif kit["history"] == "shallow":
@@ -426,6 +435,8 @@ def write_whole(path, data):
     tmp = path.with_name(path.name + ".upgrading")
     try:
         tmp.write_bytes(data)
+        if os.name != "nt" and path.exists():
+            shutil.copymode(path, tmp)  # where a file's own mode makes it a program, a hook stays one
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -763,7 +774,7 @@ def main(argv=None):
     elif work:
         parts = []
         if todo:
-            parts.append(f"{len(todo)} of the gate's {len(files)} files differ from the kit's.")
+            parts.append(f"{len(todo)} of the gate's {len(files)} files differ from the kit's or are not tracked.")
         if config["add"]:
             parts.append("The settings file lacks " + ", ".join(config["add"]) + ".")
         if plain_hooks:
@@ -774,6 +785,9 @@ def main(argv=None):
         out["next"] = ("Run this again with --apply" + (" --replace-all" if changed else "") + " to bring the game "
                        "up to the kit." + (" Read the changed files first: --replace-all overwrites them."
                                            if changed else ""))
+        if kit_is.get("uncommitted_gate_changes"):
+            out["next"] = ("Commit or undo the changes to the kit's own copy of the gate first ("
+                           + ", ".join(kit_is["uncommitted_gate_changes"]) + "). " + out["next"])
     else:
         out["message"] = "The game's gate is the kit's. Nothing to do."
     if config["cannot_add"] and not a.apply:
