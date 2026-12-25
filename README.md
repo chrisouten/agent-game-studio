@@ -54,6 +54,7 @@ merge with real agents, and lists what that run used.
 | Path | What it is |
 |---|---|
 | `new_game.py` | Creates `<projects>\<GameName>` from `scaffold/common/` and one engine template (`--engine`, default `godot`), with git, hooks and a first commit, and proves the new repo runs its tests. |
+| `upgrade_game.py` | Compares an existing game's gate with the kit's and copies the kit's in, and says which role files differ from the kit's. See [Upgrading a game](#upgrading-a-game). |
 | `engines.py` | Lists the engine templates and anything wrong with one. |
 | `render_roles.py` | Fills in the role files for one game (with its `games/<slug>/` additions, if any) and writes `team.json`, the list of agents to create. |
 | `scaffold/common/` | The part of a new game repo that is the same for every engine (below). |
@@ -72,7 +73,7 @@ merge with real agents, and lists what that run used.
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
 | `inbox.cmd`, `inbox/` | Your inbox: one local page with every game's questions (below). |
 | `quickstart/` | A walkthrough of one task from brief to merge, with a sample pitch and a sample first brief. |
-| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, takes a real task through the gate in the plain Python one, and checks the quickstart's commands and sample brief. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. `test_records.py` checks the list of games and the shared quota, with many programs writing at once. |
+| `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, takes a real task through the gate in the plain Python one, and checks the quickstart's commands and sample brief. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. `test_records.py` checks the list of games and the shared quota, with many programs writing at once. `test_upgrade.py` checks `upgrade_game.py` on a game with an older gate. |
 | `evals/` | Runs a role on a fixed set of small tasks and answers better, same or worse than a saved run, so a role change can be checked before teams get it. See [Changing the kit](#changing-the-kit). Past runs are in [`evals/HISTORY.md`](evals/HISTORY.md). |
 
 ## Setting up
@@ -109,6 +110,7 @@ merge with real agents, and lists what that run used.
        py -3 tests\test_security_scan.py
        py -3 tests\test_evals.py
        py -3 tests\test_records.py
+       py -3 tests\test_upgrade.py
 
    If you will commit to the kit itself, turn on the security scan now:
 
@@ -663,13 +665,95 @@ To hold a game's queue: click **Pause** on the inbox page's Queue tab, or drop
 an empty file at `tasks\STOP`. No new task starts. The one in progress
 finishes. **Resume** removes the file and starts the Coder if a task is ready.
 
+## Upgrading a game
+
+A game keeps its own copy of the gate, so a fix to the kit's copy does not
+reach a game that already exists. `upgrade_game.py` compares the two and
+copies the kit's in:
+
+    py -3 upgrade_game.py <repo>              (what differs. Changes nothing.)
+    py -3 upgrade_game.py <repo> --apply      (copy the kit's gate in and commit it)
+
+Run it on the checkout the game's gate runs in. A second clone of the game
+does not show a task in progress.
+
+The report puts each file under `tools\studio\` in one of five states:
+
+| State | Meaning | What `--apply` does |
+|---|---|---|
+| `same` | The game has the kit's copy. | Nothing. |
+| `untracked` | The game has the kit's copy, and git does not track it. | Has git track it. |
+| `missing` | The game does not have the file. | Copies it in. |
+| `behind` | The game's copy is one the kit had at an earlier commit. The report names the commit. | Copies the kit's in. |
+| `changed` | The game's copy is not a version this kit has had. Someone edited it in the game, or it came from a kit older than this one's git history. | Stops and copies nothing, until you add `--replace-all`. |
+
+A kit downloaded as a zip, or cloned with `--depth 1`, has no history to look
+in. There, every file that differs is `changed`.
+
+**Settings.** `studio.config.json` keeps the game's values. A key only the
+game has is left alone. A key the kit's template has and the game lacks is
+added with the template's value, and the report lists those under `config`,
+`add`. Read that list before you apply:
+
+- A game with no `engine` is a Godot one, and a game with no `harness` gets
+  `"openbot"`. Both keep the game working as it does today.
+- `lock_path` can be added only when the script knows the game's slug
+  (`--slug`). Without it the key is listed under `cannot_add` and left out.
+- Any other added key takes effect. Every game made from this repo has all
+  of the template's keys except the newest. A game from before then may lack
+  `worktree_root`, `lock_path`, `worktree_init_cmd` or `verify_cmd`, and
+  adding one of those changes where its worktrees and lock are, or turns on
+  the step that sets up a task's worktree or the step that runs its tests.
+
+**When it refuses.** `--apply` changes nothing while a task is in progress,
+while the game holds its lock, or while a `start`, `submit`, `verdict`,
+`finish` or `fail` is running. It also refuses when the checkout is off the
+base branch, has uncommitted changes under `tools\studio\` or anything
+staged, and when the kit's own copy of the gate has uncommitted changes. For
+a busy game, pause the queue (`tasks\STOP`) and wait for the task in
+progress to end.
+
+While it works, `start`, `submit`, `verdict`, `finish` and `fail` wait for it.
+The gate's other commands do not. A `queue`, `ask`, `answers` or `commit` at
+the same moment makes its own commit, and if git stays busy for more than a
+few seconds the upgrade gives up.
+
+**What it leaves.** One commit on the game's base branch, made the way
+[By hand](#by-hand) describes. It reaches the remote with the gate's next
+merge. If anything fails, the files are put back, and the message says so or
+names what could not be. `--apply` also turns the hooks on in a checkout that
+has them off, such as a fresh clone of a game.
+
+**Role files.** With the game's slug, the report also says which copies of a
+role's `AGENTS.md` differ from what the kit renders now:
+
+    py -3 upgrade_game.py <repo> --slug <slug> --agents <folder>
+
+It looks in the team folder (`<shared folder>\<slug>\team`), in the runner's
+workspaces, and under each `--agents` folder. There it goes four folders down
+and takes any `AGENTS.md` that starts with a role's own first line, so give it
+the folder your harness keeps its agents' workspaces under. That line is the
+game's name and the role, so another game with the same name is listed too.
+The slug can be left out when the studio's list of games has the repo.
+
+This part only reports. To bring a team up to date on the runner, run
+`setup_team.py` again. On OpenBot, render the role files again and copy each
+into its agent's workspace, or ask the Game Manager to. A copy that differs
+may be behind the kit or edited by hand, and the report cannot tell which.
+Skills are not compared.
+
+The command covers `tools\studio\` and nothing else in the game. The
+launcher, `tools\ai_player\` and the game's `AGENTS.md` are the game's own
+once it is made.
+
 ## Changing the kit
 
 Read `AGENTS.md` first. Its first rule is that the security scan runs before
 every commit and every push.
 
 Run the dry runs after any change to `studio_task.py`, the hooks, the inbox,
-`ask_model.py`, `new_game.py`, `render_roles.py`, `kit_config.py`, the scan,
+`ask_model.py`, `new_game.py`, `upgrade_game.py`, `render_roles.py`,
+`kit_config.py`, the scan,
 or anything under `tools/runner/`, `tools/records/`, `scaffold/` or `evals/`:
 
     py -3 tests\test_gate.py
@@ -679,14 +763,16 @@ or anything under `tools/runner/`, `tools/records/`, `scaffold/` or `evals/`:
     py -3 tests\test_security_scan.py
     py -3 tests\test_evals.py
     py -3 tests\test_records.py
+    py -3 tests\test_upgrade.py
 
 They also run on every push and pull request (`.github/workflows/tests.yml`),
 together with the scan itself.
 
 A change to a role file reaches an existing team only when it is copied out
 to that team's agents again. A change to `scaffold/common/tools/studio/`
-reaches an existing game only when it is copied into that repo and committed
-by hand (`STUDIO_TASK=1`). A task cannot change that folder.
+reaches an existing game only when it is copied into that repo and
+committed: `upgrade_game.py` does that, and so can you by hand. A task cannot
+change that folder. See [Upgrading a game](#upgrading-a-game).
 
 No test here starts Godot. After a change to `scaffold/engines/godot/`, make
 a game with `new_game.py` on a computer that has Godot 4.7, and read its
