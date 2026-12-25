@@ -579,8 +579,9 @@ def main():
               "the Coder's workspace holds its AGENTS.md and a CLAUDE.md that points to it")
         if sys.platform != "win32":
             skill = (ws / "coder" / ".agents/skills" / "work-task" / "SKILL.md").read_text(encoding="utf-8")
-            check("py -3" not in rendered + skill and "\\" not in skill and "python3 " in rendered and "python3 " in skill
-                  and "## On macOS and Linux" in rendered,
+            # The one "py -3" left is in the note that says what to run where a game's own file says it.
+            check("py -3" not in skill and rendered.count("py -3") == 1 and "where one says `py -3`, run `python3`" in rendered
+                  and "\\" not in skill and "python3 " in rendered and "python3 " in skill,
                   "off Windows the Coder's rules and its skills give the commands of the computer it runs on")
         check(all((ws / "coder" / base / s / "SKILL.md").exists() for base in (".agents/skills", ".claude/skills")
                   for s in ("work-task", "write-questions"))
