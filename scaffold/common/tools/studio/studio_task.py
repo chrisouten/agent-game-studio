@@ -411,12 +411,15 @@ def make_worktree(cfg, slug):
 
 
 def platform_cmd(cfg, key):
-    """One of the game's own commands, as this computer runs it. A game made
-    on Windows names its launcher run.cmd. Where the settings also have the
-    key with "_posix" on the end, macOS and Linux use that one."""
-    if os.name != "nt" and str(cfg.get(key + "_posix") or "").strip():
-        return cfg[key + "_posix"]
-    return cfg.get(key, "")
+    """One of the game's own commands, as this computer runs it. The setting
+    is one command for every computer, or two: {"windows": ..., "posix": ...},
+    where posix is macOS and Linux. A game has two because its launcher is
+    run.cmd on Windows and run.sh elsewhere. An empty "posix" means the
+    Windows command, so a command is never skipped for having no second form."""
+    value = cfg.get(key, "")
+    if isinstance(value, dict):
+        value = value.get("windows", "") if os.name == "nt" else value.get("posix") or value.get("windows", "")
+    return str(value or "")
 
 
 def run_worktree_init(cfg, wt):

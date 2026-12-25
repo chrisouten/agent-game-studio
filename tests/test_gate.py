@@ -872,6 +872,24 @@ def main():
                 except Exception:
                     time.sleep(1)
 
+    print("== a game's command for this kind of computer")
+    sys.path.insert(0, str(KIT / "scaffold" / "common" / "tools" / "studio"))
+    import studio_task
+    both = {"verify_cmd": {"windows": ".\\run.cmd test", "posix": "./run.sh test"},
+            "worktree_init_cmd": {"windows": ".\\run.cmd import", "posix": ""}, "plain": "one for all"}
+    real = os.name
+    got = {}
+    try:
+        for system in ("nt", "posix"):
+            studio_task.os.name = system
+            got[system] = [studio_task.platform_cmd(both, key) for key in ("verify_cmd", "worktree_init_cmd", "plain", "missing")]
+    finally:
+        studio_task.os.name = real
+    check(got["nt"] == [".\\run.cmd test", ".\\run.cmd import", "one for all", ""],
+          f"on Windows the gate runs a command's Windows form: {got['nt']}")
+    check(got["posix"] == ["./run.sh test", ".\\run.cmd import", "one for all", ""],
+          f"elsewhere it runs the other form, and the Windows one where there is no other, so no command is skipped: {got['posix']}")
+
     print("\n" + "=" * 60)
     print(f"  {checks} checks, {len(failures)} failed")
     for f in failures:

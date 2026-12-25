@@ -42,9 +42,10 @@ The folder name is the template's name. Use lowercase words joined by hyphens.
 | `worktree_init_cmd` | Run by the gate in each new task worktree before work starts. May be empty. |
 | `verify_cmd` | Run by the gate on every `submit`. It must exit non-zero when a test fails. |
 | `check.cmd` | Run once by `new_game.py` in a throwaway worktree, to prove the new repo runs its tests. Usually the same as `verify_cmd`. |
+| `worktree_init_cmd_posix`, `verify_cmd_posix`, `check.cmd_posix` | The same three commands for macOS and Linux, where they differ: `./run.sh test` beside `.\\run.cmd test`. A game's settings carry both forms, and its gate runs the one for the computer it is on. Leave one out and the first form is used everywhere. |
 | `check.timeout_minutes` | How long the check may take. Default 15. |
 | `check.commit_new_files` | Optional. If the engine writes new files beside the sources on its first run, they are committed with this message. Leave it out if a test run leaves nothing new behind. |
-| `text_suffixes` | Optional. File endings, beyond `.md .json .cmd .py .txt`, in which `new_game.py` fills placeholders. |
+| `text_suffixes` | Optional. File endings, beyond `.md .json .cmd .sh .py .txt`, in which `new_game.py` fills placeholders. |
 | `copy_ignore` | Optional. File or folder names never copied into a game, such as an engine's cache folder. |
 
 The two gate commands land in the game's `tools/studio/studio.config.json`.

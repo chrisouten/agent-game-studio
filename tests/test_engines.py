@@ -180,8 +180,9 @@ def generated_repo(root, name):
     check(not left, f"{name}: no placeholder left unfilled, found some in {left}")
     cfg = json.loads((repo / "tools/studio/studio.config.json").read_text(encoding="utf-8"))
     check(cfg.get("engine") == name, f"{name}: the config records the engine")
-    check(cfg.get("verify_cmd") == engine["verify_cmd"] and cfg.get("worktree_init_cmd") == engine["worktree_init_cmd"],
-          f"{name}: the gate's two commands are the template's")
+    check(cfg.get("verify_cmd") == {"windows": engine["verify_cmd"], "posix": engine["verify_cmd_posix"]}
+          and cfg.get("worktree_init_cmd") == {"windows": engine["worktree_init_cmd"], "posix": engine["worktree_init_cmd_posix"]},
+          f"{name}: the gate's two commands are the template's, each in its Windows form and its macOS and Linux form")
     agents = text_of(repo / "AGENTS.md")
     check(agents.startswith(f"# {name.title()} Game") and engine["stack"] in agents,
           f"{name}: AGENTS.md opens with the game and its stack")
@@ -209,8 +210,9 @@ def godot_repo(repo):
         check((repo / f).is_file(), f"godot: {f} is in the repo")
     check('config/name="Godot Game"' in text_of(repo / "project.godot"), "godot: the project file has the game's name")
     cfg = json.loads((repo / "tools/studio/studio.config.json").read_text(encoding="utf-8"))
-    check(cfg["verify_cmd"] == ".\\run.cmd test" and cfg["worktree_init_cmd"] == ".\\run.cmd import",
-          "godot: the gate still imports, then runs run.cmd test")
+    check(cfg["verify_cmd"] == {"windows": ".\\run.cmd test", "posix": "./run.sh test"}
+          and cfg["worktree_init_cmd"] == {"windows": ".\\run.cmd import", "posix": "./run.sh import"},
+          "godot: the gate still imports, then runs the launcher's test command")
     agents = text_of(repo / "AGENTS.md")
     check("GDScript only" in agents and "Never run Godot in the main checkout" in agents and "SeededRng" in agents,
           "godot: AGENTS.md has the Godot rules")
@@ -226,11 +228,11 @@ def godot_repo(repo):
               f"godot: with no Godot set up run.sh stops with exit code 1 (got {r.returncode}: {r.stdout[-200:]}{r.stderr[-200:]})")
         # A stand-in for Godot: the launcher only checks that the program it is given is there.
         for name in ("GODOT", "GODOT_CONSOLE"):
-            r = run([str(repo / "run.sh"), "playtest", "--seeds", "1-3"], root, env=dict(env, **{name: sys.executable}))
+            r = run([str(repo / "run.sh"), "playtest", "--seeds", "1-3"], repo.parent, env=dict(env, **{name: sys.executable}))
             check(r.returncode == 2 and "not built yet" in r.stdout and "Importing" not in r.stdout,
                   f"godot: given {name}, run.sh says the playtest harness is not built and stops there, "
                   f"with exit code 2 (got {r.returncode})")
-        r = run(["./run.sh", "playtest"], repo, env=dict(env, GODOT_DIR=str(root / "no godot here")))
+        r = run(["./run.sh", "playtest"], repo, env=dict(env, GODOT_DIR=str(repo.parent / "no godot here")))
         check(r.returncode == 1 and "Godot not found" in r.stdout, "godot: a GODOT_DIR with no Godot in it stops run.sh")
     if WINDOWS:
         # Started the way an agent or a script starts it, with no "call" in front.
@@ -278,8 +280,9 @@ def python_repo(root):
     cfg_path = repo / "tools/studio/studio.config.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     lock = root / "python.lock"
-    check(cfg.get("verify_cmd") == ".\\run.cmd test" and cfg.get("verify_cmd_posix") == "./run.sh test",
-          f"python: the settings name the launcher for both kinds of computer: {cfg.get('verify_cmd')} {cfg.get('verify_cmd_posix')}")
+    check(cfg.get("verify_cmd") == {"windows": ".\\run.cmd test", "posix": "./run.sh test"}
+          and cfg.get("worktree_init_cmd") == {"windows": "", "posix": ""},
+          f"python: the settings name the launcher for both kinds of computer: {cfg.get('verify_cmd')}")
     cfg.update(push=False, lock_path=str(lock), harness="none")
     cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     git(repo, ["add", "-A"], gate=True)

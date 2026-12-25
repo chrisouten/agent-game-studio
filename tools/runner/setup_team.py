@@ -24,7 +24,9 @@ does in OpenBot, as far as a script can:
      to you and reported under "gate", "commit".
   5. Writes timers.cmd and remove-timers.cmd into the team folder: the
      Task Scheduler commands for each role's schedule from routines.json.
-     It does not run them. Run timers.cmd yourself when you want the timers.
+     On macOS and Linux it writes timers.sh and remove-timers.sh, which put
+     the same schedules in your crontab and take them out again.
+     It does not run them. Run the timers file yourself when you want the timers.
 
 Prints one JSON object: what it made, what it changed, and what is left for
 you. Exit code 1 on any refusal.
@@ -33,6 +35,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -156,6 +159,87 @@ def schedule_args(routine):
     if kind == "weekly":
         return f"/SC WEEKLY /D {WEEKDAYS.get(str(s.get('weekday', '')).lower(), 'SAT')} /ST {s.get('time', '08:00')}"
     return None
+
+
+CRON_DAYS = {"sunday": 0, "monday": 1, "tuesday": 2, "wednesday": 3, "thursday": 4, "friday": 5, "saturday": 6}
+
+
+def cron_when(routine):
+    """(the five cron fields for a routine's schedule, a warning or None), or
+    None when it has no schedule of its own. Cron has no "every N minutes" for
+    an N that does not divide the hour or the day, so such an interval becomes
+    the nearest one that does, and the warning says so."""
+    s = routine.get("schedule") or {}
+    if s.get("kind") == "linked":
+        s = routine.get("fallback_schedule") or {}
+    kind = s.get("kind")
+
+    def clock():
+        m = re.match(r"^(\d{1,2}):(\d{2})$", str(s.get("time", "08:00")))
+        hour, minute = (int(m.group(1)), int(m.group(2))) if m else (8, 0)
+        return min(hour, 23), min(minute, 59)
+    if kind == "interval":
+        minutes = max(1, int(s.get("amount", 60)) * {"minutes": 1, "hours": 60}.get(s.get("unit", "minutes"), 1))
+        if minutes < 60:
+            step = max(d for d in (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30) if d <= minutes)
+            fields, real = (f"*/{step} * * * *" if step > 1 else "* * * * *"), step
+        else:
+            step = max(d for d in (1, 2, 3, 4, 6, 8, 12, 24) if d * 60 <= minutes)
+            fields = "0 * * * *" if step == 1 else "0 0 * * *" if step == 24 else f"0 */{step} * * *"
+            real = step * 60
+        return fields, (None if real == minutes else f"every {minutes} minutes becomes every {real}: cron cannot "
+                                                     "divide the hour or the day that way")
+    if kind == "daily":
+        hour, minute = clock()
+        return f"{minute} {hour} * * *", None
+    if kind == "weekly":
+        hour, minute = clock()
+        return f"{minute} {hour} * * {CRON_DAYS.get(str(s.get('weekday', '')).lower(), 6)}", None
+    return None
+
+
+def cron_timers(team, slug):
+    """(crontab lines, warnings) for the active roles' schedules. Cron starts
+    a command with almost nothing on PATH, so each line carries the PATH this
+    script was run with: the one the agent's program was found on."""
+    lines, warnings = [], []
+    path = os.environ.get("PATH", "")
+    for role in team.get("roles") or []:
+        if not role.get("active"):
+            continue
+        for routine in role.get("routines") or []:
+            when = cron_when(routine)
+            if not when:
+                continue
+            short = routine["name"].split(":", 1)[-1].strip()
+            if when[1]:
+                warnings.append(f"{role['role']}, {short}: {when[1]}.")
+            run = f'{runner_command(slug)} --role {role["role"]} --routine {shlex.quote(short)}'
+            # In a crontab a bare % ends the command, and a line cannot be continued.
+            lines.append(f"{when[0]} PATH={shlex.quote(path)} {run} >/dev/null 2>&1".replace("%", "\\%"))
+    return lines, warnings
+
+
+def cron_scripts(name, slug, lines):
+    """(timers.sh, remove-timers.sh). The timers sit in the user's crontab
+    between two marker lines, so a second run replaces them and the rest of
+    the crontab is never touched."""
+    begin = f"# >>> {TASK_FOLDER}: {slug} (made by setup_team.py, changed by timers.sh)"
+    end = f"# <<< {TASK_FOLDER}: {slug}"
+    title = re.sub(r"\s+", " ", name).strip()
+    others = ("others=$(crontab -l 2>/dev/null | awk -v b=\"$BEGIN\" -v e=\"$END\" "
+              "'$0==b{skip=1} !skip{print} $0==e{skip=0}')")
+    head = ["#!/bin/sh", f"BEGIN={shlex.quote(begin)}", f"END={shlex.quote(end)}", others]
+    make = ([head[0], f"# cron timers for {title}. Made by setup_team.py. Run remove-timers.sh to take them away."]
+            + head[1:]
+            + ["{", '  if [ -n "$others" ]; then printf \'%s\\n\' "$others"; fi', "  cat <<'STUDIO_CRON'", begin]
+            + lines + [end, "STUDIO_CRON", "} | crontab - || exit 1",
+                       f'echo "{len(lines)} timers for {slug} are in your crontab. crontab -l shows them."'])
+    remove = ([head[0], f"# Takes the cron timers for {title} out of your crontab. Made by setup_team.py."]
+              + head[1:]
+              + ['if [ -n "$others" ]; then', '  printf \'%s\\n\' "$others" | crontab - || exit 1', "else",
+                 "  crontab -r 2>/dev/null", "fi", f'echo "The timers for {slug} are out of your crontab."'])
+    return "\n".join(make) + "\n", "\n".join(remove) + "\n"
 
 
 # The Task Scheduler folder the timers go in, and the one they went in before
@@ -285,8 +369,17 @@ def main():
         else:
             gate["commit"] = commit_gate_config(repo)
 
-    make, remove, old, warnings = timers(team, a.slug)
-    if make:
+    if os.name != "nt":
+        make, warnings = cron_timers(team, a.slug)
+        timers_file, how = out / "timers.sh", "Run timers.sh yourself to put them in your crontab."
+        if make:
+            for path, text in zip((timers_file, out / "remove-timers.sh"), cron_scripts(a.name, a.slug, make)):
+                path.write_text(text, encoding="utf-8", newline="\n")
+                os.chmod(path, 0o755)
+    else:
+        make, remove, old, warnings = timers(team, a.slug)
+        timers_file, how = out / "timers.cmd", "Run timers.cmd yourself to create them."
+    if make and os.name == "nt":
         (out / "timers.cmd").write_text("@echo off\r\nrem Task Scheduler timers for " + a.name
                                         + ". Made by setup_team.py. Run remove-timers.cmd to take them away.\r\n"
                                         + "\r\n".join(old + make) + "\r\n", encoding="utf-8", newline="")
@@ -299,8 +392,8 @@ def main():
     print(json.dumps({
         "ok": True, "game": a.name, "slug": a.slug, "repo": str(repo), "team": str(team_path),
         "roles": agents, "workspaces": workspaces, "gate": gate,
-        "timers": {"file": str(out / "timers.cmd") if make else None, "count": len(make),
-                   "warnings": warnings, "note": net + " Run timers.cmd yourself to create them."},
+        "timers": {"file": str(timers_file) if make else None, "count": len(make),
+                   "warnings": warnings, "note": net + " " + how},
         "next": [
             f'Try one role without starting an agent: {runner_command(a.slug)} --role coder --dry-run',
             f'Ask the Producer for the first briefs: {runner_command(a.slug)} --role producer --message '

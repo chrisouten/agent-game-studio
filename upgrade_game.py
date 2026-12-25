@@ -283,6 +283,14 @@ def filled(value, fills, missing):
                 return None, why
             out.append(item)
         return out, ""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            item, why = filled(item, fills, missing)
+            if why:
+                return None, why
+            out[key] = item
+        return out, ""
     return value, ""
 
 
