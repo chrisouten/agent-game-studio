@@ -24,7 +24,8 @@ optional; a missing file means every default.
                    to name, with "default" for the rest, e.g.
                    {"default": "active", "my-game": "quiet"}. It takes effect
                    when the team's files are made again (README, "What it
-                   costs"). (default: "active")
+                   costs"). A game whose slug is "default" gets the default.
+                   (default: "active")
     paid_image_limit   the paid images tools/art/gen_image.py makes in 24
                    hours before the designer must approve more (default: 25)
 
@@ -50,8 +51,9 @@ see README, "Without OpenBot"):
                    (default: the only one, when there is only one)
     role_agents    role -> agent name, for roles that run on another one,
                    e.g. {"qa": "codex"}
-    max_runs_per_day   the most runs one role of one game makes in any 24
-                   hours. One number for every role, or an object of role to
+    max_runs_per_day   the runs one role of one game may have made in the
+                   last 24 hours before a new one is refused. One number for
+                   every role, or an object of role to
                    number, with "default" for the rest, e.g.
                    {"default": 0, "coder": 40}. 0 is no cap. Past it a timed
                    or woken run is refused, and a woken one is kept for the
@@ -126,6 +128,14 @@ def load():
     if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in caps.values()):
         raise ValueError(f'"max_runs_per_day" in {LOCAL.name} must be a whole number, 0 for no cap, or an object of '
                          'role to such a number with "default" for the rest.')
+    try:
+        roles = set(json.loads((KIT / "routines.json").read_text(encoding="utf-8"))["roles"])
+    except Exception:
+        roles = set()  # routines.json has its own check, in render_roles.py
+    unknown = sorted(str(k) for k in caps if roles and k != "default" and k not in roles)
+    if unknown:
+        raise ValueError(f'"max_runs_per_day" in {LOCAL.name} names {", ".join(unknown)}, and the roles are: '
+                         f'{", ".join(sorted(roles))}.')
     limit = raw.get("paid_image_limit")
     limit = PAID_IMAGE_LIMIT if limit is None else limit
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:

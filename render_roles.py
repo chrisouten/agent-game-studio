@@ -58,6 +58,9 @@ A schedule with "interval_minutes" replaces the interval of every routine
 that runs on one, and of every fallback_schedule, in what team.json records.
 team.json says which schedule it was made for.
 
+The Art and Audio role file is filled in with "paid_image_limit" from
+kit.local.json, where roles/art-audio.md has {{PAID_IMAGE_LIMIT}}.
+
 macOS and Linux: the role files and skills in the kit are written the Windows
 way (`py -3`, `run.cmd`, paths with backslashes). Rendered on macOS or Linux,
 the kit's own text is changed to that system's commands (posix_text below),
@@ -229,6 +232,26 @@ def skills_for(role, r, harness, game_dir, extra=()):
             raise ValueError(f"skill {s} for {role} has no SKILL.md in the kit")
         paths[s] = str(p)
     return names, paths
+
+
+def schedule_named(spec, name):
+    """The schedule `name` from routines.json's "schedules": {} for the
+    routines as written, or {"interval_minutes": n}. ValueError, with the
+    names there are, for one that is not there or is anything else: a
+    misspelt key would render an hourly team under the name of a quiet one."""
+    schedules = spec.get("schedules") or {}
+    if not isinstance(schedules, dict):
+        raise ValueError('"schedules" in routines.json must be an object of schedule name to its settings.')
+    schedules = {k: v for k, v in schedules.items() if not k.startswith("_")}
+    schedule = schedules.get(name, {} if name == "active" else None)
+    minutes = schedule.get("interval_minutes", 60) if isinstance(schedule, dict) else None
+    if (not isinstance(schedule, dict) or [k for k in schedule if k != "interval_minutes" and not k.startswith("_")]
+            or isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= 1439):
+        raise ValueError(f'The schedule "{name}" is not one routines.json has, or it is not {{}} or '
+                         f'{{"interval_minutes": a whole number from 1 to 1439}}. It has: '
+                         f'{", ".join(sorted(set(schedules) | {"active"}))}. A game\'s '
+                         f'schedule is "schedule" in kit.local.json, or --schedule.')
+    return schedule
 
 
 def timed(routine, schedule):
@@ -415,15 +438,11 @@ def main():
     kit_text = posix_text if posix else (lambda t: t)  # the kit's own text, for the computer it is rendered for
     common = kit_text((KIT / "roles" / "_common.md").read_text(encoding="utf-8"))
     spec = json.loads((KIT / "routines.json").read_text(encoding="utf-8"))
-    schedules = {k: v for k, v in (spec.get("schedules") or {}).items() if not k.startswith("_")}
     schedule_name = a.schedule or kit_config.schedule_for(cfg, a.slug)
-    schedule = schedules.get(schedule_name, {} if schedule_name == "active" else None)
-    minutes = schedule.get("interval_minutes") if isinstance(schedule, dict) else None
-    if not isinstance(schedule, dict) or not (minutes is None or (isinstance(minutes, int) and not isinstance(minutes, bool)
-                                                                 and 1 <= minutes <= 1439)):
-        return stop(f'The schedule "{schedule_name}" is not one routines.json has, or its "interval_minutes" is not a '
-                    f'whole number from 1 to 1439. It has: {", ".join(sorted(set(schedules) | {"active"}))}. A game\'s '
-                    f'schedule is "schedule" in kit.local.json, or --schedule.')
+    try:
+        schedule = schedule_named(spec, schedule_name)
+    except ValueError as e:
+        return stop(str(e))
     game_roles = [] if a.studio_only else GAME_ROLES
     studio_roles = STUDIO_ROLES if (a.studio or a.studio_only) else []
 

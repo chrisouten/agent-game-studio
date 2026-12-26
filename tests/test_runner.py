@@ -737,12 +737,23 @@ def main():
         runs_log.write_text(f"{stamp(25 * 3600)} 'dry-run: work the queue' exit=0 30s quiet log=a.log\n"
                             f"{stamp(300)} 'dry-run: work the queue' exit=1 90s TIMED OUT reason='The queue has a task.' log=b.log\n"
                             f"{stamp(200)} 'message' exit=0 31s log=c.log\n"
-                            "a line that is not a run\n", encoding="utf-8")
+                            "a line that is not a run\n"
+                            # Three that look like runs and are not: cut off before log=, with words in front, with no seconds.
+                            f"{stamp(100)} 'dry-run: work the queue' exit=0 12s\n"
+                            f"note: {stamp(100)} 'dry-run: work the queue' exit=0 12s log=d.log\n"
+                            f"{stamp(100)} 'dry-run: work the queue' exit=0 twelve log=e.log\n", encoding="utf-8")
         got = usage.read_runs(ws / "coder")
         check([(r["quiet"], r["timed_out"], r["by_hand"], r["seconds"]) for r in got]
               == [(True, False, False, 30), (False, True, False, 90), (False, False, True, 31)]
               and usage.recent(ws / "coder") == 2 and usage.recent(ws / "no-such-role") == 0,
               "usage.py reads a role's runs from its runs.log, and counts the ones of the last 24 hours")
+        (root / "long-log" / ".runner").mkdir(parents=True)
+        (root / "long-log" / ".runner" / "runs.log").write_bytes(
+            "".join(f"{stamp(60 * n)} 'dry-run: review' exit=0 5s log=r{n}.log\n" for n in range(50, 0, -1)).encode())
+        end = usage.read_runs(root / "long-log", tail_bytes=1000)
+        check(len(usage.read_runs(root / "long-log")) == 50 and 5 < len(end) < 20 and all(r["seconds"] == 5 for r in end)
+              and end[-1]["at"] == max(r["at"] for r in usage.read_runs(root / "long-log")),
+              f"of a long runs.log only the end is read, and the line the cut falls in is left out: {len(end)} of 50")
         write_settings(max_runs_per_day={"default": 0, "coder": 3})
         pending = ws / "coder" / ".runner" / "pending"
         before, before_qa = len(records("coder")), len(records("qa"))
@@ -753,7 +764,14 @@ def main():
         check(out["_code"] == 2 and out.get("action") == "capped" and out.get("runs_last_24h") == 3 and out.get("max_runs_per_day") == 3
               and len(records("coder")) == before + 1 and not list(pending.glob("*.json")),
               f"at its cap a timed run starts no agent and leaves nothing: {out.get('message')}")
-        out = runner("--game", "dry-run", "--role", "coder", "--reason", "QA asked for changes on task 100-x.")
+        out = runner("--game", "dry-run", "--role", "coder", "--dry-run")
+        check(out["_code"] == 0 and out.get("ok") and out.get("action") != "capped" and len(records("coder")) == before + 1,
+              "--dry-run is not held back by the cap")
+        out = run_json([PY, RUNNER], cwd=Path.home(),  # the way the gate wakes a role: by the environment alone
+                       env=dict(os.environ, STUDIO_WAKE_ROLE="coder", STUDIO_WAKE_ROUTINE="work the queue",
+                                STUDIO_WAKE_EVENT="changes_requested", STUDIO_WAKE_AGENT="Dry Run Coder",
+                                STUDIO_WAKE_REASON="QA asked for changes on task 100-x.", STUDIO_GAME="Dry Run",
+                                STUDIO_REPO=str(repo)))
         check(out["_code"] == 2 and out.get("action") == "capped" and len(list(pending.glob("*.json"))) == 1
               and "kept" in out.get("message", "") and len(records("coder")) == before + 1,
               "at its cap a woken run starts no agent, and its reason is kept for the role's next run")
@@ -769,6 +787,13 @@ def main():
               "a run by hand with --message starts at the cap, and does the kept run after it")
         check("capped, 3 runs in 24 hours and the cap is 3" in (shared / "runner.log").read_text(encoding="utf-8"),
               "runner.log says when a run was held back by the cap")
+        write_settings(max_runs_per_day={"default": 1, "qa": 0})
+        out, out_qa = runner("--game", "dry-run", "--role", "coder"), runner("--game", "dry-run", "--role", "qa")
+        check(out.get("action") == "capped" and out.get("max_runs_per_day") == 1 and out_qa.get("action") == "ran",
+              "one cap for every role holds the Coder, and 0 for QA under it leaves QA with no cap")
+        write_settings(max_runs_per_day={"default": 0, "coder": 3})
+        out = run_json([PY, RUNNER.parent / "usage.py", "--game", "dry-run", "--days", "10000000"])
+        check(out.get("ok") and len(out["roles"]["coder"]["days"]) == 90, "usage.py lists 90 days at most")
         out = run_json([PY, RUNNER.parent / "usage.py", "--game", "dry-run"])
         coder, qa = out.get("roles", {}).get("coder", {}), out.get("roles", {}).get("qa", {})
         check(out.get("ok") and coder.get("cap") == 3 and qa.get("cap") is None
@@ -778,18 +803,27 @@ def main():
               and sum(d["runs"] for d in coder["days"]) == 6,
               f"usage.py prints each role's runs of the last 24 hours, its cap, and the runs per day: {coder.get('last_24h')}")
         # The page's own list of games: a game is known there by its repo folder, DryRun, and its shared folder is dry-run.
-        page = run_json([PY, "-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import inbox_server; "
-                                   "games = {g['id']: g for g in inbox_server.state()['games']}; "
-                                   "print(json.dumps({'ids': sorted(games), 'runs': games.get('DryRun', {}).get('runs'), "
-                                   "'never ran': inbox_server.runs_view({'id': 'x', 'repo': sys.argv[2]})}))",
-                         KIT / "inbox", root / "no-such-game"])
+        page_code = ("import json, sys; sys.path.insert(0, sys.argv[1]); import inbox_server; "
+                     "games = {g['id']: g for g in inbox_server.state()['games']}; "
+                     "print(json.dumps({'ids': sorted(games), 'runs': games.get('DryRun', {}).get('runs'), "
+                     "'never ran': inbox_server.runs_view({'id': 'x', 'repo': sys.argv[2]}), "
+                     "'path': sum('runner' in p for p in sys.path)}))")
+        # Two folders that sort before dry-run: a team file that is no team, and an older slug for the same repo that never ran.
+        for name, text in (("aaa-no-team", "[1, 2]"), ("aab-older-slug", json.dumps({"repo": str(repo), "schedule": "quiet"}))):
+            (shared / name / "team").mkdir(parents=True)
+            (shared / name / "team" / "team.json").write_text(text, encoding="utf-8")
+        page = run_json([PY, "-c", page_code, KIT / "inbox", root / "no-such-game"])
+        for name in ("aaa-no-team", "aab-older-slug"):
+            shutil.rmtree(shared / name)
         check("DryRun" in page.get("ids", []) and (page.get("runs") or {}).get("schedule") == "active"
               and page["runs"]["roles"]["coder"]["last_24h"]["runs"] == 5 and page["runs"]["roles"]["coder"]["cap"] == 3
-              and page.get("never ran") is None
-              and "game.runs.roles" in (KIT / "inbox" / "index.html").read_text(encoding="utf-8"),
+              and page.get("never ran") is None and page.get("path") == 1
+              and "game.runs.roles" in (KIT / "inbox" / "index.html").read_text(encoding="utf-8")
+              and "g.runs = n.runs" in (KIT / "inbox" / "index.html").read_text(encoding="utf-8"),
               f"the inbox page is given the same counts for a game that has run on the runner, found by its repo: {page.get('ids')}")
         for what, bad in (("a cap below 0", {"max_runs_per_day": -1}), ("a cap that is text", {"max_runs_per_day": {"coder": "ten"}}),
                           ("a cap that is true", {"max_runs_per_day": True}), ("a schedule that is a number", {"schedule": 4}),
+                          ("a cap for a role the kit does not have", {"max_runs_per_day": {"Coder": 3}}),
                           ("an image limit below 0", {"paid_image_limit": -1}), ("an image limit that is text", {"paid_image_limit": "25"})):
             write_settings(**bad)
             out = run_json([PY, KIT / "kit_config.py"])
@@ -827,6 +861,28 @@ def main():
         check(r["_code"] != 0 and "hourly-ish" in r.get("message", "") and "active, quiet" in r["message"]
               and not (root / "team-no-such-schedule").exists(),
               "a schedule routines.json does not have stops the render, and the message names the ones it has")
+        sys.path.insert(0, str(KIT))
+        import render_roles
+        import setup_team
+
+        def refused(schedules, name="quiet"):
+            try:
+                render_roles.schedule_named({"schedules": schedules}, name)
+            except ValueError as e:
+                return "active" in str(e) or "schedules" in str(e)
+            return False
+        check(all(refused(s) for s in ({"quiet": {"interval_minute": 240}}, {"quiet": {"interval_minutes": None}},
+                                       {"quiet": {"interval_minutes": 0}}, {"quiet": {"interval_minutes": 1440}},
+                                       {"quiet": {"interval_minutes": True}}, {"quiet": {"interval_minutes": "240"}},
+                                       {"quiet": 240}, {"other": {}}, ["quiet"], "quiet"))
+              and render_roles.schedule_named({"schedules": {"quiet": {"interval_minutes": 240, "_why": "x"}}}, "quiet")
+              == {"interval_minutes": 240, "_why": "x"} and render_roles.schedule_named({}, "active") == {},
+              "a schedule is {} or one interval_minutes from 1 to 1439: a misspelt key or another shape is refused")
+        ninety = {"roles": [{"role": "coder", "active": True, "routines": [
+            {"name": "x: work the queue", "schedule": {"kind": "interval", "amount": 90, "unit": "minutes"}}]}]}
+        check(setup_team.timed_runs_a_day(ninety) == 16 and setup_team.timed_runs_a_day(ninety, cron=True) == 24
+              and setup_team.cron_interval(45) == ("*/30 * * * *", 30) and setup_team.cron_interval(240) == ("0 */4 * * *", 240),
+              "the timed runs a day are counted as cron will run them, where cron cannot do the interval asked for")
         out = run_json(setup_args)
         script = (team_path.parent / ("timers.cmd" if sys.platform == "win32" else "timers.sh")).read_text(encoding="utf-8")
         every_four, daily = ("/SC MINUTE /MO 240", "/SC DAILY /ST 08:30") if sys.platform == "win32" else ("0 */4 * * * ", "30 8 * * * ")
@@ -837,12 +893,21 @@ def main():
         prompt_file.write_text("A red square.", encoding="utf-8")
         write_settings(paid_image_limit=0)
         # Nothing is sent: the limit is asked first. The proxy that is not there is for a test that goes wrong.
-        r = run_json([PY, KIT / "tools" / "art" / "gen_image.py", "--prompt-file", prompt_file, "--out", root / "never.png", "--api"],
-                     env=dict(os.environ, GEMINI_API_KEY="stand-in-not-a-key", HTTPS_PROXY="http://127.0.0.1:9",
-                              HTTP_PROXY="http://127.0.0.1:9"))
+        image = [PY, KIT / "tools" / "art" / "gen_image.py", "--prompt-file", prompt_file, "--out", root / "never.png", "--api"]
+        image_env = dict(os.environ, GEMINI_API_KEY="stand-in-not-a-key", HTTPS_PROXY="http://127.0.0.1:9",
+                         HTTP_PROXY="http://127.0.0.1:9", HOME=str(root), USERPROFILE=str(root))  # its record of paid images
+        r = run_json(image, env=image_env)
         check(r.get("ok") is False and "More than 0 needs" in r.get("message", "") and not (root / "never.png").exists(),
               f"gen_image.py holds paid images to the limit in the settings file: {r.get('message')}")
+        write_settings(paid_image_limit=50, schedule=4)
+        r = run_json(image, env=image_env)
+        check(r.get("ok") is False and "cannot be used" in r.get("message", "") and '"schedule"' in r["message"]
+              and not (root / "never.png").exists() and not (root / ".studio-paid-images.jsonl").exists(),
+              "with a mistake anywhere in the settings file no paid image is made: a broken file never raises the limit")
         write_settings()
+        page = run_json([PY, "-c", page_code, KIT / "inbox", root / "no-such-game"])
+        check((page.get("runs") or {}).get("schedule") == "quiet",
+              "the page names the schedule the team was made for, which is team.json's, until setup_team.py is run again")
         out = run_json(setup_args)
         script = (team_path.parent / ("timers.cmd" if sys.platform == "win32" else "timers.sh")).read_text(encoding="utf-8")
         check(out.get("ok") and out["timers"]["schedule"] == "active" and out["timers"]["timed_runs_a_day"] == 73

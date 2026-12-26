@@ -39,6 +39,7 @@ DEFAULT_PORT = 8765
 MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ogg", ".wav", ".mp3", ".mp4", ".webm"}
 TEXT_EXTS = {".md", ".txt", ".json", ".gd", ".cfg", ".csv"}
 sys.path.insert(0, str(HERE.parent))
+sys.path.insert(1, str(HERE.parent / "tools" / "runner"))  # usage.py, for the Queue tab's count of runs
 try:
     import kit_config
     PROJECTS = kit_config.load()["projects_dir"]  # kit.local.json, else beside the kit
@@ -187,26 +188,31 @@ def state():
 
 
 def runs_view(game):
-    """Runs per role for a game whose roles have run on the kit's runner: the
-    last 24 hours, each role's cap, and the last seven days
-    (tools/runner/usage.py), with the schedule the team was made for. None
-    for a game with no such runs, which is every game on OpenBot.
+    """Runs per role for a game whose roles have run on the kit's runner in
+    the last seven days: the last 24 hours, each role's cap, and each of
+    those days (tools/runner/usage.py), with the schedule the team was made
+    for. None for a game with no such runs, which is every game on OpenBot.
 
     A game's shared folder is named by its slug, and its repo folder is not.
     The team.json that names this repo says which shared folder is its."""
     try:
-        cfg = kit_config.load()
-        sys.path.insert(0, str(HERE.parent / "tools" / "runner"))
         import usage
+        cfg = kit_config.load()
         mine = os.path.normcase(str(Path(game["repo"]).resolve()))
-        for team_path in sorted(cfg["shared_dir"].glob("*/team/team.json")):
-            team = read_json(team_path) or {}
-            if not team.get("repo") or os.path.normcase(str(Path(team["repo"]).resolve())) != mine:
+        teams = sorted(cfg["shared_dir"].glob("*/team/team.json"))
+    except Exception:
+        return None
+    for team_path in teams:  # one team file that cannot be used hides no other game's runs
+        try:
+            team = read_json(team_path)
+            if (not isinstance(team, dict) or not isinstance(team.get("repo"), str) or not team["repo"]
+                    or os.path.normcase(str(Path(team["repo"]).resolve())) != mine):
                 continue
             roles = usage.summary(team_path.parent.parent / "workspaces", cfg)
-            return {"roles": roles, "schedule": str(team.get("schedule") or "active")} if roles else None
-    except Exception:
-        pass
+            if any(day["runs"] for role in roles.values() for day in role["days"]):
+                return {"roles": roles, "schedule": str(team.get("schedule") or "active")}
+        except Exception:
+            continue
     return None
 
 

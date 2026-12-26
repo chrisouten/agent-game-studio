@@ -651,9 +651,11 @@ def main():
                 if kept:
                     leave_pending(ws, job)
                 out = {"ok": True, "action": "capped", "role": role_name, "runs_last_24h": made, "max_runs_per_day": cap,
-                       "message": f"{role_name} has made {made} runs for this game in the last 24 hours, and "
-                                  f'"max_runs_per_day" in {kit_config.LOCAL.name} allows {cap}. Nothing was started. '
-                                  + ("This run is kept, and the role's next run does it. " if kept else "")
+                       "message": f"{role_name} has made {made} run{'' if made == 1 else 's'} for this game in the "
+                                  f'last 24 hours, and "max_runs_per_day" in {kit_config.LOCAL.name} allows {cap}. '
+                                  "Nothing was started. "
+                                  + ("This run is kept: a run of the role that is going now does it when it ends, "
+                                     "and if none is, the role's next run does. " if kept else "")
                                   + "A run by hand with --message still starts."}
                 note(cfg, f"{where}: capped, {made} runs in 24 hours and the cap is {cap}"
                      + (" (kept for the next run)" if kept else ""))

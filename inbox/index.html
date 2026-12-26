@@ -303,7 +303,7 @@ function renderQueue() {
         const atCap = x.cap && d.runs >= x.cap;
         const bits = [d.quiet && d.quiet + " found nothing to do", d.timed_out && d.timed_out + " hit the time limit",
           d.by_hand && d.by_hand + " by hand", d.minutes + " min", week + " in 7 days"].filter(Boolean);
-        u.append(row(role, d.runs + (x.cap ? " of " + x.cap : "") + (d.runs === 1 ? " run" : " runs"), atCap ? "fail" : "", bits.join(" · ")));
+        u.append(row(role, d.runs + (x.cap ? " of " + x.cap + " runs" : d.runs === 1 ? " run" : " runs"), atCap ? "fail" : "", bits.join(" · ")));
       }
       u.append($("p", {class: "lockline"}, "Schedule: " + game.runs.schedule + ". These are runs, not cost. To run less often, see \"What it costs\" in the kit's README."));
       el.append(u);
@@ -333,7 +333,7 @@ async function load(force) {
     // Don't redraw under someone who is typing: only when something moved.
     const editing = dirty.size || (document.activeElement && document.activeElement.tagName === "TEXTAREA");
     if (force || !data || (shape(next) !== shape(data) && !editing)) { data = next; render(); }
-    else for (const g of data.games) { const n = next.games.find(x => x.id === g.id); if (n) g.work = n.work; }
+    else for (const g of data.games) { const n = next.games.find(x => x.id === g.id); if (n) { g.work = n.work; g.runs = n.runs; } }
     renderQueue();
   } catch (e) { banner("The inbox isn't answering. Start it again with inbox.cmd in the kit's folder."); }
 }

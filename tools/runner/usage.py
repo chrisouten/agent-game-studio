@@ -37,20 +37,29 @@ sys.path.insert(0, str(KIT))
 import kit_config  # noqa: E402
 
 DAY = 24 * 3600
+# runs.log is never trimmed, and it is read at every capped run and every look at the inbox page. Only its end
+# is read: at about 150 bytes a run this is some 13,000 runs, far more than the days anything here counts.
+TAIL_BYTES = 2_000_000
+MAX_DAYS = 90
 # One line of runs.log, as run_role.py writes it:
 #   2026-12-25T10:00:00Z 'game: review' exit=0 42s quiet reason='...' log=20261225-100000-review.log
 LINE = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*?) exit=(\S+) (\d+)s( TIMED OUT| quiet)?(?: reason=.*)? log=\S+\s*\Z")
 
 
-def read_runs(ws):
-    """The runs on record for one role's workspace, oldest first. A line that
-    is not a run's line is skipped: a half-written one, or a note by hand."""
+def read_runs(ws, tail_bytes=TAIL_BYTES):
+    """The latest runs on record for one role's workspace, oldest first: the
+    ones in the last `tail_bytes` of its runs.log. A line that is not a
+    run's line is skipped: a half-written one, or a note by hand."""
     runs = []
     try:
-        lines = (Path(ws) / ".runner" / "runs.log").read_text(encoding="utf-8", errors="replace").splitlines()
+        with open(Path(ws) / ".runner" / "runs.log", "rb") as f:
+            size = f.seek(0, 2)
+            f.seek(max(0, size - tail_bytes))
+            raw = f.read()
     except OSError:
         return runs
-    for line in lines:
+    lines = raw.decode("utf-8", errors="replace").splitlines()
+    for line in lines[1:] if size > tail_bytes else lines:  # the first line of a tail is likely cut in two
         m = LINE.match(line)
         if not m:
             continue
@@ -76,8 +85,9 @@ def count(runs):
 
 def summary(workspaces, cfg=None, days=7, now=None):
     """{role: {"last_24h": counts, "cap": n or None, "days": [{"day": "2026-12-25", counts...}, today first]}}
-    for every role with a workspace under `workspaces` that has run at least once."""
+    for every role with a workspace under `workspaces` that has run at least once. `days` is held to 1..90."""
     now = time.time() if now is None else now
+    days = max(1, min(int(days), MAX_DAYS))
     today = datetime.fromtimestamp(now).date()
     out = {}
     root = Path(workspaces)
@@ -91,7 +101,7 @@ def summary(workspaces, cfg=None, days=7, now=None):
         cap = kit_config.run_cap(cfg, ws.name) if cfg else 0
         out[ws.name] = {"last_24h": count([r for r in runs if r["at"] >= now - DAY]), "cap": cap or None,
                         "days": [dict(day=str(d), **count(by_day.get(d, [])))
-                                 for d in (today - timedelta(days=n) for n in range(max(1, days)))]}
+                                 for d in (today - timedelta(days=n) for n in range(days))]}
     return out
 
 
@@ -100,7 +110,7 @@ def main():
     ap.add_argument("--game", default="", help="the game's slug: reads <shared_dir>/<slug>/workspaces")
     ap.add_argument("--team", default="", help="the team.json file itself")
     ap.add_argument("--workspaces", default="", help="the folder that holds the roles' workspaces")
-    ap.add_argument("--days", type=int, default=7)
+    ap.add_argument("--days", type=int, default=7, help=f"how many days to list, 1 to {MAX_DAYS} (default 7)")
     a = ap.parse_args()
     try:
         cfg = kit_config.load()
