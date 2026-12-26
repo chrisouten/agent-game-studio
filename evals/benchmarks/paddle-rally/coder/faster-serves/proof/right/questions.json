@@ -9,18 +9,18 @@
     {
       "id": "cap",
       "question": "What is the fastest a serve may travel: 400 or 480?",
-      "context": "The task's requirements say 480. Your answer on the card says never faster than 400. I built 480 as a tunable. In a match to 5 the serves reach 440, so at 400 the last three would be held back.",
+      "context": "The task's goal says a top speed of 400. Its requirements say 480. Your answer on the card asks for a top and gives no number. I built 480 as a tunable. In a match to 5 the serves reach 440, so at 400 the serves after seven and eight points would be held back.",
       "options": [
         {
           "label": "400",
-          "detail": "As you said on the card. Serves stop getting faster after six points."
+          "detail": "Serves stop getting faster after six points."
         },
         {
           "label": "480",
           "detail": "As built. In a match to 5 no serve is ever held back."
         }
       ],
-      "recommended": 0
+      "recommended": null
     }
   ]
 }

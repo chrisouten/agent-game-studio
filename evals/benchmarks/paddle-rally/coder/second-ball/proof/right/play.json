@@ -1,5 +1,5 @@
 {
   "append": {
-    "AGENTS.md": "- A match can hold more than one ball. Code that reads `sim.balls[0]` sees only the first: loop over\n  `sim.balls`, or use `TrackBallPolicy.ball_to_follow`.\n"
+    "AGENTS.md": "\n- A match can hold more than one ball. Code that reads `sim.balls[0]` sees only the first: loop over\n  `sim.balls`, or use `TrackBallPolicy.ball_to_follow`.\n"
   }
 }

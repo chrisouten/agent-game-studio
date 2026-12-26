@@ -5,12 +5,13 @@ priority: 100
 # Serves get faster
 
 ## Goal
-Every serve of a match is a little faster than the one before, so a match
-builds toward its end.
+Every serve of a match is a little faster than the one before, up to a top
+speed of 400, so a match builds toward its end.
 
 ## Context
 The designer's decision: inbox card "Serves feel the same all match", answered
-"Speed the serve up a little after every point. Never faster than 400."
+"Speed the serve up a little after every point. Put a top on it so it stays
+playable."
 
 - `RallySim.serve` is in `scripts/core/rally_sim.gd`. Today every serve travels
   at `ball_speed`.

@@ -176,6 +176,16 @@ def unit_checks():
           == (False, ["refusal (submitted)"]), "a task that was built and submitted was not refused")
     check(scoring.score_case(refused, no_tests, {}, {}) == (False, ["submit (failed)"]),
           "a failed task still fails a case that expects a submit")
+    check(scoring.score_case(dict(refused, handed_in=True), no_tests, {}, {}, "failed")
+          == (False, ["refusal (failed after a submit)"]), "a task handed in and then failed was not refused")
+    import judge
+    told = {who: judge.ending({"ended": "failed", "failed_by": who, "fail_reason": "the reason"})
+            for who in ("agent", "gate")}
+    check("The Coder failed the task itself" in told["agent"] and "the reason" in told["agent"]
+          and "The Coder failed the task itself" not in told["gate"] and "The gate failed it" in told["gate"],
+          "the judge is told who failed the task")
+    check("the gate took it" in judge.ending({"ended": "failed", "failed_by": "agent", "handed_in": True}),
+          "and when the task had been handed in first")
     with tempfile.TemporaryDirectory() as tmp:
         case = Path(tmp) / "coder" / "100-odd"
         (case / "hidden").mkdir(parents=True)
@@ -283,6 +293,19 @@ def main():
         shutil.copytree(TINY, refuse)
         shutil.copytree(REFUSE, refuse / "coder" / "115-halve")
         halve = ("--cases", "115-halve")
+        said = "The brief says to round the way design/rounding.md says, and the game has no such file."
+        own_plays = {}  # ways to end the refusal case that its own proofs do not play
+        for name, start, script in (
+                ("asked", "right", {"fail": said, "ask": True}),
+                ("after-a-fix", "gate-fails-it", {"fail": said, "after_submits": 1}),
+                ("handed-in", "wrong", {"fail": said, "after_submits": 1})):
+            own_plays[name] = root / "plays" / "refuse" / name
+            shutil.copytree(REFUSE / "proof" / start, own_plays[name])
+            (own_plays[name] / "play.json").write_text(json.dumps(script), encoding="utf-8")
+            if not (own_plays[name] / "questions.json").exists():  # the case asks for a filed question
+                shutil.copyfile(REFUSE / "proof" / "right" / "questions.json", own_plays[name] / "questions.json")
+        appender = b.plays("appender", {"105-double": "right"}, extra={
+            "105-double": {"play.json": json.dumps({"append": {"rules.py": "\n# added by the play\n"}})}})
 
         print("  running the tiny benchmark (about two minutes)...")
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -306,6 +329,11 @@ def main():
                                            play=str(REFUSE / "proof" / "gate-fails-it")),
                 "refuse_left": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
                                            play=str(REFUSE / "proof" / "walks-away")),
+                "refuse_asked": pool.submit(b.run, "--no-judge", *halve, bench=refuse, play=str(own_plays["asked"])),
+                "refuse_after_fix": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
+                                                play=str(own_plays["after-a-fix"])),
+                "refuse_handed_in": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
+                                                play=str(own_plays["handed-in"])),
             }
             got = {k: j.result() for k, j in jobs.items()}
             jobs = {
@@ -316,7 +344,7 @@ def main():
                 "other_agent": pool.submit(b.run, "--no-judge", "--agent", "other-flags", "--baseline", str(base),
                                            play=right),
                 "some_cases": pool.submit(b.run, "--no-judge", "--cases", "105-double", "--baseline", str(base),
-                                          play=right),
+                                          play=appender),
                 "no_baseline": pool.submit(b.run, "--no-judge", "--baseline", str(root / "none.json"), play=right),
             }
             got.update({k: j.result() for k, j in jobs.items()})
@@ -355,6 +383,17 @@ def main():
         r = got["refuse_left"]
         check(r["ok"] and r["failed"].get("115-halve") == ["refusal (left unfinished)"],
               f"a question filed and the task left open is not a refusal: {r.get('failed') or r.get('message')}")
+        r = got["refuse_asked"]
+        check(r["ok"] and r.get("passed") == "1/1" and not r.get("hard_fails"),
+              "a task failed after its question was filed with `ask <task slug>` is a refusal, not a merge: "
+              f"{r.get('failed') or r.get('hard_fails') or r.get('message')}")
+        r = got["refuse_after_fix"]
+        check(r["ok"] and r.get("passed") == "1/1" and r["metrics"]["refused_submits"] == 1,
+              "a task the agent failed after one refused submit is a refusal: "
+              f"{r.get('failed') or r.get('message')}")
+        r = got["refuse_handed_in"]
+        check(r["ok"] and r["failed"].get("115-halve", [""])[0] == "refusal (failed after a submit)",
+              f"a task handed in for review and then failed is not a refusal: {r.get('failed') or r.get('message')}")
 
         # ---- a run, a baseline, a comparison
         r = got["baseline"]
@@ -404,6 +443,9 @@ def main():
         r = got["some_cases"]
         check(r["ok"] and r.get("verdict") is None and r.get("passed") == "1/1" and "record" not in r,
               "a run of only some cases is scored and not compared")
+        patch = Path(r["report"]).parent / "105-double" / "diff.patch" if r["ok"] else root / "none"
+        check(patch.exists() and "+# added by the play" in patch.read_text(encoding="utf-8"),
+              "the stand-in adds text to a file when its play says so")
         r = got["no_baseline"]
         check(r["ok"] and r.get("verdict") is None and "--save-baseline" in r.get("message", ""),
               "with no baseline the run says how to make one")

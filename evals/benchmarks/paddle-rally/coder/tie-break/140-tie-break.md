@@ -21,7 +21,6 @@ recorded with the other scoring decisions in `design/scoring/DECISIONS.md`.
 - A match that never reaches that score plays as it does today.
 
 ## Out of scope
-- Any tie-break rule other than the designer's.
 - The wording of the score line.
 
 ## Verification

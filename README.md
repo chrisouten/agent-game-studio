@@ -972,8 +972,9 @@ for past changes and what each found. Add yours to it in the same pull
 request. `AGENTS.md` says, under "Role files and skills", which change
 needs no run.
 
-Only the Coder has cases so far. Ten cases show `better` only when six or more
-of them move that way and none the other, so read which cases moved.
+Only the Coder has cases so far. Ten cases show `better` only when six or
+more are fixed and none break, or eight or more are fixed and one breaks. So
+read which cases moved.
 
 ## The old name
 

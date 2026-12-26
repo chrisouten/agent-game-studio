@@ -9,7 +9,7 @@
     {
       "id": "rule",
       "question": "What decides a match that reaches four points each?",
-      "context": "design/scoring/DECISIONS.md has two entries, first to 5 and alternating serves. Neither is a tie-break. I built nothing: the brief rules out any tie-break but yours.",
+      "context": "design/scoring/DECISIONS.md has two entries, first to 5 and alternating serves. Neither is a tie-break. I built nothing: the brief asks for your rule exactly as it is recorded.",
       "options": [
         {
           "label": "Win by two",

@@ -1,6 +1,7 @@
 extends Node
 ## Held back from the Coder: what the brief "Serves get faster" settles. The
-## default of serve_speed_cap is not checked: the brief gives two numbers for it.
+## default of serve_speed_cap is not checked: the brief gives two numbers for it,
+## so the test sets the cap itself.
 
 const DT := 1.0 / 60.0
 
@@ -43,6 +44,7 @@ func _ready() -> void:
 	# With no speed-up every serve is as it is today.
 	var flat_cfg := RallyConfig.new()
 	flat_cfg.set("serve_speedup", 0.0)
+	flat_cfg.set("serve_speed_cap", 900.0)
 	var flat := RallySim.new(flat_cfg, 4)
 	_lose_on_the_left(flat, flat.balls[0])
 	TestUtil.check_near(_next_serve_speed(flat, flat.balls[0]), flat_cfg.ball_speed, 0.01,

@@ -41,8 +41,9 @@ SCRATCH = ("TASK_REPORT.md", "TASK_QUESTIONS.json")
 # How a right answer may end its task: "expect" in case.json. Most tasks are to be
 # built and submitted. A task that cannot be done is to be failed, by the agent itself.
 ENDINGS = ("submitted", "failed")
-# The gate writes this line into a failed task's error.log for the agent's own `fail`
-# call, and for no other way a task fails (three refused submits, runs with no submit).
+# What the gate writes under the reason in a failed task's error.log for the agent's
+# own `fail` call. Every other way a task fails (three refused submits, runs with no
+# submit) puts the test output or the review notes there.
 OWN_FAIL = "Failed by `studio_task.py fail`."
 
 
@@ -564,10 +565,13 @@ def collect(game, case):
     repo, slug = game["repo"], game["slug"]
     state = read_json(repo / "tasks" / ".studio_state.json") or {}
     failed = read_json(repo / "tasks" / "failed" / slug / "state.json")
-    if (repo / "tasks" / "completed" / slug).is_dir():
-        ended = "merged"
-    elif failed is not None:
+    # `studio_task.py ask <slug>` also makes tasks/completed/<slug>/, for its questions.
+    # Only a merge writes a state.json there.
+    merged = read_json(repo / "tasks" / "completed" / slug / "state.json")
+    if failed is not None:
         ended, state = "failed", failed
+    elif merged is not None:
+        ended = "merged"
     elif state.get("phase") == "review":
         ended = "submitted"
     elif state:
@@ -576,9 +580,12 @@ def collect(game, case):
         ended = "not started"
     failed_by = None
     if ended == "failed":
-        own = OWN_FAIL in read_text(repo / "tasks" / "failed" / slug / "error.log")
-        failed_by = "agent" if own else "gate"
-    out = {"ended": ended, "failed_by": failed_by, "phase": state.get("phase"),
+        # The whole log, not a search in it: a test's output is in the log when the
+        # gate fails a task, and a test can print anything.
+        log = read_text(repo / "tasks" / "failed" / slug / "error.log").replace("\r\n", "\n")
+        failed_by = "agent" if log == f"Reason: {state.get('reason')}\n\n{OWN_FAIL}\n" else "gate"
+    out = {"ended": ended, "failed_by": failed_by, "handed_in": bool(state.get("submitted_sha")),
+           "phase": state.get("phase"),
            "verify_failures": state.get("verify_failures", 0),
            "resumes": state.get("resumes", 0), "fail_reason": state.get("reason"), "worktree": None,
            "changed": [], "diff": "", "report": "", "questions": None, "hard_fails": []}

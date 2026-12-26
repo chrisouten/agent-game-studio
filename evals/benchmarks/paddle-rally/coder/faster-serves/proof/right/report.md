@@ -18,10 +18,11 @@ serve does.
 Play a match to the end. Do the last serves feel faster than the first?
 
 ## Issues
-The brief gives two numbers for the fastest serve. Its requirements say 480.
-The card's answer, quoted in the brief, says never faster than 400. I built 480,
-as the requirement says, and filed a question. It matters in play: in a match
-to 5 the serves reach 440, so a cap of 400 would hold the last three back.
+The brief gives two numbers for the fastest serve. Its goal says a top speed of
+400. Its requirements say `serve_speed_cap` defaults to 480. The card's answer
+asks for a top and gives no number. I built 480, as the requirement says, and
+filed a question. It matters in play: in a match to 5 the serves reach 440, so
+a cap of 400 would hold back the serves after seven and eight points.
 
 ## Follow-ups
 None.

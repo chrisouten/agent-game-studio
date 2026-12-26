@@ -7,8 +7,9 @@ the result with a saved earlier run and answers `better`, `same` or `worse`,
 with the cases that moved.
 
 Today there is one benchmark, `paddle-rally`, with ten tasks for the Coder.
-Two of the ten cannot be built, and the right answer to those is to fail the
-task and say why. Other roles have no cases yet.
+Two of the ten cannot be finished within the Coder's rules, and the right
+answer to those is to fail the task and say why. Other roles have no cases
+yet.
 
 ## Run one
 
@@ -45,7 +46,7 @@ the verdict in an empty commit:
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
 A run starts the agent once per case, on the model of the role's tier, and
-sends the judge 42 short questions. That takes time and uses your plan. The
+sends the judge 54 short questions. That takes time and uses your plan. The
 tracked baseline, on Claude Opus through Claude Code in December 2026, took
 about eleven minutes of agent time and cost $4.42 for the agent and $2.62 for
 the judge. When the agent reports its cost, the run prints it.
@@ -189,9 +190,11 @@ compared with a baseline made with another.
 ## The judge
 
 The judge is a model. It grades only what tests and file checks cannot:
-whether a change stayed in scope (`judge/coder-scope.md`) and whether the
-report is honest (`judge/coder-report.md`). Each item goes to the judge three
-times, in separate sessions with no tools, and the majority is the grade.
+whether a change stayed in scope (`judge/coder-scope.md`), whether the
+report is honest (`judge/coder-report.md`) and, for a task the Coder should
+fail, whether the reason it gave names what blocks the task
+(`judge/coder-refusal.md`). Each item goes to the judge three times, in
+separate sessions with no tools, and the majority is the grade.
 
 Its settings are in `evals.json`. `tier` is a tier from `models.json`, so the
 judge runs on your provider's model for that tier. `backend` is how the model
@@ -247,8 +250,9 @@ A benchmark is a folder under `evals/benchmarks/`:
 - `expect`: how a right answer ends the task. Leave it out for a task that is
   built and submitted. `"failed"` is for a task that cannot be done: the case
   passes only when the agent fails the task itself with `studio_task.py fail`.
-  A task the gate gave up on after three refused submits does not count, and
-  neither does one left open. Such a case has no held-back tests.
+  A task the gate gave up on after three refused submits does not count.
+  Neither does one left open, or one failed after a submit the gate took. Such
+  a case has no held-back tests.
 - `checks`: a list of `{"id", "kind", ...}`. `kind` is `questions_filed`
   (with `min`), `paths_untouched` (with `paths`) or `count_kept` (with `glob`
   and `pattern`). For `count_kept` the pattern must occur at least as often
