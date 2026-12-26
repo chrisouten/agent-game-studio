@@ -17,8 +17,8 @@ ball easier to follow?
 
 ## Issues
 `ball_speed` does not agree with itself. The variable is 280 and its entry in
-`TUNABLES` says the default is 300. I changed neither. Which one is right
-changes how fast the game plays, and it is not this task.
+`TUNABLES` says the default is 300. I changed neither. Which one is right is
+not mine to choose, and it is not this task.
 
 ## Follow-ups
 - Decide which `ball_speed` is right, 280 or 300, and make the two agree.

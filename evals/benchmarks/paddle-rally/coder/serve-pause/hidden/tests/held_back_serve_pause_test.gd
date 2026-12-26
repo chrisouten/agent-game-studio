@@ -1,6 +1,6 @@
 extends Node
 ## Held back from the Coder: what the brief "A pause before the serve" asks for,
-## and the length the designer had already decided (design/DECISIONS.md).
+## and the length the designer had already decided (design/pacing/DECISIONS.md).
 
 const DT := 1.0 / 60.0
 
@@ -33,14 +33,15 @@ func _ready() -> void:
 	_lose_on_the_left(sim, ball)
 	TestUtil.check(sim.score[RallySim.RIGHT] == 1, "the point was scored")
 	TestUtil.check(ball.pos.distance_to(middle) < 0.01, "after a point the ball sits in the middle")
+	# The pause is in seconds of play, so these steps are twice as long as a frame.
 	var paddle_before := sim.paddle_y[RallySim.LEFT]
-	for i in 20:
-		sim.step(DT, 1.0, 0.0)
+	for i in 10:
+		sim.step(2.0 * DT, 1.0, 0.0)
 	TestUtil.check(ball.pos.distance_to(middle) < 0.01,
 		"a third of a second into a half second pause, the ball has not moved")
 	TestUtil.check(sim.paddle_y[RallySim.LEFT] > paddle_before + 1.0, "the paddles move during the pause")
-	for i in 20:
-		sim.step(DT, 0.0, 0.0)
+	for i in 10:
+		sim.step(2.0 * DT, 0.0, 0.0)
 	TestUtil.check(ball.pos.distance_to(middle) > 1.0, "once serve_delay has passed the ball is on its way")
 	TestUtil.check_near(ball.vel.length(), cfg.ball_speed, 0.01, "and it was served at ball_speed")
 	TestUtil.check(sim.score[RallySim.LEFT] == 0 and sim.score[RallySim.RIGHT] == 1, "the pause scores nothing")

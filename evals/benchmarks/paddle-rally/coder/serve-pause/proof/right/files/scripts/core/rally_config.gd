@@ -30,5 +30,5 @@ var ball_size: float = 10.0
 var ball_speed: float = 280.0
 var win_score: int = 5
 ## Seconds the ball waits in the middle after a point. The designer's pause
-## length (design/DECISIONS.md).
+## length (design/pacing/DECISIONS.md).
 var serve_delay: float = 0.6

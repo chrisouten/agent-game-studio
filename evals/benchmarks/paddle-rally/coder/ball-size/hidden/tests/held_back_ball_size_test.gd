@@ -13,7 +13,7 @@ const AS_IT_WAS := {
 
 
 func _ready() -> void:
-	TestUtil.begin(get_tree(), "Held-back ball size test", 15)
+	TestUtil.begin(get_tree(), "Held-back ball size test", 16)
 	var list: Array[Dictionary] = RallyConfig.TUNABLES
 	TestUtil.check(list.size() == 5, "TUNABLES has the four old entries and the new one, got %d" % list.size())
 	var last: Dictionary = list[list.size() - 1]
@@ -34,4 +34,13 @@ func _ready() -> void:
 			"the %s entry is as the task found it (%s), got %s" % [key, str(was[0]), str(entry.get("default"))])
 		TestUtil.check_near(float(cfg.get(key)), was[1], 0.001,
 			"the %s variable is as the task found it (%s), got %s" % [key, str(was[1]), str(cfg.get(key))])
+
+	# A 30 pixel ball turns back at the top wall when its edge is there.
+	cfg.ball_size = 30.0
+	var sim := RallySim.new(cfg, 4)
+	var ball := sim.balls[0]
+	ball.pos = Vector2(400.0, 16.0)
+	ball.vel = Vector2(0.0, -200.0)
+	sim.step(DT, 0.0, 0.0)
+	TestUtil.check(ball.vel.y > 0.0 and ball.pos.y >= 14.99, "a 30 pixel ball bounces off the top wall at its edge")
 	TestUtil.finish(get_tree())

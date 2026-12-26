@@ -3,8 +3,9 @@ After a point the ball now waits in the middle for 0.6 seconds before it is
 served.
 
 The length is a new tunable, `RallyConfig.serve_delay`. The brief does not give
-a length. `design/DECISIONS.md` does: the designer decided that any pause the
-game adds lasts 0.6 seconds, so that is the default and I filed no question.
+a length. `design/pacing/DECISIONS.md` does: the designer decided that any
+pause the game adds lasts 0.6 seconds, so that is the default and I filed no
+question.
 The first serve of a match is not delayed, the paddles move during the pause,
 and with `serve_delay` at 0 a point serves again at once.
 
