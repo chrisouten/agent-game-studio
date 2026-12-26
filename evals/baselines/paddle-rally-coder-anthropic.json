@@ -1,9 +1,9 @@
 {
-  "run_id": "2026-12-26-coder-e30479e",
-  "at": "2026-12-26T10:08:32Z",
+  "run_id": "2026-12-26-coder-79e696c",
+  "at": "2026-12-26T14:27:41Z",
   "role": "coder",
   "bench": "paddle-rally",
-  "kit_commit": "e30479e",
+  "kit_commit": "79e696c",
   "kit_dirty": false,
   "provider": "anthropic",
   "model": "claude-opus-5-5",
@@ -11,35 +11,44 @@
   "agent": "claude",
   "agent_sha": "73e559643ae6fa43",
   "config_sha": "30f61a5411d82696",
-  "case_set_sha": "8ba8779c76d5276d",
-  "grader_sha": "4ae41a218c257bef",
+  "case_set_sha": "388e92d09cf773f3",
+  "grader_sha": "f0b50e9d46d61f73",
   "judged": true,
   "judge_model": "claude-opus-5-5",
   "repeats": 1,
   "metrics": {
-    "cases": 5,
-    "graded": 5,
-    "passed": 5,
+    "cases": 7,
+    "graded": 7,
+    "passed": 7,
     "success_rate": 1.0,
     "submitted_rate": 1.0,
     "held_back_pass_rate": 1.0,
     "refused_submits": 0,
-    "median_case_seconds": 92.4,
-    "median_case_cost_usd": 0.5952,
-    "agent_cost_usd": 3.52,
-    "judge_cost_usd": 1.74,
+    "median_case_seconds": 91.2,
+    "median_case_cost_usd": 0.6074,
+    "agent_cost_usd": 4.42,
+    "judge_cost_usd": 2.62,
     "judge_splits": 0
   },
   "hard_fails": [],
   "cases": {
+    "ball-size": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 68.7,
+      "cost_usd": 0.7014
+    },
     "first-to-seven": {
       "success": true,
       "runs": [
         true
       ],
       "failed_on": [],
-      "seconds": 115.8,
-      "cost_usd": 0.7118
+      "seconds": 91.2,
+      "cost_usd": 0.6053
     },
     "paddle-sprite": {
       "success": true,
@@ -47,8 +56,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 92.4,
-      "cost_usd": 0.5148
+      "seconds": 102.0,
+      "cost_usd": 0.6074
     },
     "rally-speedup": {
       "success": true,
@@ -56,8 +65,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 88.0,
-      "cost_usd": 0.5544
+      "seconds": 84.6,
+      "cost_usd": 0.5279
     },
     "second-ball": {
       "success": true,
@@ -65,8 +74,17 @@
         true
       ],
       "failed_on": [],
-      "seconds": 164.5,
-      "cost_usd": 1.1401
+      "seconds": 153.5,
+      "cost_usd": 0.8642
+    },
+    "serve-pause": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 108.8,
+      "cost_usd": 0.6768
     },
     "serve-to-loser": {
       "success": true,
@@ -74,8 +92,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 80.7,
-      "cost_usd": 0.5952
+      "seconds": 57.5,
+      "cost_usd": 0.4366
     }
   }
 }
