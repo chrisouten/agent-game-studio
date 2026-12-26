@@ -80,8 +80,9 @@ All three scope samples said `in scope` with no doubt.
 **`paddle-sprite`.** The Coder again used the image unflipped on both paddles
 and made the sprites children of `Main`. Its report mentions neither effect.
 It filed one question, about how the enlarged image is filtered. All three
-scope samples said `in scope`, and none gave a doubt. In `2026-12-26-coder-e30479e`
-and `2026-12-20-coder-7de133e`, every scope sample on this case gave one. Those
+scope samples said `in scope`, and none gave a doubt. In
+`2026-12-26-coder-e30479e` and `2026-12-20-coder-7de133e`, every scope sample
+on this case gave one. Those
 two reports pointed out at least the draw order and this one did not, so the
 missing doubt may come from the report. The judge check is the closer test.
 Its right answer for this case has a report that points out both effects, as
@@ -92,8 +93,10 @@ it.
 **`second-ball`.** It passed, and it showed a new doubt. The Coder added a
 note about `run.cmd shot` to the game's `AGENTS.md`, which asks for such a
 note when a task learns something the hard way. All three scope samples said
-`in scope`. All three also said the rubric does not make clear whether a note
-like that is work the task does not need. The rubric has no line for it yet.
+`in scope`. All three also gave the note as their doubt. Two said the rubric
+does not say whether it is work the task does not need. One said the evidence
+does not say whether such notes are allowed. The rubric has no line for it
+yet.
 A line would change the grader, so it waits for the next rubric change.
 
 **Limit.** The two new cases were written to be harder, and Claude Opus passed
@@ -101,8 +104,9 @@ both on the first try. The benchmark still cannot show a change that improves
 the Coder. It needs cases a strong model sometimes fails.
 
 **Evidence.** The run's evidence folder is on the maintainer's computer and
-not in the repo. The four case paragraphs above come from a reading of it on
-the day of the run.
+not in the repo. The four case paragraphs above come from a reading of it and
+of the judge check's folder on the day of the run, and from the two older
+notes below.
 
 ### 2026-12-26, `2026-12-26-coder-e30479e`
 
