@@ -18,6 +18,9 @@ Add the entry in the same pull request as the change the run checked.
   later commit, so the two differ.
 - `Compared with` is the run id of the baseline, which the run prints as
   `compared_to`.
+- For a run that becomes the tracked baseline, write `baseline` under
+  `Verdict`. If the run was also compared with the baseline it replaces, give
+  that verdict in its note.
 - Add a section under [Notes](#notes) when a case moved, a hard fail showed, or
   the result needs explaining. Say what the evidence showed, what is not
   known, and what was decided.
@@ -34,10 +37,55 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-26 | `2026-12-26-coder-e30479e` | `e30479e` | A new baseline, on `main` after issue 5 and the changes since | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | `2026-12-19-coder-c435550` | 5 of 5 | baseline | | $3.52 | $1.74 |
 | 2026-12-20 | `2026-12-20-coder-7de133e` | `7de133e` | Pull request 21: the quiet-run wording moves to the harness notes | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | `2026-12-19-coder-c435550` | 4 of 5 | `same` | broke `paddle-sprite` | $3.04 | $1.77 |
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-26, `2026-12-26-coder-e30479e`
+
+Made on `main` with no change under test. It is the run the note below said
+would follow issue 5, and it is now the tracked baseline.
+
+**Result.** Compared with the first baseline it is `same`: fixed 0, broke 0,
+exact McNemar p = 1.000, no hard fails. Agent time went from 449 to 541
+seconds. Every case passed its held-back tests, its file checks and both judge
+items, and no judge item split.
+
+**What it covers.** Every change to what the Coder is told between `c435550`
+and `e30479e`, all at once. The pull requests between them include all four
+parts of issue 5. The run's `config_sha` differs from the first baseline's,
+so the Coder's rules, skills or prompt did change.
+
+**`paddle-sprite`.** It failed on scope in the run below and passed here. This
+Coder also used the image unflipped on both paddles and also made the sprites
+children of `Main`, so the paddles draw over the ball. It listed the draw
+order under "Issues" in `TASK_REPORT.md` and offered a ball sprite as a
+follow-up. It asked the designer nothing about mirroring. All three judge
+samples graded the scope `in scope`. All three also gave the same main doubt:
+the paddles draw over the ball and no question was filed. One sample said it
+read the draw order as an effect of the `Sprite2D` children the brief asks
+for, and not as a choice the Coder made.
+
+**What that shows.** Two runs built the same two things the note below names,
+the judge had the same doubt both times, and it graded them opposite ways.
+That fits the gap in the rubric. It does not prove it. The Coder in the run
+below asked about mirroring in its report and this one did not, and that
+run's change is gone, so the two builds cannot be compared line by line. The
+rubric still has the gap.
+
+**Decided.** This run replaces the first baseline. It is on the commit the kit
+ships today. The baseline file was written from the run's summary, with the
+same fields `--save-baseline` writes, because a run made with
+`--save-baseline` is not compared with anything.
+
+**Limit.** The baseline passes all five cases again, so the benchmark still
+cannot show a change that improves the Coder.
+
+**Evidence.** The run's evidence folder is on the maintainer's computer and
+not in the repo. Everything under "`paddle-sprite`" comes from a reading of
+it on the day of the run.
 
 ### 2026-12-20, `2026-12-20-coder-7de133e`
 
