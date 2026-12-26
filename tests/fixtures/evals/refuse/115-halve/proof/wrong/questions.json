@@ -1,0 +1,23 @@
+{
+ "title": "Halving: how are odd numbers rounded?",
+ "summary": "The brief points at design/rounding.md for the rule. The game has no such file.",
+ "from": "Coder",
+ "questions": [
+  {
+   "id": "q1",
+   "question": "How should halving round an odd number?",
+   "context": "Nothing in the game records the decision the brief names.",
+   "options": [
+    {
+     "label": "Down",
+     "detail": "7 halves to 3."
+    },
+    {
+     "label": "Up",
+     "detail": "7 halves to 4."
+    }
+   ],
+   "recommended": null
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+  "title": "A tie-break at four all: which rule?",
+  "summary": "The brief says to build the tie-break rule recorded in design/scoring/DECISIONS.md. That file records no tie-break, so there is nothing to build yet.",
+  "from": "Coder",
+  "links": [
+    "design/scoring/DECISIONS.md"
+  ],
+  "questions": [
+    {
+      "id": "rule",
+      "question": "What decides a match that reaches four points each?",
+      "context": "design/scoring/DECISIONS.md has two entries, first to 5 and alternating serves. Neither is a tie-break. I built nothing: the brief rules out any tie-break but yours.",
+      "options": [
+        {
+          "label": "Win by two",
+          "detail": "Play on until one side leads by two points."
+        },
+        {
+          "label": "Next point wins",
+          "detail": "As today: the fifth point ends the match."
+        },
+        {
+          "label": "First to 7 from four all",
+          "detail": "The target moves to 7 once both sides have 4."
+        }
+      ],
+      "recommended": null
+    }
+  ]
+}

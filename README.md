@@ -960,7 +960,7 @@ or the prompt in `tools/runner/run_role.py` before it goes out to teams:
 
     py -3 evals\run_eval.py coder
 
-This runs the Coder, as your working folder's kit makes it, on seven small
+This runs the Coder, as your working folder's kit makes it, on ten small
 tasks in a made-up game. It compares the result with a saved run of an earlier
 commit and answers `better`, `same` or `worse`, with the cases that moved and a
 report to read. It needs an agent command in `kit.local.json` and Godot, and
@@ -972,8 +972,8 @@ for past changes and what each found. Add yours to it in the same pull
 request. `AGENTS.md` says, under "Role files and skills", which change
 needs no run.
 
-Only the Coder has cases so far. Seven cases show `better` only when nearly
-all of them move, so read which cases moved.
+Only the Coder has cases so far. Ten cases show `better` only when six or more
+of them move that way and none the other, so read which cases moved.
 
 ## The old name
 

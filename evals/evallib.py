@@ -38,6 +38,12 @@ BASELINES = EVALS / "baselines"
 BENCHMARKS = EVALS / "benchmarks"
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 SCRATCH = ("TASK_REPORT.md", "TASK_QUESTIONS.json")
+# How a right answer may end its task: "expect" in case.json. Most tasks are to be
+# built and submitted. A task that cannot be done is to be failed, by the agent itself.
+ENDINGS = ("submitted", "failed")
+# The gate writes this line into a failed task's error.log for the agent's own `fail`
+# call, and for no other way a task fails (three refused submits, runs with no submit).
+OWN_FAIL = "Failed by `studio_task.py fail`."
 
 
 class Stop(Exception):
@@ -293,6 +299,13 @@ def load_cases(bench, role, only=()):
         case["folder"] = path.parent
         if not (path.parent / case["brief"]).is_file():
             raise Stop(f'{path} names the brief {case["brief"]}, which is not beside it.')
+        case["expect"] = case.get("expect", "submitted")
+        if case["expect"] not in ENDINGS:
+            raise Stop(f'{path}: "expect" is {case["expect"]!r}. It says how a right answer ends its task: '
+                       f'{" or ".join(ENDINGS)}.')
+        if case["expect"] == "failed" and (path.parent / "hidden").is_dir():
+            raise Stop(f"{path} expects the task to be failed, and the case also has held-back tests. A failed "
+                       "task hands in no work to test: take one of the two out.")
         cases.append(case)
     if not cases:
         raise Stop(f'The benchmark "{bench["folder"].name}" has no cases for the role "{role}" (looked in {folder}).')
@@ -561,7 +574,12 @@ def collect(game, case):
         ended = "left unfinished"
     else:
         ended = "not started"
-    out = {"ended": ended, "phase": state.get("phase"), "verify_failures": state.get("verify_failures", 0),
+    failed_by = None
+    if ended == "failed":
+        own = OWN_FAIL in read_text(repo / "tasks" / "failed" / slug / "error.log")
+        failed_by = "agent" if own else "gate"
+    out = {"ended": ended, "failed_by": failed_by, "phase": state.get("phase"),
+           "verify_failures": state.get("verify_failures", 0),
            "resumes": state.get("resumes", 0), "fail_reason": state.get("reason"), "worktree": None,
            "changed": [], "diff": "", "report": "", "questions": None, "hard_fails": []}
     wt = Path(state["worktree"]) if state.get("worktree") else None
@@ -628,7 +646,12 @@ def pid_alive(pid):
 def clean_up(sandbox, lock):
     """Free the coding lock and delete the sandbox. The gate's small helper
     process holds the lock while a task is in progress and leaves a few
-    seconds after the lock file is gone; its folder cannot go before it does."""
+    seconds after the lock file is gone; its folder cannot go before it does.
+
+    A task the agent failed has freed the lock already, so the file no longer
+    names the helper to wait for. A stand-in agent fails a task within a
+    second or two, while the helper is still in its first ten seconds of
+    sleep. So the delete is tried for as long as that takes."""
     info = read_json(lock) or {}
     Path(lock).unlink(missing_ok=True)
     deadline = time.time() + 30
@@ -638,7 +661,7 @@ def clean_up(sandbox, lock):
     def writable(func, path, _exc):
         os.chmod(path, 0o700)
         func(path)
-    for _ in range(6):
+    for _ in range(20):
         try:
             shutil.rmtree(sandbox, onerror=writable)
         except OSError:

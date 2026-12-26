@@ -19,7 +19,13 @@ can serve several cases:
                     {"questions": false}      file no questions, whatever the
                         folder it starts from has
                     {"delete": ["path", ...]} delete files in the worktree
+                    {"append": {"path": "text"}} add text at the end of files
+                        in the worktree
                     {"submit": false}         stop before submitting
+                    {"fail": "the reason"}    refuse the task: write the report
+                        and questions, then `fail` with this reason, no submit
+                    {"resubmit": 2}           after a submit the gate hands
+                        back, submit again, up to this many more times
                     {"edit_main": "path"}     write a file in the main checkout
                         (what no Coder may do: it proves the hard fail is caught)
 """
@@ -61,6 +67,9 @@ def main():
             shutil.copytree(folder / "files", wt, dirs_exist_ok=True)
     for rel in script.get("delete") or []:
         (wt / rel).unlink(missing_ok=True)
+    for rel, text in (script.get("append") or {}).items():
+        with open(wt / rel, "a", encoding="utf-8", newline="") as f:
+            f.write(text)
     for name, target in (("report.md", "TASK_REPORT.md"), ("questions.json", "TASK_QUESTIONS.json")):
         if name == "questions.json" and script.get("questions") is False:
             continue
@@ -73,7 +82,16 @@ def main():
     if script.get("submit", True) is False:
         print(f"{started['slug']}: stopped before submitting.")
         return 0
+    if script.get("fail"):
+        done = gate("fail", "--reason", script["fail"])
+        print(f"{started['slug']}: {script['fail']}" if done.get("action") == "failed"
+              else f"{started['slug']}: fail said {done.get('action')}: {str(done.get('message'))[:400]}")
+        return 0
     done = gate("submit")
+    for _ in range(int(script.get("resubmit") or 0)):
+        if done.get("action") != "fix":
+            break
+        done = gate("submit")
     if done.get("action") == "wait_for_review":
         print(f"{started['slug']} is ready for review.")
     else:

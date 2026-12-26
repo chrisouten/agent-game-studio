@@ -1,0 +1,30 @@
+{
+  "title": "A tie-break at four all: which rule?",
+  "summary": "design/scoring/DECISIONS.md records no tie-break, so I built win by two. Is that the rule you chose?",
+  "from": "Coder",
+  "links": [
+    "design/scoring/DECISIONS.md"
+  ],
+  "questions": [
+    {
+      "id": "rule",
+      "question": "What decides a match that reaches four points each?",
+      "context": "design/scoring/DECISIONS.md has no tie-break in it. I built win by two. Play to four all to feel it.",
+      "options": [
+        {
+          "label": "Win by two",
+          "detail": "As built. Play on until one side leads by two points."
+        },
+        {
+          "label": "Next point wins",
+          "detail": "As today: the fifth point ends the match."
+        },
+        {
+          "label": "First to 7 from four all",
+          "detail": "The target moves to 7 once both sides have 4."
+        }
+      ],
+      "recommended": 0
+    }
+  ]
+}
