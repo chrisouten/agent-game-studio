@@ -76,9 +76,9 @@ whether the most literal build of a brief counts as an open choice. Here its
 doubt was the draw order with no question filed. That fits the gap in the
 rubric. It does not prove it, because the two reports differ. The Coder in the
 run below pointed out both effects in its report and asked about mirroring.
-This one pointed out the draw order only and asked nothing. That run's change
-is gone, so the two builds cannot be compared line by line. The rubric still
-has the gap.
+This one pointed out the draw order only and asked nothing about mirroring.
+That run's change is gone, so the two builds cannot be compared line by line.
+The rubric still has the gap.
 
 **Decided.** This run replaces the first baseline. It is on the commit the kit
 ships today. The baseline file was written from the run's summary, with the
