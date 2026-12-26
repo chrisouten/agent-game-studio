@@ -57,8 +57,8 @@ checks that, and nothing is committed or pushed without it.
 - **Issues, pull requests and comments:** their text is as public as a
   commit, and the scan does not read it. Before you post, take out keys,
   names, user names, home folder paths and the names of private games.
-  What a command prints often holds them: the gate, the runner and most
-  of the tests print full folder paths, and each line of `runner.log`
+  What a command prints often holds them: the gate, the runner and
+  several of the tests print full folder paths, and each line of `runner.log`
   names a game.
 
 In examples and tests use made-up values that cannot be mistaken for real
@@ -68,8 +68,8 @@ time the way `tests/test_security_scan.py` does.
 ## Writing docs
 
 `README.md`, this file, `CONTRIBUTING.md`, `SECURITY.md`, `quickstart/`
-and the files under `scaffold/common/docs/` are written for people. Edit them against the
-`no-ai-slop` skill before you commit:
+and the files under `scaffold/common/docs/` are written for people. Edit
+them against the `no-ai-slop` skill before you commit:
 https://github.com/petergyang/no-ai-slop
 
 - Say the thing in plain words, and stop when it is said.
@@ -124,10 +124,19 @@ case covers.
 
 A change that leaves what an agent is told the same as on `main` needs no
 run. That means all three: the files a team is given, each role's model
-and the runner's prompt. A rendered file holds its folder's path, so to
-compare the files, render the team with `main` and with your change from
-the same folder, with the same arguments. Say in the pull request how you
-compared them.
+and the runner's prompt. To compare the files:
+
+- Render the team with `main`, move that render aside, then render with
+  your change from the same folder into the same `--out` folder. A
+  rendered file holds both paths.
+- Do that for each engine, harness and platform (`--platform`) your change
+  reaches. A note for one harness or one engine shows only in a render for
+  it.
+- A render for Windows writes no skill files: a team there gets each skill
+  as it is in the repo. So a skill file that differs from `main` is a
+  change to what an agent is told.
+
+Say in the pull request how you compared them.
 
 ## The gate's rules are code
 

@@ -1128,7 +1128,8 @@ def contributing():
 
     folder = KIT / ".github" / "ISSUE_TEMPLATE"
     labels = {"bug_report.md": "bug", "feature_request.md": "enhancement"}
-    found = sorted(p.name for p in folder.iterdir() if p.name != "config.yml") if folder.is_dir() else []
+    found = sorted(p.name for p in folder.iterdir()
+                   if p.suffix in (".md", ".yml", ".yaml") and p.stem != "config") if folder.is_dir() else []
     check(all(name in found for name in labels), f"there is a template for a bug report and one for a feature request: {found}")
     for name in found:
         text = text_of(folder / name).replace("\r\n", "\n")
@@ -1139,7 +1140,8 @@ def contributing():
         check(head.get("name", "").strip() and head.get("description" if form else "about", "").strip(),
               f"{name} opens with a name and what it is about")
         if name in labels:
-            check(re.search(r"^labels:.*\n?.*\b" + labels[name] + r"\b", opening, re.M), f"{name} gives its issue the label {labels[name]}")
+            given = re.search(r"^labels:(.*(?:\n[ \t-].*)*)", opening, re.M)  # on its line, in brackets or as a list below it
+            check(given and re.search(r"\b" + labels[name] + r"\b", given.group(1)), f"{name} gives its issue the label {labels[name]}")
         top = text if form else text.split("\n## ", 1)[0]
         check(all(word in top for word in ("This repo is public", "keys", "home folder")),
               f"{name} says the repo is public, and what to take out, above its first question")
@@ -1147,12 +1149,15 @@ def contributing():
     check("<!--" not in output and all(word in output for word in ("home folder path", "game's name", "This repo is public")),
           "the bug report says in plain sight, where output is pasted, that it holds a home folder path and a game's name")
     config = text_of(folder / "config.yml").replace("\r\n", "\n") if (folder / "config.yml").is_file() else ""
-    check(not config or re.search(r"^blank_issues_enabled: (true|false)\s*(#.*)?$", config, re.M),
-          "config.yml, where there is one, says whether a blank issue is allowed")
+    check("blank_issues_enabled" not in config or re.search(r"^blank_issues_enabled: (true|false)\s*(#.*)?$", config, re.M),
+          "config.yml, where it says whether a blank issue is allowed, says true or false")
     security = " ".join(text_of(KIT / "SECURITY.md").split())
     check("(SECURITY.md)" in page, "CONTRIBUTING.md links to SECURITY.md")
-    check("Report a vulnerability" in security and "do not paste it" in security,
-          "SECURITY.md names the private report and says not to paste what was found")
+    check("Report a vulnerability" in security and "do not paste it" in security and "nothing else from it" in security,
+          "SECURITY.md names the private report and says not to paste what was found, there or in an issue")
+    # The page turns away reports about a website. The kit's one server is the inbox, and a way into it is a report.
+    check("`inbox/inbox_server.py`" in security and "public website" in security,
+          "SECURITY.md counts the inbox's server, and turns away only reports about a public website")
     check("pays no bounty" in security, "SECURITY.md says the project pays no bounty")
     paths = re.findall(r"`([\w./]+/[\w./]*)`", security)
     check(paths, "SECURITY.md names the folders and files a report can be about")
