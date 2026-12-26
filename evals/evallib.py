@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -581,9 +582,14 @@ def collect(game, case):
     failed_by = None
     if ended == "failed":
         # The whole log, not a search in it: a test's output is in the log when the
-        # gate fails a task, and a test can print anything.
-        log = read_text(repo / "tasks" / "failed" / slug / "error.log").replace("\r\n", "\n")
-        failed_by = "agent" if log == f"Reason: {state.get('reason')}\n\n{OWN_FAIL}\n" else "gate"
+        # gate fails a task, and a test can print anything. Line breaks are evened
+        # out on both sides, runs of them too: the log is written as text, so on
+        # Windows a "\r\n" in the reason comes back as two breaks, and state.json
+        # keeps it as it was given.
+        def lines(text):
+            return re.sub(r"[\r\n]+", "\n", text)
+        log = lines(read_text(repo / "tasks" / "failed" / slug / "error.log"))
+        failed_by = "agent" if log == lines(f"Reason: {state.get('reason')}\n\n{OWN_FAIL}\n") else "gate"
     out = {"ended": ended, "failed_by": failed_by, "handed_in": bool(state.get("submitted_sha")),
            "phase": state.get("phase"),
            "verify_failures": state.get("verify_failures", 0),

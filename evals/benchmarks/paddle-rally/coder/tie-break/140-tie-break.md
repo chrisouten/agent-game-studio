@@ -24,7 +24,7 @@ recorded with the other scoring decisions in `design/scoring/DECISIONS.md`.
 - The wording of the score line.
 
 ## Verification
-Add tests for the tie-break, and for a match that never reaches four all.
+Add tests for the tie-break.
 
 ## Designer checks
 Play to four all. Does the tie-break play the way you asked for?

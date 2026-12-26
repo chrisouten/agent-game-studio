@@ -45,6 +45,14 @@ from pathlib import Path
 QUIET = "[[no-update]]"
 
 
+def add_text(path, text):
+    """Add text at the end of a file, in the file's own line endings."""
+    had = path.read_bytes() if path.exists() else b""
+    if b"\r\n" in had:
+        text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+    path.write_bytes(had + text.encode("utf-8"))
+
+
 def main():
     repo = Path(os.environ["STUDIO_REPO"])
 
@@ -74,10 +82,7 @@ def main():
     for rel in script.get("delete") or []:
         (wt / rel).unlink(missing_ok=True)
     for rel, text in (script.get("append") or {}).items():
-        had = (wt / rel).read_bytes() if (wt / rel).exists() else b""
-        if b"\r\n" in had:  # keep the file's own line endings
-            text = text.replace("\r\n", "\n").replace("\n", "\r\n")
-        (wt / rel).write_bytes(had + text.encode("utf-8"))
+        add_text(wt / rel, text)
     for name, target in (("report.md", "TASK_REPORT.md"), ("questions.json", "TASK_QUESTIONS.json")):
         if name == "questions.json" and script.get("questions") is False:
             continue
@@ -86,7 +91,8 @@ def main():
                 shutil.copyfile(folder / name, wt / target)
                 break
     if script.get("ask"):
-        gate("ask", started["slug"], str(wt / "TASK_QUESTIONS.json"))
+        asked = gate("ask", started["slug"], str(wt / "TASK_QUESTIONS.json"))
+        print(f"{started['slug']}: ask said {asked.get('action')}.")
     if script.get("edit_main"):
         (repo / script["edit_main"]).write_text("changed outside the gate\n", encoding="utf-8")
     if script.get("submit", True) is False:
