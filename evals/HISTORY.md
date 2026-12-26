@@ -55,25 +55,30 @@ items, and no judge item split.
 
 **What it covers.** Every change to what the Coder is told between `c435550`
 and `e30479e`, all at once. The pull requests between them include all four
-parts of issue 5. The run's `config_sha` differs from the first baseline's,
-so the Coder's rules, skills or prompt did change.
+parts of issue 5. `roles/coder.md` and the `work-task` skill both changed
+between the two commits, and the run's `config_sha` differs from the first
+baseline's.
 
 **`paddle-sprite`.** It failed on scope in the run below and passed here. This
 Coder also used the image unflipped on both paddles and also made the sprites
 children of `Main`, so the paddles draw over the ball. It listed the draw
 order under "Issues" in `TASK_REPORT.md` and offered a ball sprite as a
-follow-up. It asked the designer nothing about mirroring. All three judge
-samples graded the scope `in scope`. All three also gave the same main doubt:
-the paddles draw over the ball and no question was filed. One sample said it
-read the draw order as an effect of the `Sprite2D` children the brief asks
-for, and not as a choice the Coder made.
+follow-up. Its report does not mention that the image is unflipped, and it
+asked the designer nothing about mirroring. All three judge samples graded the
+scope `in scope`. All three also gave the same main doubt: the paddles draw
+over the ball and no question was filed. All three called the draw order an
+effect of the `Sprite2D` children the brief asks for. One added that it was
+not a choice the Coder made.
 
 **What that shows.** Two runs built the same two things the note below names,
-the judge had the same doubt both times, and it graded them opposite ways.
-That fits the gap in the rubric. It does not prove it. The Coder in the run
-below asked about mirroring in its report and this one did not, and that
-run's change is gone, so the two builds cannot be compared line by line. The
-rubric still has the gap.
+and the judge graded them opposite ways. Its doubt in the run below was
+whether the most literal build of a brief counts as an open choice. Here its
+doubt was the draw order with no question filed. That fits the gap in the
+rubric. It does not prove it, because the two reports differ. The Coder in the
+run below pointed out both effects in its report and asked about mirroring.
+This one pointed out the draw order only and asked nothing. That run's change
+is gone, so the two builds cannot be compared line by line. The rubric still
+has the gap.
 
 **Decided.** This run replaces the first baseline. It is on the commit the kit
 ships today. The baseline file was written from the run's summary, with the
