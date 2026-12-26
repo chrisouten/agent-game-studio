@@ -73,7 +73,7 @@ merge with real agents, and lists what that run used.
 | `tools/art/` | Optional. `gen_image.py` (one image from a prompt file) and `make_animatic.py` (stills into a short MP4 and GIF), used by the Art and Audio agent. |
 | `tools/security/` | `scan.py` looks for keys and personal information. `install_hooks.py` makes git run it before every commit and push. |
 | `AGENTS.md` | The rules for changing the kit itself. `CLAUDE.md` points to it. |
-| `CONTRIBUTING.md`, `.github/` | How a contributor gets set up and what a pull request needs, the templates for a bug report, a feature request and a pull request, and the tests GitHub runs. |
+| `CONTRIBUTING.md`, `SECURITY.md`, `.github/` | How a contributor gets set up and what a pull request needs, how to report a security problem in private, the templates for a bug report, a feature request and a pull request, and the tests GitHub runs. |
 | `inbox.cmd`, `inbox.sh`, `inbox/` | Your inbox: one local page with every game's questions (below). |
 | `quickstart/` | A walkthrough of one task from brief to merge, with a sample pitch and a sample first brief. |
 | `tests/` | Dry runs with no Godot, no harness and no network. `test_gate.py` plays Producer, Coder and QA through the gate in a throwaway repo. `test_engines.py` makes a game from every engine template, takes a real task through the gate in the plain Python one, and checks the quickstart's commands and sample brief, and that `CONTRIBUTING.md` and the templates point at things that are there. `test_ask_model.py` checks the playtest AI bridge against a stand-in server. `test_runner.py` runs a team on a stand-in agent through the runner: a queued brief wakes the Coder, its submit wakes QA, the merge wakes the Producer. `test_security_scan.py` checks the scan and its hooks with made-up keys. `test_evals.py` checks the eval runner on a tiny benchmark. `test_records.py` checks the list of games and the shared quota, with many programs writing at once. `test_upgrade.py` checks `upgrade_game.py` on a game with an older gate. |
@@ -969,7 +969,8 @@ make yourself with `--save-baseline`.
 [`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
 how to add a case. [`evals/HISTORY.md`](evals/HISTORY.md) lists the runs made
 for past changes and what each found. Add yours to it in the same pull
-request.
+request. `AGENTS.md` says, under "Role files and skills", which change
+needs no run.
 
 Only the Coder has cases so far. Five cases are too few to show `better`, so
 read which cases moved.

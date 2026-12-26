@@ -12,7 +12,7 @@ Closes #
 ## How it was checked
 
 - [ ] Every dry run in `tests/` passes, on:
-- [ ] The security scan ran on every commit and on the push. Nothing was skipped with `--no-verify`.
+- [ ] The security hooks are installed in this clone, and nothing was skipped with `--no-verify`.
 - [ ] What it changes in a program's behaviour has a check, and the check fails when the change is broken on purpose.
 
 ## What agents are told
@@ -21,7 +21,7 @@ One of these, with how you know:
 
 - It changes no role file, skill, harness note, model tier or runner prompt.
 - It changes one, and the eval run is in `evals/HISTORY.md`.
-- It changes one of those files, and every file a team is given is still byte for byte what `main` gives it. Compared by:
+- It changes one, and what an agent is told is the same as on `main`: the files a team is given, each role's model and the runner's prompt. Compared by:
 
 ## Review
 

@@ -57,9 +57,9 @@ checks that, and nothing is committed or pushed without it.
 - **Issues, pull requests and comments:** their text is as public as a
   commit, and the scan does not read it. Before you post, take out keys,
   names, user names, home folder paths and the names of private games.
-  What a command prints often holds them: the gate, the runner and every
-  test print full folder paths, and each line of `runner.log` starts with
-  a game's slug.
+  What a command prints often holds them: the gate, the runner and most
+  of the tests print full folder paths, and each line of `runner.log`
+  names a game.
 
 In examples and tests use made-up values that cannot be mistaken for real
 ones: `someone@example.com`, `C:\Users\you`, and keys put together at run
@@ -67,8 +67,8 @@ time the way `tests/test_security_scan.py` does.
 
 ## Writing docs
 
-`README.md`, this file, `CONTRIBUTING.md`, `quickstart/` and the files
-under `scaffold/common/docs/` are written for people. Edit them against the
+`README.md`, this file, `CONTRIBUTING.md`, `SECURITY.md`, `quickstart/`
+and the files under `scaffold/common/docs/` are written for people. Edit them against the
 `no-ai-slop` skill before you commit:
 https://github.com/petergyang/no-ai-slop
 
@@ -101,15 +101,16 @@ and may name that harness. One thing is meant to stay: in `routines.json`,
 a setting or a skill that only one harness has goes under a key with that
 harness's name, such as `"openbot"`.
 
-Write those files the Windows way: `py -3`, `run.cmd`, paths with
-backslashes. `render_roles.py` changes that text for macOS and Linux
+Write role files and skills the Windows way: `py -3`, `run.cmd`, paths
+with backslashes. `render_roles.py` changes that text for macOS and Linux
 (`posix_text`). It takes every backslash for a
 path separator, so use one for nothing else. No test can check that for you.
 `tests/test_engines.py` renders each harness for macOS and Linux and fails if
 a backslash, or a Windows word on its list, is left after the change.
 
-Run an eval before a change to any of them goes out to teams, and the
-same for a role's model tier or the prompt in `tools/runner/run_role.py`:
+Run an eval before a change to a role file or a skill goes out to teams,
+and the same for a role's model tier or the prompt in
+`tools/runner/run_role.py`:
 
     py -3 evals\run_eval.py coder
 
@@ -117,11 +118,16 @@ It needs Godot 4.7 and an agent command in `kit.local.json`, and it uses
 your model plan. `evals/README.md` says how to read the answer. Add the run
 to `evals/HISTORY.md` in the same pull request.
 
-Only the Coder has cases so far. For a change to another role's file, the
-run shows only that the Coder did not move, so say in the pull request
-which roles no case covers. A change that leaves every file a team is given
-byte for byte what `main` gives it changes nothing an agent is told and
-needs no run. Say in the pull request how you compared them.
+Only the Coder has cases so far. A run can show whether the Coder moved
+and nothing about another role, so say in the pull request which roles no
+case covers.
+
+A change that leaves what an agent is told the same as on `main` needs no
+run. That means all three: the files a team is given, each role's model
+and the runner's prompt. A rendered file holds its folder's path, so to
+compare the files, render the team with `main` and with your change from
+the same folder, with the same arguments. Say in the pull request how you
+compared them.
 
 ## The gate's rules are code
 
@@ -137,7 +143,7 @@ and into a role file's text loosens it.
 
 ## Before a change is done
 
-Run the dry runs. They need no Godot, no harness and no network:
+Run the dry runs:
 
     py -3 tests\test_gate.py
     py -3 tests\test_engines.py
@@ -149,8 +155,9 @@ Run the dry runs. They need no Godot, no harness and no network:
     py -3 tests\test_upgrade.py
 
 The same tests and the same scan run on GitHub for every push and pull
-request. They need git with a name and an email address set, and nothing
-else: no Godot, no model, no network.
+request. Besides Python they need git, with a name and an email address
+set for your user (`git config --global`), because they make commits in
+temp folders. They need no Godot, no harness, no model and no network.
 
 A change to what a program does comes with a check in the suite that
 covers it. Break the change on purpose once and see that check fail.

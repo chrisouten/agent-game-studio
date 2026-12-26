@@ -28,8 +28,8 @@ The JSON the command printed, or the `!! FAIL` lines of a test. For a run
 on the kit's runner, the lines of `runner.log` for that run.
 
 **This output holds your home folder path and your game's name.** The gate,
-the runner and every test print full folder paths, and each line of
-`runner.log` starts with the game's slug. Change them to `C:\Users\you` and
+the runner and most of the tests print full folder paths, and each line of
+`runner.log` names the game. Change them to `C:\Users\you` and
 `my-game` before you post. This repo is public.
 
 ## Your setup

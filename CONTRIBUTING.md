@@ -6,8 +6,9 @@ set up and what to expect from a pull request.
 
 ## Get set up
 
-You need Python 3.11 or newer and git with your name and email set. The
-README's [Setting up](README.md#setting-up) covers the rest, and its
+You need Python 3.11 or newer and git, with a name and an email set for
+your user (`git config --global`): the dry runs make commits in temp
+folders. The README's [Setting up](README.md#setting-up) covers the rest, and its
 [macOS and Linux](README.md#macos-and-linux) section lists what differs
 there. The commands on this page are written for Windows. On macOS and
 Linux type `python3` for `py -3`.
@@ -68,3 +69,4 @@ If you find a key or personal information in this repo, do not quote it
 anywhere. If the repo's Security tab has a "Report a vulnerability" button,
 use it: that report is private. If it has none, open an issue that names
 the file and the line and nothing else from it.
+[`SECURITY.md`](SECURITY.md) says what counts as a security report here.

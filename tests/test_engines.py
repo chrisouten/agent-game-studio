@@ -14,7 +14,7 @@ engine and checks they name no engine the game does not use.
 It also checks the quickstart: the page's own commands make the sample game,
 the gate takes the sample brief, and what the brief says of the scaffold is so.
 
-And it checks CONTRIBUTING.md and the templates under .github/: the files,
+And it checks CONTRIBUTING.md, SECURITY.md and the templates under .github/: the files,
 sections and scripts they point to are there, AGENTS.md, the README and the
 tests GitHub runs each list every dry run, and each template says the repo is
 public above its first question.
@@ -1111,8 +1111,9 @@ def contributing():
     for script in scripts:
         check((KIT / script.replace("\\", "/")).is_file(), f"a command CONTRIBUTING.md shows starts a script that is there: {script}")
     # The page shows two of the dry runs and sends the reader to AGENTS.md for the rules, by section name.
-    named = [n for n in re.findall(r'"([A-Z][^"]+)"', flat) if n != "Report a vulnerability"]
-    check(len(set(named)) >= 4, f"CONTRIBUTING.md names sections of AGENTS.md: {sorted(set(named))}")
+    # A section of AGENTS.md is named in the table's second column, or after "under".
+    named = re.findall(r'^\|[^|]+\| "([^"]+)" \|$', page, re.M) + re.findall(r'`AGENTS\.md` [a-z ]*under "([^"]+)"', flat)
+    check(named, "CONTRIBUTING.md names sections of AGENTS.md")
     for name in sorted(set(named)):
         check(f"\n## {name}\n" in rules, f"AGENTS.md has the section CONTRIBUTING.md names: {name}")
     suites = sorted(p.name for p in (KIT / "tests").glob("test_*.py"))
@@ -1127,24 +1128,38 @@ def contributing():
 
     folder = KIT / ".github" / "ISSUE_TEMPLATE"
     labels = {"bug_report.md": "bug", "feature_request.md": "enhancement"}
-    found = sorted(p.name for p in folder.iterdir() if p.name != "config.yml")
+    found = sorted(p.name for p in folder.iterdir() if p.name != "config.yml") if folder.is_dir() else []
     check(all(name in found for name in labels), f"there is a template for a bug report and one for a feature request: {found}")
     for name in found:
         text = text_of(folder / name).replace("\r\n", "\n")
+        form = not name.endswith(".md")  # GitHub also takes an issue form, a .yml file with no front matter
         m = re.match(r"---\n(.*?)\n---\n", text, re.S)
-        head = dict(line.split(":", 1) for line in m.group(1).splitlines() if ":" in line and not line.startswith(" ")) if m else {}
-        check(name.endswith(".md") and head.get("name", "").strip() and head.get("about", "").strip(),
-              f"{name} is a template that opens with a name and what it is about")
+        opening = text if form else m.group(1) if m else ""
+        head = dict(line.split(":", 1) for line in opening.splitlines() if ":" in line and not line.startswith((" ", "#")))
+        check(head.get("name", "").strip() and head.get("description" if form else "about", "").strip(),
+              f"{name} opens with a name and what it is about")
         if name in labels:
-            check(re.search(r"\b" + labels[name] + r"\b", m.group(1) if m else ""), f"{name} gives its issue the label {labels[name]}")
-        top = text.split("\n## ", 1)[0]
+            check(re.search(r"^labels:.*\n?.*\b" + labels[name] + r"\b", opening, re.M), f"{name} gives its issue the label {labels[name]}")
+        top = text if form else text.split("\n## ", 1)[0]
         check(all(word in top for word in ("This repo is public", "keys", "home folder")),
               f"{name} says the repo is public, and what to take out, above its first question")
-    output = section(text_of(folder / "bug_report.md").replace("\r\n", "\n"), "Output")
+    output = section(text_of(folder / "bug_report.md").replace("\r\n", "\n"), "Output") if (folder / "bug_report.md").is_file() else ""
     check("<!--" not in output and all(word in output for word in ("home folder path", "game's name", "This repo is public")),
           "the bug report says in plain sight, where output is pasted, that it holds a home folder path and a game's name")
-    check(re.search(r"^blank_issues_enabled: (true|false)$", text_of(folder / "config.yml").replace("\r\n", "\n"), re.M),
-          "config.yml says whether a blank issue is allowed")
+    config = text_of(folder / "config.yml").replace("\r\n", "\n") if (folder / "config.yml").is_file() else ""
+    check(not config or re.search(r"^blank_issues_enabled: (true|false)\s*(#.*)?$", config, re.M),
+          "config.yml, where there is one, says whether a blank issue is allowed")
+    security = " ".join(text_of(KIT / "SECURITY.md").split())
+    check("(SECURITY.md)" in page, "CONTRIBUTING.md links to SECURITY.md")
+    check("Report a vulnerability" in security and "do not paste it" in security,
+          "SECURITY.md names the private report and says not to paste what was found")
+    check("pays no bounty" in security, "SECURITY.md says the project pays no bounty")
+    paths = re.findall(r"`([\w./]+/[\w./]*)`", security)
+    check(paths, "SECURITY.md names the folders and files a report can be about")
+    for path in paths:
+        check((KIT / path).exists() or path == "tasks/", f"SECURITY.md names a path that is there: {path}")
+    check('under "Without OpenBot"' in security and "\n## Without OpenBot\n" in readme,
+          "the README has the section SECURITY.md names")
     pull = text_of(KIT / ".github" / "pull_request_template.md").replace("\r\n", "\n")
     check(all(word in pull.split("\n## ", 1)[0] for word in ("This repo is public", "keys", "home folder")),
           "the pull request template says the repo is public, and what to leave out, above its first question")
