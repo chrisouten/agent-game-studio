@@ -58,7 +58,8 @@ see README, "Without OpenBot"):
                    {"default": 0, "coder": 40}. 0 is no cap. Past it a timed
                    or woken run is refused, and a woken one is kept for the
                    role's next run. A run by hand with --message always
-                   starts. (default: 0)
+                   starts. A role name routines.json does not have is
+                   refused. (default: 0)
 
 The file is kit.local.json unless the STUDIO_KIT_CONFIG environment variable
 names another one (the tests do this, so they never read yours). The

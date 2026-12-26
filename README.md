@@ -704,7 +704,9 @@ reason is kept for the role's next run.
 are counted:
 
 - A run you start by hand with `--message` always starts.
-- A run that is going does the jobs noted for it while it ran, up to five.
+- A run that starts also does the jobs noted for the role: the ones kept
+  at the cap and the ones noted while it ran. That is up to five more
+  rounds, with one job per routine in each.
 
 A cap that is too low stops the team. The Coder's submit wakes QA, QA is at
 its cap, and the task waits for QA's next timed run after its oldest run is
