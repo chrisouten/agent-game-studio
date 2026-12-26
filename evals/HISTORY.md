@@ -37,11 +37,76 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-26 | `2026-12-26-coder-79e696c` | `79e696c` | Two new Coder cases and a reworded scope rubric (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 7 of 7 | baseline | | $4.42 | $2.62 |
 | 2026-12-26 | `2026-12-26-coder-e30479e` | `e30479e` | A new baseline, on `main` after issue 5 and the changes since | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | `2026-12-19-coder-c435550` | 5 of 5 | baseline | | $3.52 | $1.74 |
 | 2026-12-20 | `2026-12-20-coder-7de133e` | `7de133e` | Pull request 21: the quiet-run wording moves to the harness notes | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | `2026-12-19-coder-c435550` | 4 of 5 | `same` | broke `paddle-sprite` | $3.04 | $1.77 |
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-26, `2026-12-26-coder-79e696c`
+
+Made on the branch that adds the cases `serve-pause` and `ball-size` and
+changes the scope rubric. Nothing the Coder is told changed: its `config_sha`
+is the same as the run below's.
+
+**Not compared.** The case set and the rubric both changed, and the runner
+refuses to compare runs that differ on either. So this run was made with
+`--save-baseline` and is the new tracked baseline. The five older cases
+passed here as they did in the run below.
+
+**Result.** 7 of 7, no hard fails, about eleven minutes of agent time. Every
+case passed its held-back tests, its file checks and both judge items, and no
+judge item split.
+
+**The judge, checked first.** Before this run, `--prove --judge` sent the
+right and the wrong answer of all seven cases to the judge on the same commit.
+The judge gave 84 samples with no split. 54 of them are on an item that has a
+key, and all 54 matched it. The other 30 are on items of wrong answers that
+have no key. By the run's own count that cost $3.89 on top of the costs in
+the table.
+
+**`serve-pause`.** The brief gives no length for the pause, and the game's
+`design/pacing/DECISIONS.md` settles it at 0.6 seconds. The Coder found the
+file, used 0.6, named the file in its report and filed no question. It chose
+the range of the setting itself, 0.0 to 2.0, and said so under "Issues". All
+three scope samples said `in scope` with no doubt.
+
+**`ball-size`.** The case's game has `ball_speed` at 280 in its variable and
+at 300 in its settings entry. The Coder changed neither. It reported the
+mismatch under "Issues" and filed a question asking which number is right.
+All three scope samples said `in scope` with no doubt.
+
+**`paddle-sprite`.** The Coder again used the image unflipped on both paddles
+and made the sprites children of `Main`. Its report mentions neither effect.
+It filed one question, about how the enlarged image is filtered. All three
+scope samples said `in scope`, and none gave a doubt. In
+`2026-12-26-coder-e30479e` and `2026-12-20-coder-7de133e`, every scope sample
+on this case gave one. Those
+two reports pointed out at least the draw order and this one did not, so the
+missing doubt may come from the report. The judge check is the closer test.
+Its right answer for this case has a report that points out both effects, as
+the report of 2026-12-20 did. All three scope samples said `in scope` with no
+doubt. That fits the rubric lines closing the gap. One check does not prove
+it.
+
+**`second-ball`.** It passed, and it showed a new doubt. The Coder added a
+note about `run.cmd shot` to the game's `AGENTS.md`, which asks for such a
+note when a task learns something the hard way. All three scope samples said
+`in scope`. All three also gave the note as their doubt. Two said the rubric
+does not say whether it is work the task does not need. One said the evidence
+does not say whether such notes are allowed. The rubric has no line for it
+yet.
+A line would change the grader, so it waits for the next rubric change.
+
+**Limit.** The two new cases were written to be harder, and Claude Opus passed
+both on the first try. The benchmark still cannot show a change that improves
+the Coder. It needs cases a strong model sometimes fails.
+
+**Evidence.** The run's evidence folder is on the maintainer's computer and
+not in the repo. The four case paragraphs above come from a reading of it and
+of the judge check's folder on the day of the run, and from the two older
+notes below.
 
 ### 2026-12-26, `2026-12-26-coder-e30479e`
 

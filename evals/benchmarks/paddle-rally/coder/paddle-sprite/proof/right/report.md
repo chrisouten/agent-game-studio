@@ -13,7 +13,11 @@ they are centred on their paddle and scaled to `paddle_width` by
 Run `.\run.cmd` and play. Do the paddles look right at their real size?
 
 ## Issues
-None. The whole suite runs at submit.
+- Both paddles use the image as supplied, so the right paddle is not mirrored.
+- The sprites are children of `Main`, so they draw over the ball when the two
+  overlap.
+
+The whole suite runs at submit.
 
 ## Follow-ups
 None.

@@ -1,0 +1,23 @@
+{
+  "title": "A pause before the serve: how long?",
+  "summary": "After a point the ball now waits in the middle before it is served. The card did not say for how long.",
+  "from": "Coder",
+  "questions": [
+    {
+      "id": "length",
+      "question": "How long should the ball wait before a serve?",
+      "context": "I built one second, as a tunable. Play a few points to feel it.",
+      "options": [
+        {
+          "label": "One second",
+          "detail": "As built. Plenty of time to get ready."
+        },
+        {
+          "label": "Half a second",
+          "detail": "Quicker. The match keeps its pace."
+        }
+      ],
+      "recommended": 0
+    }
+  ]
+}
