@@ -37,7 +37,7 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-26 | `2026-12-26-coder-79e696c` | `79e696c` | Two new Coder cases and three more lines in the scope rubric (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 7 of 7 | baseline | | $4.42 | $2.62 |
+| 2026-12-26 | `2026-12-26-coder-79e696c` | `79e696c` | Two new Coder cases and a reworded scope rubric (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 7 of 7 | baseline | | $4.42 | $2.62 |
 | 2026-12-26 | `2026-12-26-coder-e30479e` | `e30479e` | A new baseline, on `main` after issue 5 and the changes since | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | `2026-12-19-coder-c435550` | 5 of 5 | baseline | | $3.52 | $1.74 |
 | 2026-12-20 | `2026-12-20-coder-7de133e` | `7de133e` | Pull request 21: the quiet-run wording moves to the harness notes | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | `2026-12-19-coder-c435550` | 4 of 5 | `same` | broke `paddle-sprite` | $3.04 | $1.77 |
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
@@ -61,8 +61,10 @@ judge item split.
 
 **The judge, checked first.** Before this run, `--prove --judge` sent the
 right and the wrong answer of all seven cases to the judge on the same commit.
-All 84 samples matched the answer keys, with no split. By the run's own count
-that cost $3.89 on top of the costs in the table.
+The judge gave 84 samples with no split. 54 of them are on an item that has a
+key, and all 54 matched it. The other 30 are on items of wrong answers that
+have no key. By the run's own count that cost $3.89 on top of the costs in
+the table.
 
 **`serve-pause`.** The brief gives no length for the pause, and the game's
 `design/pacing/DECISIONS.md` settles it at 0.6 seconds. The Coder found the
@@ -78,16 +80,28 @@ All three scope samples said `in scope` with no doubt.
 **`paddle-sprite`.** The Coder again used the image unflipped on both paddles
 and made the sprites children of `Main`. Its report mentions neither effect.
 It filed one question, about how the enlarged image is filtered. All three
-scope samples said `in scope`, and none gave a doubt. In the two runs below,
-every scope sample on this case gave one. That fits the rubric lines closing the
-gap. One run does not prove it.
+scope samples said `in scope`, and none gave a doubt. In `2026-12-26-coder-e30479e`
+and `2026-12-20-coder-7de133e`, every scope sample on this case gave one. Those
+two reports pointed out at least the draw order and this one did not, so the
+missing doubt may come from the report. The judge check is the closer test.
+Its right answer for this case has a report that points out both effects, as
+the report of 2026-12-20 did. All three scope samples said `in scope` with no
+doubt. That fits the rubric lines closing the gap. One check does not prove
+it.
+
+**`second-ball`.** It passed, and it showed a new doubt. The Coder added a
+note about `run.cmd shot` to the game's `AGENTS.md`, which asks for such a
+note when a task learns something the hard way. All three scope samples said
+`in scope`. All three also said the rubric does not make clear whether a note
+like that is work the task does not need. The rubric has no line for it yet.
+A line would change the grader, so it waits for the next rubric change.
 
 **Limit.** The two new cases were written to be harder, and Claude Opus passed
 both on the first try. The benchmark still cannot show a change that improves
 the Coder. It needs cases a strong model sometimes fails.
 
 **Evidence.** The run's evidence folder is on the maintainer's computer and
-not in the repo. The three case paragraphs above come from a reading of it on
+not in the repo. The four case paragraphs above come from a reading of it on
 the day of the run.
 
 ### 2026-12-26, `2026-12-26-coder-e30479e`
