@@ -807,7 +807,9 @@ def main():
                      "games = {g['id']: g for g in inbox_server.state()['games']}; "
                      "print(json.dumps({'ids': sorted(games), 'runs': games.get('DryRun', {}).get('runs'), "
                      "'never ran': inbox_server.runs_view({'id': 'x', 'repo': sys.argv[2]}), "
-                     "'path': sum('runner' in p for p in sys.path)}))")
+                     # How often the runner's folder is on the path. By its last two parts: on GitHub's own
+                     # machines the word "runner" is in every path there is.
+                     "'path': sum(p.replace(chr(92), '/').rstrip('/').endswith('tools/runner') for p in sys.path)}))")
         # Two folders that sort before dry-run: a team file that is no team, and an older slug for the same repo that never ran.
         for name, text in (("aaa-no-team", "[1, 2]"), ("aab-older-slug", json.dumps({"repo": str(repo), "schedule": "quiet"}))):
             (shared / name / "team").mkdir(parents=True)
