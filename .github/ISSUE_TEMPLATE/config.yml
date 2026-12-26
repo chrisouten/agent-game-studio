@@ -1,0 +1,3 @@
+# Both templates open with a note about private information. A blank issue
+# stays possible for anything that fits neither.
+blank_issues_enabled: true

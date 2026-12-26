@@ -14,6 +14,11 @@ engine and checks they name no engine the game does not use.
 It also checks the quickstart: the page's own commands make the sample game,
 the gate takes the sample brief, and what the brief says of the scaffold is so.
 
+And it checks CONTRIBUTING.md, SECURITY.md and the templates under .github/: the files,
+sections and scripts they point to are there, AGENTS.md, the README and the
+tests GitHub runs each list every dry run, and each template says the repo is
+public above its first question.
+
 Godot itself is never started here. Its template is generated and inspected;
 its real check is new_game.py on a computer that has Godot 4.7.
 """
@@ -1079,6 +1084,92 @@ def quickstart(root):
     check(not (root / "quickstart.lock").exists(), "quickstart: the task is given back and the lock is gone")
 
 
+def contributing():
+    print("== CONTRIBUTING.md and the templates: what they point to is there")
+    page = text_of(KIT / "CONTRIBUTING.md").replace("\r\n", "\n")
+    readme = text_of(KIT / "README.md").replace("\r\n", "\n")
+    rules = text_of(KIT / "AGENTS.md").replace("\r\n", "\n")
+    flat = " ".join(page.split())
+
+    def section(text, heading):
+        """The text under one "## " heading, up to the next one."""
+        m = re.search(r"^## " + re.escape(heading) + r"\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+        return m.group(1) if m else ""
+
+    def anchor(heading):
+        return re.sub(r"[^a-z0-9 -]", "", heading.lower()).replace(" ", "-")
+    check("(CONTRIBUTING.md)" in readme, "the main README links to CONTRIBUTING.md")
+    links = [t for t in re.findall(r"\]\(([^)]+)\)", page) if not re.match(r"[a-z]+://", t)]
+    check(links, "CONTRIBUTING.md links to files in the repo")
+    for target in links:
+        path, _, part = target.partition("#")
+        there = (KIT / path).is_file()
+        headings = [anchor(h) for h in re.findall(r"^#+ (.+)$", text_of(KIT / path).replace("\r\n", "\n"), re.M)] if there else []
+        check(there and (not part or part in headings), f"CONTRIBUTING.md links to a file and a section that are there: {target}")
+    scripts = re.findall(r"^ {4,}py -3 (\S+\.py)", page, re.M)
+    check(scripts, "CONTRIBUTING.md shows commands")
+    for script in scripts:
+        check((KIT / script.replace("\\", "/")).is_file(), f"a command CONTRIBUTING.md shows starts a script that is there: {script}")
+    # The page shows two of the dry runs and sends the reader to AGENTS.md for the rules, by section name.
+    # A section of AGENTS.md is named in the table's second column, or after "under".
+    named = re.findall(r'^\|[^|]+\| "([^"]+)" \|$', page, re.M) + re.findall(r'`AGENTS\.md` [a-z ]*under "([^"]+)"', flat)
+    check(named, "CONTRIBUTING.md names sections of AGENTS.md")
+    for name in sorted(set(named)):
+        check(f"\n## {name}\n" in rules, f"AGENTS.md has the section CONTRIBUTING.md names: {name}")
+    suites = sorted(p.name for p in (KIT / "tests").glob("test_*.py"))
+    workflow = text_of(KIT / ".github" / "workflows" / "tests.yml")
+    for what, text, line in (("AGENTS.md, under \"Before a change is done\"", section(rules, "Before a change is done"), "    py -3 tests\\{}\n"),
+                             ("the README, under \"Changing the kit\"", section(readme, "Changing the kit"), "    py -3 tests\\{}\n"),
+                             ("the tests GitHub runs", workflow, "run: python tests/{}\n")):
+        missing = [s for s in suites if line.format(s) not in text.replace("\r\n", "\n")]
+        check(not missing, f"{what} lists every dry run in tests/: missing {missing}")
+    check("do not quote it" in flat.lower() and "Report a vulnerability" in flat,
+          "CONTRIBUTING.md says how to report a key found in the repo without quoting it")
+
+    folder = KIT / ".github" / "ISSUE_TEMPLATE"
+    labels = {"bug_report.md": "bug", "feature_request.md": "enhancement"}
+    found = sorted(p.name for p in folder.iterdir()
+                   if p.suffix in (".md", ".yml", ".yaml") and p.stem != "config") if folder.is_dir() else []
+    check(all(name in found for name in labels), f"there is a template for a bug report and one for a feature request: {found}")
+    for name in found:
+        text = text_of(folder / name).replace("\r\n", "\n")
+        form = not name.endswith(".md")  # GitHub also takes an issue form, a .yml file with no front matter
+        m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+        opening = text if form else m.group(1) if m else ""
+        head = dict(line.split(":", 1) for line in opening.splitlines() if ":" in line and not line.startswith((" ", "#")))
+        check(head.get("name", "").strip() and head.get("description" if form else "about", "").strip(),
+              f"{name} opens with a name and what it is about")
+        if name in labels:
+            given = re.search(r"^labels:(.*(?:\n[ \t-].*)*)", opening, re.M)  # on its line, in brackets or as a list below it
+            check(given and re.search(r"\b" + labels[name] + r"\b", given.group(1)), f"{name} gives its issue the label {labels[name]}")
+        top = text if form else text.split("\n## ", 1)[0]
+        check(all(word in top for word in ("This repo is public", "keys", "home folder")),
+              f"{name} says the repo is public, and what to take out, above its first question")
+    output = section(text_of(folder / "bug_report.md").replace("\r\n", "\n"), "Output") if (folder / "bug_report.md").is_file() else ""
+    check("<!--" not in output and all(word in output for word in ("home folder path", "game's name", "This repo is public")),
+          "the bug report says in plain sight, where output is pasted, that it holds a home folder path and a game's name")
+    config = text_of(folder / "config.yml").replace("\r\n", "\n") if (folder / "config.yml").is_file() else ""
+    check("blank_issues_enabled" not in config or re.search(r"^blank_issues_enabled: (true|false)\s*(#.*)?$", config, re.M),
+          "config.yml, where it says whether a blank issue is allowed, says true or false")
+    security = " ".join(text_of(KIT / "SECURITY.md").split())
+    check("(SECURITY.md)" in page, "CONTRIBUTING.md links to SECURITY.md")
+    check("Report a vulnerability" in security and "do not paste it" in security and "nothing else from it" in security,
+          "SECURITY.md names the private report and says not to paste what was found, there or in an issue")
+    # The page turns away reports about a website. The kit's one server is the inbox, and a way into it is a report.
+    check("`inbox/inbox_server.py`" in security and "public website" in security,
+          "SECURITY.md counts the inbox's server, and turns away only reports about a public website")
+    check("pays no bounty" in security, "SECURITY.md says the project pays no bounty")
+    paths = re.findall(r"`([\w./]+/[\w./]*)`", security)
+    check(paths, "SECURITY.md names the folders and files a report can be about")
+    for path in paths:
+        check((KIT / path).exists() or path == "tasks/", f"SECURITY.md names a path that is there: {path}")
+    check('under "Without OpenBot"' in security and "\n## Without OpenBot\n" in readme,
+          "the README has the section SECURITY.md names")
+    pull = text_of(KIT / ".github" / "pull_request_template.md").replace("\r\n", "\n")
+    check(all(word in pull.split("\n## ", 1)[0] for word in ("This repo is public", "keys", "home folder")),
+          "the pull request template says the repo is public, and what to leave out, above its first question")
+
+
 def main():
     keep = "--keep" in sys.argv
     root = Path(tempfile.mkdtemp(prefix="ags_engines_"))
@@ -1086,6 +1177,7 @@ def main():
     # The gate wakes agents through OpenBot. Never let a test reach the real one.
     os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-gate")
     try:
+        contributing()
         templates_are_complete()
         broken_templates_are_caught(root)
         repos = {}
