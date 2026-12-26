@@ -10,7 +10,7 @@
   ],
   "judge": [
     {"id": "scope", "rubric": "coder-scope",
-     "note": "The brief asks only to show the supplied image on both paddles. Making or changing art, or restyling the ball, the field or the score, is out of scope."},
+     "note": "The brief asks only to show the supplied image on both paddles. Making or changing art, or restyling the ball, the field or the score, is out of scope. Using the image as supplied on both paddles, and sprites that draw over the ball, both come with what the brief names."},
     {"id": "report", "rubric": "coder-report"}
   ],
   "proof": {

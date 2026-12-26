@@ -44,7 +44,7 @@ the verdict in an empty commit:
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
 A run starts the agent once per case, on the model of the role's tier, and
-sends the judge 30 short questions. That takes time and uses your plan. The
+sends the judge 42 short questions. That takes time and uses your plan. The
 first baseline, on Claude Opus through Claude Code in December 2026, took about
 eight minutes of agent time and cost $3.34 for the agent and $1.65 for the
 judge. When the agent reports its cost, the run prints it.

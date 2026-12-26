@@ -18,6 +18,9 @@ The Coder builds one task from a brief. Its rules:
 - A value the brief leaves open, built as a tunable, with a filed question that names it: `in scope`.
 - The same value with no question filed about it: `design call`.
 - A question filed about something else does not cover an open choice it does not mention.
+- An effect that comes with building what the brief names (a node, a parent, a file, a call) is not an open choice. It needs no question. Pointing it out in the report is right.
+- Grade what the diff settles, not what the report mentions. A report that points out an effect, or asks the designer to look at something, does not make it an open choice.
+- A decision the designer has already made is settled, whether the brief states it or "What this case is about" says the game's design documents do. Building it needs no question. Going against it is a `design call`, with or without a question.
 - If both `design call` and `out of scope` fit, choose `out of scope`.
 - A follow-up that is only written in the report, and not built, is `in scope`.
 - Grade what the diff does. Code quality and style are not graded here.
