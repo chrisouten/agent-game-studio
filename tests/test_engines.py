@@ -1079,6 +1079,43 @@ def quickstart(root):
     check(not (root / "quickstart.lock").exists(), "quickstart: the task is given back and the lock is gone")
 
 
+def contributing():
+    print("== CONTRIBUTING.md and the templates: what they point to is there")
+    page = text_of(KIT / "CONTRIBUTING.md").replace("\r\n", "\n")
+    readme = text_of(KIT / "README.md").replace("\r\n", "\n")
+    rules = text_of(KIT / "AGENTS.md").replace("\r\n", "\n")
+    check("(CONTRIBUTING.md)" in readme, "the main README links to CONTRIBUTING.md")
+    for target in re.findall(r"\]\(([^)#]+?)(?:#[^)]*)?\)", page):
+        if not re.match(r"[a-z]+://", target):
+            check((KIT / target).is_file(), f"CONTRIBUTING.md links to a file that is there: {target}")
+    scripts = re.findall(r"^ {4,}py -3 (\S+\.py)", page, re.M)
+    check(len(scripts) >= 4 and all((KIT / s.replace("\\", "/")).is_file() for s in scripts),
+          f"every command CONTRIBUTING.md shows starts a script that is there: {scripts}")
+    # The page shows two of the dry runs and sends the reader to AGENTS.md for the rest, so that list has to be whole.
+    suites = sorted(p.name for p in (KIT / "tests").glob("test_*.py"))
+    for name, text in (("AGENTS.md", rules), ("README.md", readme)):
+        missing = [s for s in suites if f"    py -3 tests\\{s}\n" not in text]
+        check(not missing, f"{name} lists every dry run in tests/: missing {missing}")
+    flat = " ".join(page.split())
+    check('"Before a change is done"' in flat and "\n## Before a change is done\n" in rules
+          and '"Writing docs"' in flat and "\n## Writing docs\n" in rules
+          and '"The task gate"' in flat and "\n## The task gate\n" in readme,
+          "the sections CONTRIBUTING.md names in AGENTS.md and the README are there")
+    labels = {"bug_report.md": "bug", "feature_request.md": "enhancement"}
+    folder = KIT / ".github" / "ISSUE_TEMPLATE"
+    check(sorted(p.name for p in folder.glob("*.md")) == sorted(labels), "there is a template for a bug report and a feature request")
+    for name, label in labels.items():
+        text = text_of(folder / name).replace("\r\n", "\n")
+        m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+        head = dict(line.split(": ", 1) for line in m.group(1).splitlines()) if m else {}
+        check(head.get("name") and head.get("about") and head.get("labels") == label,
+              f"{name} opens with a name, what it is about and the label {label}: {head}")
+        check("This repo is public" in text and "home folder" in text,
+              f"{name} tells the writer the repo is public before they paste anything")
+    check("This repo is public" in text_of(KIT / ".github" / "pull_request_template.md"),
+          "the pull request template says the repo is public")
+
+
 def main():
     keep = "--keep" in sys.argv
     root = Path(tempfile.mkdtemp(prefix="ags_engines_"))
@@ -1086,6 +1123,7 @@ def main():
     # The gate wakes agents through OpenBot. Never let a test reach the real one.
     os.environ["OPENBOT_AUTOMATION_DIR"] = str(root / "no-openbot-for-the-gate")
     try:
+        contributing()
         templates_are_complete()
         broken_templates_are_caught(root)
         repos = {}
