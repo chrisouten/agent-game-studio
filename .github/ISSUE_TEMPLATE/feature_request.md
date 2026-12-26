@@ -5,13 +5,14 @@ labels: enhancement
 ---
 
 <!--
-This repo is public. Leave out keys, real names, email addresses, user
-names and home folder paths.
+This repo is public, and so is this issue. Leave out keys and tokens, real
+names, email addresses, user names, home folder paths and the name of a
+private game.
 -->
 
 ## What you are trying to do
 
-The game or the team you are running, and where the kit got in the way.
+The kind of game or team you are running, and where the kit got in the way.
 
 ## What you would like
 
