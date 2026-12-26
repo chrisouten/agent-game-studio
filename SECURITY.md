@@ -29,11 +29,12 @@ is about and gives the steps to make it happen. These count:
   (`scaffold/common/tools/studio/studio_task.py`) to reach `main` without
   passing tests or without QA, or to change `tasks/` or the gate's own
   folder.
-- A way for a web page, or anything else that is not the inbox page, to
-  make the inbox's server (`inbox/inbox_server.py`) answer a question,
-  change a file or start a role. That server listens on your own computer
-  only, and it checks the `Host`, `Origin` and `X-Studio-Inbox` headers of
-  a request.
+- A way for a web page on another site, or for another computer, to make
+  the inbox's server (`inbox/inbox_server.py`) submit an answer, change a
+  file, start a role or hand over a file. That server listens on your own
+  computer only, and it checks the `Host`, `Origin` and `X-Studio-Inbox`
+  headers of a request. A program already running as you on that computer
+  does not count: it can write the same files itself.
 - One of the kit's scripts running a command its user did not ask for,
   such as one built from the text of a brief or a message.
 

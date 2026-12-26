@@ -127,8 +127,8 @@ run. That means all three: the files a team is given, each role's model
 and the runner's prompt. To compare the files:
 
 - Render the team with `main`, move that render aside, then render with
-  your change from the same folder into the same `--out` folder. A
-  rendered file holds both paths.
+  your change from the same folder into the same `--out` folder. The
+  role files hold the kit's path and `team.json` holds the `--out` path.
 - Do that for each engine, harness and platform (`--platform`) your change
   reaches. A note for one harness or one engine shows only in a render for
   it.
