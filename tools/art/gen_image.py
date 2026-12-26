@@ -7,8 +7,9 @@
 Without --api the image comes from agy: free, about 10 images per 4 hours.
 With --api it comes from the Gemini API on GEMINI_API_KEY: paid per image, no
 practical limit, and it can work from reference images. Every paid image is
-logged in ~/.studio-paid-images.jsonl, and past 25 in 24 hours the script
-refuses until the designer has approved more.
+logged in ~/.studio-paid-images.jsonl, and past the paid image limit in 24
+hours the script refuses until the designer has approved more. The limit is
+"paid_image_limit" in kit.local.json, 25 when it is not set.
 
 agy is the free image tool. The `gemini` CLI is not used for images: on a
 free account it has no image quota and answers 429 at once.
@@ -54,7 +55,25 @@ def newest(folder, since, stem=None):
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 API_DEFAULT_MODEL = "gemini-3.1-flash-image"
 LEDGER = Path.home() / ".studio-paid-images.jsonl"
-PAID_LIMIT = 25  # paid images in any 24 hours before the designer must approve more
+
+
+def paid_limit():
+    """(paid images in any 24 hours before the designer must approve more,
+    why the settings could not be used or "").
+
+    The number is "paid_image_limit" in kit.local.json, 25 when it is not
+    set. A settings file that is wrong anywhere gives 0: the designer may
+    have set a lower limit in it, and that cannot be known from a file the
+    kit refuses. So a broken file never raises the limit."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        import kit_config
+        return kit_config.load()["paid_image_limit"], ""
+    except Exception as e:
+        return 0, str(e)
+
+
+PAID_LIMIT, SETTINGS_FAULT = paid_limit()
 
 
 def api_key():
@@ -92,6 +111,11 @@ def generate_with_key(a, prompt, out):
     if not key:
         return {"ok": False, "message": "GEMINI_API_KEY is not set on this computer."}
     used = paid_recently()
+    if SETTINGS_FAULT and not a.designer_approved:
+        return {"ok": False, "paid_images_last_24h": used,
+                "message": "The kit's settings file cannot be used, so the paid image limit is not known and no paid "
+                           f"image is made without the designer's approval. {SETTINGS_FAULT} Stop and tell the "
+                           "designer. With their yes, run again with --designer-approved."}
     if used >= PAID_LIMIT and not a.designer_approved:
         return {"ok": False, "paid_images_last_24h": used,
                 "message": f"{used} paid images were made in the last 24 hours. More than {PAID_LIMIT} needs the "

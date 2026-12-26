@@ -30,7 +30,7 @@ have no routines.
 
 ## Paid images
 
-Images through `gen_image.py --api` cost money per image. More than 25 paid
+Images through `gen_image.py --api` cost money per image. More than {{PAID_IMAGE_LIMIT}} paid
 images in 24 hours needs the designer's approval first; the script enforces
 it. Say how many paid images a job used when you report.
 

@@ -228,12 +228,12 @@ game in your projects folder that has `tools/studio/studio.config.json`.
                    -> tasks/completed/<slug>/questions.json, media copied to media/
     designer     answers on the page. Drafts save as you go. "Send to the team"
                    -> tasks/.inbox/<slug>.answers.json   (gitignored. The page never runs git)
-    Producer     studio_task.py answers                (hourly, or when told)
+    Producer     studio_task.py answers                (on its timer, or when told)
                    -> tasks/completed/<slug>/answers.json, committed and pushed
 
 "Send to the team" also tells the game's Producer straight away, through the
 game's harness, so it records the answers at once. If that is not possible the
-answers wait for the Producer's hourly check, and the page says why.
+answers wait for the Producer's next timed check, and the page says why.
 
 A sent set can be taken back until the Producer records it. After that it is
 read-only on the page. A change of mind goes to the Producer.
@@ -273,7 +273,7 @@ What it enforces, in code:
   `changes` verdict wakes the Coder, a merge or failure wakes the Producer
   and (if a task is ready) the Coder, and `queue` wakes the Coder when
   nothing is in progress. The command's output lists who was woken under
-  `woke`, or why not. The hourly schedules are the safety net.
+  `woke`, or why not. The timed runs are the safety net.
 - **A refused submit is not left waiting.** A refused `submit` (a failed test
   run, a missing report) is written to `studio.log`, and the gate leaves a
   small watcher behind. If nothing touches the task for about 10 minutes, the
@@ -519,8 +519,9 @@ as before, and "Send to the team" starts the Producer through the same
 command.
 
 **6. Add the timers.** Run `timers.cmd` from the team folder. It creates one
-Task Scheduler task per routine, on the schedules in `routines.json`:
-hourly for the Coder, QA and the Producer, and the Producer's daily digest.
+Task Scheduler task per routine, on the schedules in `routines.json`. By
+default that is hourly for the Coder, QA and the Producer, and the
+Producer's daily digest.
 With `"harness": "command"` they are the safety net: if a run dies, the next
 timed run picks the task up. With `"harness": "none"` they are the only
 thing that starts a role. `remove-timers.cmd` takes them away. Each timed
@@ -642,8 +643,9 @@ Art and Audio role is idle until you hand it a brief.
 - The Coder and QA use your `strong` tier. A busy day of tasks on a top model
   uses a lot of a subscription's allowance, or real money on an API key.
 - Start with one game. Watch a day of usage before you start a second.
-- To spend less: lengthen the intervals in `routines.json` before spin-up,
-  put a cheaper model on the `standard` tier, or pause a game (below).
+- To spend less: put a game on the quiet schedule or cap a role's runs
+  ([Running less often](#running-less-often)), put a cheaper model on the
+  `standard` tier, or pause a game (below).
 - With command-line agents the same holds. Every timer in `timers.cmd` is a
   run, also when it finds nothing to do. With `"harness": "command"` you can
   leave the timers out and pay only for handoffs. No timed run then picks
@@ -651,7 +653,77 @@ Art and Audio role is idle until you hand it a brief.
 - An AI playtest is one model call per decision. The default batch is three
   seeds, and anything larger needs your approval by the Playtester's rules.
 - Paid image generation is counted. `gen_image.py` refuses past 25 paid
-  images in 24 hours until you approve more.
+  images in 24 hours until you approve more. `"paid_image_limit"` in
+  `kit.local.json` changes the 25, and the Art and Audio role is told the
+  number when its files are made. The `make-scene-art` skill still says
+  25. While `kit.local.json` has a mistake anywhere in it, no paid image is
+  made without your approval.
+
+### Running less often
+
+**A schedule.** `"schedule": "quiet"` in `kit.local.json` moves the timed
+runs from every hour to every four. For one game that is about 19 timed
+runs a day in place of 73: three roles on a timer, plus the daily digest.
+
+    "schedule": "quiet"
+    "schedule": {"default": "active", "my-game": "quiet"}
+
+The second form picks a schedule per game. The daily digest and the weekly
+playtest keep their times. What the quiet schedule slows depends on what
+starts your roles:
+
+- **`"harness": "command"` or OpenBot:** a handoff still wakes the next role
+  at once, so tasks move at the same speed. The safety net slows: a task
+  whose run died waits up to four hours for a timer to find it.
+- **`"harness": "none"`:** the timers are the only start, so every handoff
+  waits up to four hours.
+
+The schedules are under `"schedules"` in `routines.json`. Add one of your
+own there with another `interval_minutes`, from 1 to 1439.
+
+A schedule takes effect when a team's files are made again. Going back to
+`"active"` works the same way.
+
+- **With the runner,** run `setup_team.py` for the game again, then
+  `timers.cmd` (`timers.sh` on macOS and Linux). That replaces the game's
+  timers. `setup_team.py` prints the schedule and about how many timed runs
+  a day it comes to.
+- **With OpenBot,** the Game Manager reads the schedule when it spins a
+  game up. A team that is already running keeps the routines it has until
+  you change them in OpenBot. That has not been tried.
+
+**A cap, for roles the kit's runner starts.** With `"max_runs_per_day"` set,
+a role that has made that many runs for a game in the last 24 hours gets
+no new timed run. A run the gate woke starts no agent either, and its
+reason is kept for the role's next run.
+
+    "max_runs_per_day": 40
+    "max_runs_per_day": {"default": 0, "coder": 40, "qa": 40}
+
+0 is no cap, which is the default. Two kinds of run go past a cap, and both
+are counted:
+
+- A run you start by hand with `--message` always starts.
+- A run that starts also does the jobs noted for the role: the ones kept
+  at the cap and the ones noted while it ran. That is up to five more
+  rounds, with one job per routine in each.
+
+A cap that is too low stops the team. The Coder's submit wakes QA, QA is at
+its cap, and the task waits for QA's next timed run after its oldest run is
+a day old. With the timers left out it waits until you start QA by hand.
+The inbox page still says a role "has been told" when the cap held the run
+back, and the count below is where it shows. Set a cap well above a normal
+day's count, as a stop for a team that is spinning.
+
+**The count.** `usage.py` prints each role's runs for the last 24 hours and
+for each of the last seven days:
+
+    py -3 tools\runner\usage.py --game <slug>
+
+The inbox page's Queue tab shows the same numbers for a game whose roles
+have run on the runner in the last seven days. They are runs and minutes.
+The runner never sees what a run was billed, so look at your provider's own
+usage page for tokens and money.
 
 ## macOS and Linux
 

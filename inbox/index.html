@@ -189,8 +189,8 @@ function renderSet(game, set) {
     const told = {
       pending: "Your answers are saved. The Producer is told in about 20 seconds, in one message with anything else you send now.",
       told: "The Producer has been told. This moves to Answered when it has recorded them.",
-      failed: "The Producer picks it up on its next check (hourly), or sooner if you tell it. It wasn't messaged: " + (set.not_told_because || "unknown reason") + ".",
-    }[set.notify] || "The Producer picks it up on its next check (hourly), or sooner if you tell it.";
+      failed: "The Producer picks it up on its next timed check, or sooner if you tell it. It wasn't messaged: " + (set.not_told_because || "unknown reason") + ".",
+    }[set.notify] || "The Producer picks it up on its next timed check, or sooner if you tell it.";
     bar.append($("span", {class: "status sent"}, "Sent " + when(set.when) + ". " + told),
       $("button", {onclick: async () => { try { await api("/api/unsend", {game: game.id, slug: set.slug}); await load(true); } catch (e) { banner(e.message); } }}, "Take back to change"));
   } else {
@@ -259,7 +259,7 @@ function renderQueue() {
       try {
         const r = await api("/api/pause", {game: game.id, paused: !w.stop_file});
         notes[game.id] = r.paused ? "" : r.woke ? "Resumed. The Coder has been started."
-          : "Resumed. The Coder was not started: " + (r.why || "unknown reason") + ". It checks the queue every hour.";
+          : "Resumed. The Coder was not started: " + (r.why || "unknown reason") + ". It checks the queue on its next timed run.";
         banner("");
       } catch (e) { banner(e.message); }
       await load(true);
@@ -294,6 +294,20 @@ function renderQueue() {
     for (const t of w.recent) r.append(row(t.slug, t.date, "", t.summary));
     if (w.done > w.recent.length) r.append($("p", {class: "lockline"}, "Showing the latest " + w.recent.length + ". The full list is tasks/completed/INDEX.md."));
     el.append(r);
+
+    if (game.runs) {
+      // Runs on the kit's runner. A run is counted, never its cost: the runner does not see what a run was billed.
+      const u = $("div", {class: "set"}, $("h3", {}, "Runs in the last 24 hours"));
+      for (const [role, x] of Object.entries(game.runs.roles)) {
+        const d = x.last_24h, week = x.days.reduce((n, day) => n + day.runs, 0);
+        const atCap = x.cap && d.runs >= x.cap;
+        const bits = [d.quiet && d.quiet + " found nothing to do", d.timed_out && d.timed_out + " hit the time limit",
+          d.by_hand && d.by_hand + " by hand", d.minutes + " min", week + " in 7 days"].filter(Boolean);
+        u.append(row(role, d.runs + (x.cap ? " of " + x.cap + " runs" : d.runs === 1 ? " run" : " runs"), atCap ? "fail" : "", bits.join(" · ")));
+      }
+      u.append($("p", {class: "lockline"}, "Schedule: " + game.runs.schedule + ". These are runs, not cost. To run less often, see \"What it costs\" in the kit's README."));
+      el.append(u);
+    }
   }
   document.getElementById("n-queue").textContent = total ? "(" + total + ")" : "";
 }
@@ -319,7 +333,7 @@ async function load(force) {
     // Don't redraw under someone who is typing: only when something moved.
     const editing = dirty.size || (document.activeElement && document.activeElement.tagName === "TEXTAREA");
     if (force || !data || (shape(next) !== shape(data) && !editing)) { data = next; render(); }
-    else for (const g of data.games) { const n = next.games.find(x => x.id === g.id); if (n) g.work = n.work; }
+    else for (const g of data.games) { const n = next.games.find(x => x.id === g.id); if (n) { g.work = n.work; g.runs = n.runs; } }
     renderQueue();
   } catch (e) { banner("The inbox isn't answering. Start it again with inbox.cmd in the kit's folder."); }
 }

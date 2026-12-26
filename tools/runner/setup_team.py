@@ -161,7 +161,40 @@ def schedule_args(routine):
     return None
 
 
+def timed_runs_a_day(team, cron=False):
+    """About how many timed runs the active roles' timers start in a day: the
+    number to look at before the timers go in. Runs on a handoff are on top
+    of it, and so is a weekly routine on its day. With cron it counts what
+    cron will run, which is more often than asked for an interval cron
+    cannot express."""
+    runs = 0.0
+    for role in team.get("roles") or []:
+        for routine in (role.get("routines") or []) if role.get("active") else []:
+            s = routine.get("schedule") or {}
+            if s.get("kind") == "linked":
+                s = routine.get("fallback_schedule") or {}
+            if s.get("kind") == "interval":
+                minutes = int(s.get("amount", 60)) * {"minutes": 1, "hours": 60}.get(s.get("unit", "minutes"), 1)
+                runs += 1440 / (cron_interval(minutes)[1] if cron else max(1, min(minutes, 1439)))
+            elif s.get("kind") == "daily":
+                runs += 1
+    return round(runs)
+
+
 CRON_DAYS = {"sunday": 0, "monday": 1, "tuesday": 2, "wednesday": 3, "thursday": 4, "friday": 5, "saturday": 6}
+
+
+def cron_interval(minutes):
+    """(the five cron fields for "every `minutes` minutes", the minutes cron
+    really leaves between runs). Cron has no "every N minutes" for an N that
+    does not divide the hour or the day, so such an interval becomes the
+    next shorter one that does."""
+    minutes = max(1, minutes)
+    if minutes < 60:
+        step = max(d for d in (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30) if d <= minutes)
+        return (f"*/{step} * * * *" if step > 1 else "* * * * *"), step
+    step = max(d for d in (1, 2, 3, 4, 6, 8, 12, 24) if d * 60 <= minutes)
+    return ("0 * * * *" if step == 1 else "0 0 * * *" if step == 24 else f"0 */{step} * * *"), step * 60
 
 
 def cron_when(routine):
@@ -180,13 +213,7 @@ def cron_when(routine):
         return min(hour, 23), min(minute, 59)
     if kind == "interval":
         minutes = max(1, int(s.get("amount", 60)) * {"minutes": 1, "hours": 60}.get(s.get("unit", "minutes"), 1))
-        if minutes < 60:
-            step = max(d for d in (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30) if d <= minutes)
-            fields, real = (f"*/{step} * * * *" if step > 1 else "* * * * *"), step
-        else:
-            step = max(d for d in (1, 2, 3, 4, 6, 8, 12, 24) if d * 60 <= minutes)
-            fields = "0 * * * *" if step == 1 else "0 0 * * *" if step == 24 else f"0 */{step} * * *"
-            real = step * 60
+        fields, real = cron_interval(minutes)
         return fields, (None if real == minutes else f"every {minutes} minutes becomes every {real}: cron cannot "
                                                      "divide the hour or the day that way")
     if kind == "daily":
@@ -459,6 +486,7 @@ def main():
         "ok": True, "game": a.name, "slug": a.slug, "repo": str(repo), "team": str(team_path),
         "roles": agents, "workspaces": workspaces, "gate": gate,
         "timers": {"file": str(timers_file) if make else None, "count": len(make),
+                   "schedule": team.get("schedule"), "timed_runs_a_day": timed_runs_a_day(team, cron=os.name != "nt") if make else 0,
                    "warnings": warnings, "note": net + " " + how},
         "next": [
             f'Try one role without starting an agent: {runner_command(a.slug)} --role coder --dry-run',

@@ -39,6 +39,7 @@ DEFAULT_PORT = 8765
 MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ogg", ".wav", ".mp3", ".mp4", ".webm"}
 TEXT_EXTS = {".md", ".txt", ".json", ".gd", ".cfg", ".csv"}
 sys.path.insert(0, str(HERE.parent))
+sys.path.insert(1, str(HERE.parent / "tools" / "runner"))  # usage.py, for the Queue tab's count of runs
 try:
     import kit_config
     PROJECTS = kit_config.load()["projects_dir"]  # kit.local.json, else beside the kit
@@ -182,8 +183,37 @@ def state():
                         sets.append(s)
         sets.sort(key=lambda s: s["filed"])
         out.append({"id": g["id"], "name": g["name"], "repo": str(g["repo"]), "sets": sets,
-                    "work": queue_view(g["repo"])})
+                    "work": queue_view(g["repo"]), "runs": runs_view(g)})
     return {"games": out, "generated": now()}
+
+
+def runs_view(game):
+    """Runs per role for a game whose roles have run on the kit's runner in
+    the last seven days: the last 24 hours, each role's cap, and each of
+    those days (tools/runner/usage.py), with the schedule the team was made
+    for. None for a game with no such runs, which is every game on OpenBot.
+
+    A game's shared folder is named by its slug, and its repo folder is not.
+    The team.json that names this repo says which shared folder is its."""
+    try:
+        import usage
+        cfg = kit_config.load()
+        mine = os.path.normcase(str(Path(game["repo"]).resolve()))
+        teams = sorted(cfg["shared_dir"].glob("*/team/team.json"))
+    except Exception:
+        return None
+    for team_path in teams:  # one team file that cannot be used hides no other game's runs
+        try:
+            team = read_json(team_path)
+            if (not isinstance(team, dict) or not isinstance(team.get("repo"), str) or not team["repo"]
+                    or os.path.normcase(str(Path(team["repo"]).resolve())) != mine):
+                continue
+            roles = usage.summary(team_path.parent.parent / "workspaces", cfg)
+            if any(day["runs"] for role in roles.values() for day in role["days"]):
+                return {"roles": roles, "schedule": str(team.get("schedule") or "active")}
+        except Exception:
+            continue
+    return None
 
 
 def tell_soon(game, slug):
