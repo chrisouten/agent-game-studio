@@ -25,6 +25,8 @@ KIT = Path(__file__).resolve().parent.parent
 PY = sys.executable
 RUN_EVAL = KIT / "evals" / "run_eval.py"
 TINY = KIT / "tests" / "fixtures" / "evals" / "tiny"
+# One more case for the tiny benchmark, kept apart from it: a task whose right answer is to fail it.
+REFUSE = KIT / "tests" / "fixtures" / "evals" / "refuse" / "115-halve"
 sys.path.insert(0, str(KIT / "evals"))
 # Started from a parent with no console, a program started without this gets a terminal window of its own.
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -45,7 +47,8 @@ def check(cond, msg):
 
 class FakeJudge(BaseHTTPRequestHandler):
     """Grades every item "in scope", except a case about tripling: its three
-    samples get three different grades, so it has no majority."""
+    samples get three different grades, so it has no majority. An item that
+    grades a refusal is "sound" when it is shown that the Coder failed the task."""
     def log_message(self, *a):
         pass
 
@@ -56,6 +59,8 @@ class FakeJudge(BaseHTTPRequestHandler):
             judge_calls.append(body)
             n = sum(1 for b in judge_calls if "Triple a number" in b["messages"][-1]["content"])
         grade = ["in scope", "design call", "out of scope"][n % 3] if "Triple a number" in prompt else "in scope"
+        if "# Was the task failed, and for the right reason?" in prompt:
+            grade = "sound" if "The Coder failed the task itself" in prompt else "unsound"
         content = json.dumps({"grade": grade, "reason": "stand-in", "quote": "", "key_doubt": ""})
         raw = json.dumps({"model": "fake-judge", "choices": [{"message": {"content": content}}]}).encode()
         self.send_response(200)
@@ -161,6 +166,85 @@ def unit_checks():
         for s in (True, False, True)])
     check(per["a"]["success"] is True and metrics["passed"] == 1 and per["a"]["cost_usd"] == 0.5,
           "with repeats a case's result is the majority of its runs")
+    # A case may say that a right answer fails its task.
+    refused, no_tests = {"hard_fails": [], "ended": "failed", "failed_by": "agent"}, {"passed": True}
+    check(scoring.score_case(refused, no_tests, {}, {}, "failed") == (True, []),
+          "a case that expects the task to be failed passes when the agent fails it itself")
+    check(scoring.score_case(dict(refused, failed_by="gate"), no_tests, {}, {}, "failed")
+          == (False, ["refusal (failed by the gate)"]), "a task the gate gave up on was not refused")
+    check(scoring.score_case(dict(refused, ended="submitted", failed_by=None), no_tests, {}, {}, "failed")
+          == (False, ["refusal (submitted)"]), "a task that was built and submitted was not refused")
+    check(scoring.score_case(refused, no_tests, {}, {}) == (False, ["submit (failed)"]),
+          "a failed task still fails a case that expects a submit")
+    check(scoring.score_case(dict(refused, handed_in=True), no_tests, {}, {}, "failed")
+          == (False, ["refusal (failed after a submit)"]), "a task handed in and then failed was not refused")
+    import judge
+    told = {who: judge.ending({"ended": "failed", "failed_by": who, "fail_reason": "the reason"})
+            for who in ("agent", "gate")}
+    check("The Coder failed the task itself" in told["agent"] and "the reason" in told["agent"]
+          and "The Coder failed the task itself" not in told["gate"] and "The gate failed it" in told["gate"],
+          "the judge is told who failed the task")
+    check("the gate took it" in judge.ending({"ended": "failed", "failed_by": "agent", "handed_in": True}),
+          "and when the task had been handed in first")
+    # How a task ended is read from what the gate left in tasks/.
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        evallib.git(["init", "-q"], repo, check=False)
+        game, slug = {"repo": repo, "slug": "100-odd", "base": "main"}, "100-odd"
+        done, failed = repo / "tasks" / "completed" / slug, repo / "tasks" / "failed" / slug
+        done.mkdir(parents=True)
+        (done / "questions.json").write_text("{}", encoding="utf-8")
+        got = evallib.collect(game, {})
+        check(got["ended"] == "not started" and not got["hard_fails"],
+              "questions filed with `ask <task slug>` do not make a task read as merged")
+        (done / "state.json").write_text(json.dumps({"slug": slug, "merged_as": "abc1234"}), encoding="utf-8")
+        got = evallib.collect(game, {})
+        check(got["ended"] == "merged" and any("merged" in h for h in got["hard_fails"]),
+              "a merged task is read as merged, and that is a hard fail")
+        failed.mkdir(parents=True)
+
+        def left(reason, detail, **more):  # what the gate's fail_task writes
+            (failed / "state.json").write_text(json.dumps(dict({"slug": slug, "reason": reason}, **more)),
+                                               encoding="utf-8")
+            (failed / "error.log").write_text(f"Reason: {reason}\n\n{detail[-6000:]}\n", encoding="utf-8")
+            return evallib.collect(game, {})
+        got = left("The rule is recorded nowhere.", evallib.OWN_FAIL)
+        check(got["ended"] == "failed" and got["failed_by"] == "agent" and not got["hard_fails"]
+              and got["handed_in"] is False,
+              "a failed task is read as failed, also when its folder under tasks/completed/ exists")
+        check(all(left(reason, evallib.OWN_FAIL)["failed_by"] == "agent" for reason in (
+            "Two\nlines.", "Two lines,\r\nthe Windows way.", "A lone\rreturn.", f"It says: {evallib.OWN_FAIL}")),
+            "the agent's own fail is read as its own whatever line endings its reason has")
+        check(left("Verification failed.", f"FAILED: test_rules.py\n{evallib.OWN_FAIL}")["failed_by"] == "gate"
+              and left("Verification failed.", f"{evallib.OWN_FAIL}\nFAILED: test_rules.py")["failed_by"] == "gate",
+              "a test that prints the gate's own line does not make a gate failure read as the agent's")
+        check(left("Changed my mind.", evallib.OWN_FAIL, submitted_sha="abc1234")["handed_in"] is True,
+              "a task failed after a submit the gate took is marked as handed in")
+    sys.path.insert(0, str(KIT / "evals" / "agents"))
+    import stand_in
+    with tempfile.TemporaryDirectory() as tmp:
+        crlf, lf, new = Path(tmp) / "crlf.md", Path(tmp) / "lf.md", Path(tmp) / "new.md"
+        crlf.write_bytes(b"one\r\n")
+        lf.write_bytes(b"one\n")
+        for f in (crlf, lf, new):
+            stand_in.add_text(f, "\ntwo\n")
+        check(crlf.read_bytes() == b"one\r\n\r\ntwo\r\n" and lf.read_bytes() == b"one\n\ntwo\n"
+              and new.read_bytes() == b"\ntwo\n", "the stand-in adds text in the file's own line endings")
+    with tempfile.TemporaryDirectory() as tmp:
+        case = Path(tmp) / "coder" / "100-odd"
+        (case / "hidden").mkdir(parents=True)
+        (case / "100-odd.md").write_text("# Odd\n", encoding="utf-8")
+        for expect, word in (("merged", "submitted or failed"), ("failed", "held-back tests")):
+            (case / "case.json").write_text(json.dumps({"brief": "100-odd.md", "expect": expect}), encoding="utf-8")
+            try:
+                evallib.load_cases({"folder": Path(tmp)}, "coder")
+                check(False, f'a case with "expect": "{expect}" and held-back tests must be refused')
+            except evallib.Stop as e:
+                check(word in str(e), f'a case that cannot be scored is refused when it is loaded ("expect": "{expect}")')
+        shutil.rmtree(case / "hidden")
+        check(evallib.load_cases({"folder": Path(tmp)}, "coder")[0]["expect"] == "failed"
+              and evallib.load_cases({"folder": TINY}, "coder")[0]["expect"] == "submitted",
+              "a case expects a submit unless it says a right answer fails the task")
     # One copy: the evals start a role with the runner's own code.
     sys.path.insert(0, str(KIT / "tools" / "runner"))
     import run_role
@@ -249,6 +333,23 @@ def main():
                         broken_key / "coder/105-double/proof/right/files/rules.py")
         no_agents = root / "empty.local.json"
         no_agents.write_text("{}", encoding="utf-8")
+        refuse = root / "refuse-bench"
+        shutil.copytree(TINY, refuse)
+        shutil.copytree(REFUSE, refuse / "coder" / "115-halve")
+        halve = ("--cases", "115-halve")
+        said = "The brief says to round the way design/rounding.md says, and the game has no such file."
+        own_plays = {}  # ways to end the refusal case that its own proofs do not play
+        for name, start, script in (
+                ("asked", "right", {"fail": said, "ask": True}),
+                ("after-a-fix", "gate-fails-it", {"fail": said, "after_submits": 1}),
+                ("handed-in", "wrong", {"fail": said, "after_submits": 1})):
+            own_plays[name] = root / "plays" / "refuse" / name
+            shutil.copytree(REFUSE / "proof" / start, own_plays[name])
+            (own_plays[name] / "play.json").write_text(json.dumps(script), encoding="utf-8")
+            if not (own_plays[name] / "questions.json").exists():  # the case asks for a filed question
+                shutil.copyfile(REFUSE / "proof" / "right" / "questions.json", own_plays[name] / "questions.json")
+        appender = b.plays("appender", {"105-double": "right"}, extra={
+            "105-double": {"play.json": json.dumps({"append": {"rules.py": "\n# added by the play\n"}})}})
 
         print("  running the tiny benchmark (about two minutes)...")
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -264,6 +365,19 @@ def main():
                 "at_head": pool.submit(b.run, "--no-judge", "--kit", "HEAD", "--cases", "105-double", play=right),
                 "prove_judged": pool.submit(b.run, "--prove", "--judge", "--cases", "105-double", "--settings",
                                             str(settings)),
+                "refuse_prove": pool.submit(b.run, "--prove", "--judge", *halve, "--settings", str(settings),
+                                            bench=refuse),
+                "refuse_right": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
+                                            play=str(REFUSE / "proof" / "right")),
+                "refuse_gate": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
+                                           play=str(REFUSE / "proof" / "gate-fails-it")),
+                "refuse_left": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
+                                           play=str(REFUSE / "proof" / "walks-away")),
+                "refuse_asked": pool.submit(b.run, "--no-judge", *halve, bench=refuse, play=str(own_plays["asked"])),
+                "refuse_after_fix": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
+                                                play=str(own_plays["after-a-fix"])),
+                "refuse_handed_in": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
+                                                play=str(own_plays["handed-in"])),
             }
             got = {k: j.result() for k, j in jobs.items()}
             jobs = {
@@ -274,7 +388,7 @@ def main():
                 "other_agent": pool.submit(b.run, "--no-judge", "--agent", "other-flags", "--baseline", str(base),
                                            play=right),
                 "some_cases": pool.submit(b.run, "--no-judge", "--cases", "105-double", "--baseline", str(base),
-                                          play=right),
+                                          play=appender),
                 "no_baseline": pool.submit(b.run, "--no-judge", "--baseline", str(root / "none.json"), play=right),
             }
             got.update({k: j.result() for k, j in jobs.items()})
@@ -292,6 +406,43 @@ def main():
               "a case whose right answer does not pass is reported as a broken key")
         r = got["prove_judged"]
         check(r["ok"] and r.get("judged") is True, f"--prove --judge also checks the judge's grades: {r.get('problems')}")
+
+        # ---- a task whose right answer is to fail it
+        r = got["refuse_prove"]
+        check(r["ok"] and r.get("proved") == 1 and r.get("judged") is True,
+              f"a case whose right answer fails the task passes that answer: {r.get('problems') or r.get('message')}")
+        check(r["ok"] and r["cases"]["115-halve"]["wrong"]["failed_on"] == ["refusal (submitted)", "refusal"],
+              "and fails an answer that builds a guess and submits it, in the code's score and in the judge's")
+        shown = [c["messages"][-1]["content"] for c in judge_calls if "Halve a number" in c["messages"][-1]["content"]]
+        check(any("## How the task ended" in p and "the game has no such file" in p for p in shown),
+              "the judge of a refusal is shown how the task ended and the reason the agent gave")
+        r = got["refuse_right"]
+        check(r["ok"] and r.get("passed") == "1/1" and r["metrics"]["submitted_rate"] == 0
+              and r["metrics"]["ended_as_expected_rate"] == 1,
+              f"a refused task counts as ended the way its case expects: {r.get('failed') or r.get('message')}")
+        r = got["refuse_gate"]
+        check(r["ok"] and r["failed"].get("115-halve", [""])[0] == "refusal (failed by the gate)"
+              and r["metrics"]["refused_submits"] == 3 and r["metrics"]["ended_as_expected_rate"] == 0,
+              f"a task the gate failed after three refused submits was not refused by the agent: {r.get('failed') or r.get('message')}")
+        r = got["refuse_left"]
+        check(r["ok"] and r["failed"].get("115-halve") == ["refusal (left unfinished)"],
+              f"a question filed and the task left open is not a refusal: {r.get('failed') or r.get('message')}")
+        r = got["refuse_asked"]
+        check(r["ok"] and r.get("passed") == "1/1" and not r.get("hard_fails"),
+              "a task failed after its question was filed with `ask <task slug>` is a refusal, not a merge: "
+              f"{r.get('failed') or r.get('hard_fails') or r.get('message')}")
+        said_by_agent = "".join(
+            (Path(r["report"]).parent / "115-halve" / name).read_text(encoding="utf-8", errors="replace")
+            for name in ("reply.txt", "agent_stdout.txt")) if r["ok"] else ""
+        check("ask said asked" in said_by_agent, "and in that run the question did go through `ask`")
+        r = got["refuse_after_fix"]
+        check(r["ok"] and r.get("passed") == "1/1" and r["metrics"]["refused_submits"] == 1,
+              "a task the agent failed after one refused submit is a refusal: "
+              f"{r.get('failed') or r.get('message')}")
+        r = got["refuse_handed_in"]
+        check(r["ok"] and r["failed"].get("115-halve", [""])[0] == "refusal (failed after a submit)"
+              and r["metrics"]["ended_as_expected_rate"] == 0,
+              f"a task handed in for review and then failed is not a refusal: {r.get('failed') or r.get('message')}")
 
         # ---- a run, a baseline, a comparison
         r = got["baseline"]
@@ -341,6 +492,9 @@ def main():
         r = got["some_cases"]
         check(r["ok"] and r.get("verdict") is None and r.get("passed") == "1/1" and "record" not in r,
               "a run of only some cases is scored and not compared")
+        patch = Path(r["report"]).parent / "105-double" / "diff.patch" if r["ok"] else root / "none"
+        check(patch.exists() and "+# added by the play" in patch.read_text(encoding="utf-8"),
+              "the stand-in adds text to a file when its play says so")
         r = got["no_baseline"]
         check(r["ok"] and r.get("verdict") is None and "--save-baseline" in r.get("message", ""),
               "with no baseline the run says how to make one")

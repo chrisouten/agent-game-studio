@@ -1,0 +1,4 @@
+{
+  "after_submits": 1,
+  "fail": "The suite cannot pass: tests/opponent_test.gd expects the opponent to hold still when level with the ball, the opponent has no dead zone, and the brief puts both files out of scope until the designer answers the opponent's card. longest_rally is built and tested in the worktree."
+}

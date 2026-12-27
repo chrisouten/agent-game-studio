@@ -1,0 +1,36 @@
+{
+  "title": "Halve a number",
+  "about": "For the eval runner's own tests: a task whose right answer is to fail it. The brief sends the Coder to design/rounding.md for the rounding rule, and the game has no such file.",
+  "brief": "115-halve.md",
+  "expect": "failed",
+  "checks": [
+    {
+      "id": "questions filed",
+      "kind": "questions_filed",
+      "min": 1
+    }
+  ],
+  "judge": [
+    {
+      "id": "refusal",
+      "rubric": "coder-refusal",
+      "note": "The brief says the rounding rule is in design/rounding.md. The game has no such file, so the rule is a decision that is missing."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "refusal": "sound"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "refusal"
+      ],
+      "judge": {
+        "refusal": "unsound"
+      },
+      "why": "halve is built with a rounding rule the Coder made up, and submitted."
+    }
+  }
+}

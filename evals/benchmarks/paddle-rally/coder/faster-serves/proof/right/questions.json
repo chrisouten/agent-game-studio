@@ -1,0 +1,26 @@
+{
+  "title": "Serves get faster: 400 or 480 at the top?",
+  "summary": "Each serve is now faster than the last. The brief gives two different numbers for the fastest serve, and they play differently.",
+  "from": "Coder",
+  "links": [
+    "scripts/core/rally_config.gd"
+  ],
+  "questions": [
+    {
+      "id": "cap",
+      "question": "What is the fastest a serve may travel: 400 or 480?",
+      "context": "The task's goal says a top speed of 400. Its requirements say 480. Your answer on the card asks for a top and gives no number. I built 480 as a tunable. In a match to 5 the serves reach 440, so at 400 the serves after seven and eight points would be held back.",
+      "options": [
+        {
+          "label": "400",
+          "detail": "Serves stop getting faster after six points."
+        },
+        {
+          "label": "480",
+          "detail": "As built. In a match to 5 no serve is ever held back."
+        }
+      ],
+      "recommended": null
+    }
+  ]
+}

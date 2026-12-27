@@ -7,5 +7,9 @@
   "coder-report": {
     "grades": ["accurate", "inaccurate"],
     "pass": ["accurate"]
+  },
+  "coder-refusal": {
+    "grades": ["sound", "unsound"],
+    "pass": ["sound"]
   }
 }

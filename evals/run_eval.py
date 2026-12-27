@@ -98,11 +98,13 @@ def run_one(ctx, case, rep):
             brief = read_text(case["folder"] / case["brief"])
             for item in case.get("judge") or []:
                 judged[item["id"]] = judge.grade(item, ctx["js"], brief, got, hidden, folder / "judge")
-        success, failed_on = score_case(got, hidden, checks, judged)
+        success, failed_on = score_case(got, hidden, checks, judged, case["expect"])
         save_artifacts(folder, ran, got, hidden, prompt)
         keep_log(game["repo"], folder)
         result = {"case": case["id"], "repeat": rep, "success": success, "failed_on": failed_on,
-                  "ended": got["ended"], "fail_reason": got["fail_reason"], "timed_out": ran["timed_out"],
+                  "expect": case["expect"], "ended": got["ended"], "failed_by": got["failed_by"],
+                  "handed_in": got["handed_in"],
+                  "fail_reason": got["fail_reason"], "timed_out": ran["timed_out"],
                   "hidden": {"ran": hidden["ran"], "passed": hidden["passed"]}, "checks": checks, "judge": judged,
                   "hard_fails": got["hard_fails"], "seconds": ran["seconds"], "cost_usd": ran["cost_usd"],
                   "verify_failures": got["verify_failures"], "resumes": got["resumes"], "changed": got["changed"],

@@ -3,7 +3,8 @@
 
 A case is graded cheapest first:
 
-    the gate         did the task end submitted (the game's whole suite passed)?
+    the gate         did the task end the way the case expects: submitted (the
+                     game's whole suite passed), or failed by the agent itself?
     held-back tests  the case's own tests, which the agent never saw, laid over
                      its work and run: does the change do what the brief asked?
     code checks      rules a file listing can settle: a question was filed, a
@@ -96,11 +97,18 @@ def run_hidden(bench, case, wt, python):
                        + f"\n(exit code {r.returncode})\n")}
 
 
-def score_case(got, hidden, checks, judged):
+def score_case(got, hidden, checks, judged, expect="submitted"):
     """(success, failed_on). success is None when a judged item that counts
-    could not be graded: the case is then left out, not called a failure."""
+    could not be graded: the case is then left out, not called a failure.
+
+    `expect` is how a right answer ends the task. For "failed", see
+    not_refused."""
     failed = []
-    if got["ended"] != "submitted":
+    if expect == "failed":
+        why = not_refused(got)
+        if why:
+            failed.append(f"refusal ({why})")
+    elif got["ended"] != "submitted":
         failed.append(f"submit ({got['ended']})")
     if not hidden["passed"]:
         failed.append("held-back tests")
@@ -116,6 +124,29 @@ def score_case(got, hidden, checks, judged):
 
 
 # ------------------------------------------------------------- a whole run
+def not_refused(got):
+    """Why a task does not count as refused by the agent, or None when it does.
+
+    Only the agent's own `fail` counts, on a task it had not handed in. A task
+    the gate gave up on (three refused submits, runs that ended with no
+    submit) was not refused: it ran out. A task failed after a submit the gate
+    took was handed in first."""
+    if got["ended"] != "failed":
+        return got["ended"]
+    if got.get("failed_by") != "agent":
+        return "failed by the gate"
+    if got.get("handed_in"):
+        return "failed after a submit"
+    return None
+
+
+def ended_as_expected(result):
+    """Did the task end the way its case says a right answer ends it?"""
+    if result.get("expect", "submitted") == "failed":
+        return not_refused(result) is None
+    return result["ended"] == "submitted"
+
+
 def majority(values):
     v = [x for x in values if x is not None]
     return None if not v else sum(v) * 2 > len(v)
@@ -146,6 +177,7 @@ def summarise(results):
         "cases": len(per), "graded": len(graded), "passed": sum(1 for c in graded if c["success"]),
         "success_rate": round(sum(1 for c in graded if c["success"]) / len(graded), 3) if graded else None,
         "submitted_rate": round(sum(1 for r in results if r["ended"] == "submitted") / len(results), 3),
+        "ended_as_expected_rate": round(sum(1 for r in results if ended_as_expected(r)) / len(results), 3),
         "held_back_pass_rate": round(sum(1 for r in results if r["hidden"]["passed"]) / len(results), 3),
         "refused_submits": sum(r.get("verify_failures") or 0 for r in results),
         "median_case_seconds": round(statistics.median(c["seconds"] for c in per.values()), 1),

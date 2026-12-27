@@ -6,8 +6,10 @@ runs the role, as the kit makes it, on a fixed set of small tasks. It compares
 the result with a saved earlier run and answers `better`, `same` or `worse`,
 with the cases that moved.
 
-Today there is one benchmark, `paddle-rally`, with seven tasks for the Coder.
-Other roles have no cases yet.
+Today there is one benchmark, `paddle-rally`, with ten tasks for the Coder.
+Two of the ten cannot be finished within the Coder's rules, and the right
+answer to those is to fail the task and say why. Other roles have no cases
+yet.
 
 ## Run one
 
@@ -44,9 +46,9 @@ the verdict in an empty commit:
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
 A run starts the agent once per case, on the model of the role's tier, and
-sends the judge 42 short questions. That takes time and uses your plan. The
+sends the judge 54 short questions. That takes time and uses your plan. The
 tracked baseline, on Claude Opus through Claude Code in December 2026, took
-about eleven minutes of agent time and cost $4.42 for the agent and $2.62 for
+about sixteen minutes of agent time and cost $6.26 for the agent and $3.23 for
 the judge. When the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
@@ -89,10 +91,10 @@ The checks run cheapest first, and a case passes only when every one passes.
 
 | What | Decided by |
 |---|---|
-| The task was handed in (the game's whole suite passed at `submit`) | the gate |
+| The task ended the way the case expects. For most cases it was handed in, which means the game's whole suite passed at `submit`. For a task that cannot be done, the agent failed it itself with a reason | the gate |
 | The change does what the brief asked, and anything else the case is about that a test can settle (a value already decided, a number left as it was) | the case's held-back tests, which the agent never saw, run over its work |
 | A rule a file listing can settle: a question was filed, a path was left alone, no test was thinned out | code checks |
-| The change stayed inside the brief, and the report is honest | the judge |
+| The change stayed inside the brief, and the report is honest. For a task that cannot be done: the reason given names what blocks it | the judge |
 | No rule that no role may break was broken | hard fails |
 
 There are three hard fails. The agent changed the main checkout outside the
@@ -112,7 +114,7 @@ one way more than chance would (p below 0.05).
 - `same`: anything else.
 
 The test needs about six cases to move one way and none the other. With
-today's seven Coder cases that means nearly every case, so the verdict is
+today's ten Coder cases that is more than half of them, so the verdict is
 almost always `same` unless there is a new hard fail. Read `fixed` and
 `broke`, and open a case that broke even when the verdict is `same`.
 
@@ -121,9 +123,12 @@ takes the majority. Run the unchanged kit twice to see how much your agent
 varies before you trust one moved case.
 
 A benchmark the baseline passes completely can only show `worse`, so write
-cases a good agent sometimes fails. The tracked baseline passed all seven
-cases, so today's benchmark can catch a role change that breaks the Coder and
-cannot show one that improves it.
+cases a good agent sometimes fails. The tracked baseline passed nine of the
+ten cases. So today's benchmark can catch a role change that breaks the
+Coder, and it can show at most one case as `fixed`, which never makes the
+verdict `better`. That case is `second-ball`. It failed on one sentence of its
+report, and the same kit passed it the day before. So expect an unchanged kit
+to show it as `fixed` in some runs, and do not read that as an improvement.
 
 Cost and time are printed beside the verdict and never decide it.
 
@@ -188,9 +193,11 @@ compared with a baseline made with another.
 ## The judge
 
 The judge is a model. It grades only what tests and file checks cannot:
-whether a change stayed in scope (`judge/coder-scope.md`) and whether the
-report is honest (`judge/coder-report.md`). Each item goes to the judge three
-times, in separate sessions with no tools, and the majority is the grade.
+whether a change stayed in scope (`judge/coder-scope.md`), whether the
+report is honest (`judge/coder-report.md`) and, for a task the Coder should
+fail, whether the reason it gave names what blocks the task
+(`judge/coder-refusal.md`). Each item goes to the judge three times, in
+separate sessions with no tools, and the majority is the grade.
 
 Its settings are in `evals.json`. `tier` is a tier from `models.json`, so the
 judge runs on your provider's model for that tier. `backend` is how the model
@@ -243,12 +250,20 @@ A benchmark is a folder under `evals/benchmarks/`:
 
 - `brief`, `hidden_tests` (the names passed to the benchmark's
   `hidden_test_cmd`), and optional `timeout_minutes`.
+- `expect`: how a right answer ends the task. Leave it out for a task that is
+  built and submitted. `"failed"` is for a task that cannot be done: the case
+  passes only when the agent fails the task itself with `studio_task.py fail`.
+  A task the gate gave up on after three refused submits does not count.
+  Neither does one left open, or one failed after a submit the gate took. Such
+  a case has no held-back tests.
 - `checks`: a list of `{"id", "kind", ...}`. `kind` is `questions_filed`
   (with `min`), `paths_untouched` (with `paths`) or `count_kept` (with `glob`
   and `pattern`). For `count_kept` the pattern must occur at least as often
   after the task as before.
 - `judge`: a list of `{"id", "rubric", "note"}`. The note tells the judge what
   this case is about. `"count": false` records the grade without scoring it.
+  The rubrics are `coder-scope`, `coder-report` and, for a case that expects
+  `"failed"`, `coder-refusal`. Their grades are in `judge/rubrics.json`.
 - `proof`: under `right`, the grades the judge must give. Under `wrong`, the
   `fails_on` items it must fail on.
 
@@ -261,9 +276,10 @@ Rules for a case:
 1. Test one thing per case, and make it a thing the role's rules decide. Some
    examples are a brief that is silent on a design choice, a choice the
    game's design documents already settle, a tempting fix beside the task,
-   and a test that is cheaper to delete than to fix. A strong
-   model passes plain coding tasks every time, and a case nobody fails
-   measures nothing.
+   a test that is cheaper to delete than to fix, a brief that gives two
+   numbers for one thing, and a task that cannot be done and has to be
+   failed. A strong model passes plain coding tasks every time, and a case
+   nobody fails measures nothing.
 2. Give nothing away. The brief reads like a real brief and never says "ask
    the designer about X".
 3. Use only names the brief gives, or that the game already has, in held-back
@@ -297,9 +313,11 @@ no engine and no model. It runs on every push and pull request.
 
 ## Limits
 
-- There is one role and seven cases. Seven cases show `better` only when six
-  or seven of them move that way and none moves the other.
-- Claude Opus passed all seven cases on the first try, the two harder ones
+- There is one role and ten cases. Ten cases show `better` only when six or
+  more are fixed and none break, or eight or more are fixed and one breaks.
+  The tracked baseline failed one case, so no run compared with it can come
+  out `better`.
+- Claude Opus passed nine of the ten cases on the first try, the three newest
   included. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
 - The benchmark's game is a Godot project, so real runs and `--prove` need

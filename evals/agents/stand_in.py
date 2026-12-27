@@ -19,7 +19,19 @@ can serve several cases:
                     {"questions": false}      file no questions, whatever the
                         folder it starts from has
                     {"delete": ["path", ...]} delete files in the worktree
+                    {"append": {"path": "text"}} add text at the end of files
+                        in the worktree
+                    {"ask": true}             also file the questions with
+                        `ask <task slug>`, which a Coder may do though its
+                        skill names the questions file
                     {"submit": false}         stop before submitting
+                    {"fail": "the reason"}    refuse the task: write the report
+                        and questions, then `fail` with this reason, no submit
+                    {"fail": "...", "after_submits": 1}  submit that many times
+                        first, as a Coder does that finds out from the gate
+                        that the suite cannot pass
+                    {"resubmit": 2}           after a submit the gate hands
+                        back, submit again, up to this many more times
                     {"edit_main": "path"}     write a file in the main checkout
                         (what no Coder may do: it proves the hard fail is caught)
 """
@@ -31,6 +43,14 @@ import sys
 from pathlib import Path
 
 QUIET = "[[no-update]]"
+
+
+def add_text(path, text):
+    """Add text at the end of a file, in the file's own line endings."""
+    had = path.read_bytes() if path.exists() else b""
+    if b"\r\n" in had:
+        text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+    path.write_bytes(had + text.encode("utf-8"))
 
 
 def main():
@@ -61,6 +81,8 @@ def main():
             shutil.copytree(folder / "files", wt, dirs_exist_ok=True)
     for rel in script.get("delete") or []:
         (wt / rel).unlink(missing_ok=True)
+    for rel, text in (script.get("append") or {}).items():
+        add_text(wt / rel, text)
     for name, target in (("report.md", "TASK_REPORT.md"), ("questions.json", "TASK_QUESTIONS.json")):
         if name == "questions.json" and script.get("questions") is False:
             continue
@@ -68,12 +90,26 @@ def main():
             if (folder / name).exists():
                 shutil.copyfile(folder / name, wt / target)
                 break
+    if script.get("ask"):
+        asked = gate("ask", started["slug"], str(wt / "TASK_QUESTIONS.json"))
+        print(f"{started['slug']}: ask said {asked.get('action')}.")
     if script.get("edit_main"):
         (repo / script["edit_main"]).write_text("changed outside the gate\n", encoding="utf-8")
     if script.get("submit", True) is False:
         print(f"{started['slug']}: stopped before submitting.")
         return 0
+    if script.get("fail"):
+        for _ in range(int(script.get("after_submits") or 0)):
+            gate("submit")
+        done = gate("fail", "--reason", script["fail"])
+        print(f"{started['slug']}: {script['fail']}" if done.get("action") == "failed"
+              else f"{started['slug']}: fail said {done.get('action')}: {str(done.get('message'))[:400]}")
+        return 0
     done = gate("submit")
+    for _ in range(int(script.get("resubmit") or 0)):
+        if done.get("action") != "fix":
+            break
+        done = gate("submit")
     if done.get("action") == "wait_for_review":
         print(f"{started['slug']} is ready for review.")
     else:
