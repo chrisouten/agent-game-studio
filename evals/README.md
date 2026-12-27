@@ -126,7 +126,9 @@ A benchmark the baseline passes completely can only show `worse`, so write
 cases a good agent sometimes fails. The tracked baseline passed nine of the
 ten cases. So today's benchmark can catch a role change that breaks the
 Coder, and it can show at most one case as `fixed`, which never makes the
-verdict `better`.
+verdict `better`. That case is `second-ball`. It failed on one sentence of its
+report, and the same kit passed it the day before. So expect an unchanged kit
+to show it as `fixed` in some runs, and do not read that as an improvement.
 
 Cost and time are printed beside the verdict and never decide it.
 
@@ -313,6 +315,8 @@ no engine and no model. It runs on every push and pull request.
 
 - There is one role and ten cases. Ten cases show `better` only when six or
   more are fixed and none break, or eight or more are fixed and one breaks.
+  The tracked baseline failed one case, so no run compared with it can come
+  out `better`.
 - Claude Opus passed nine of the ten cases on the first try, the three newest
   included. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.

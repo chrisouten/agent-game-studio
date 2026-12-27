@@ -973,8 +973,9 @@ request. `AGENTS.md` says, under "Role files and skills", which change
 needs no run.
 
 Only the Coder has cases so far. Ten cases show `better` only when six or
-more are fixed and none break, or eight or more are fixed and one breaks. So
-read which cases moved.
+more are fixed and none break, or eight or more are fixed and one breaks. The
+tracked baseline failed one case, so a run compared with it cannot come out
+`better`. Read which cases moved.
 
 ## The old name
 
