@@ -48,7 +48,7 @@ the verdict in an empty commit:
 A run starts the agent once per case, on the model of the role's tier, and
 sends the judge 54 short questions. That takes time and uses your plan. The
 tracked baseline, on Claude Opus through Claude Code in December 2026, took
-about eleven minutes of agent time and cost $4.42 for the agent and $2.62 for
+about sixteen minutes of agent time and cost $6.26 for the agent and $3.23 for
 the judge. When the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
@@ -123,9 +123,10 @@ takes the majority. Run the unchanged kit twice to see how much your agent
 varies before you trust one moved case.
 
 A benchmark the baseline passes completely can only show `worse`, so write
-cases a good agent sometimes fails. The tracked baseline passed all seven
-cases, so today's benchmark can catch a role change that breaks the Coder and
-cannot show one that improves it.
+cases a good agent sometimes fails. The tracked baseline passed nine of the
+ten cases. So today's benchmark can catch a role change that breaks the
+Coder, and it can show at most one case as `fixed`, which never makes the
+verdict `better`.
 
 Cost and time are printed beside the verdict and never decide it.
 
@@ -310,9 +311,9 @@ no engine and no model. It runs on every push and pull request.
 
 ## Limits
 
-- There is one role and seven cases. Seven cases show `better` only when six
-  or seven of them move that way and none moves the other.
-- Claude Opus passed all seven cases on the first try, the two harder ones
+- There is one role and ten cases. Ten cases show `better` only when six or
+  more are fixed and none break, or eight or more are fixed and one breaks.
+- Claude Opus passed nine of the ten cases on the first try, the three newest
   included. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
 - The benchmark's game is a Godot project, so real runs and `--prove` need
