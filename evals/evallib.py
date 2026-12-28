@@ -10,7 +10,9 @@ a case uses them:
     build_case     a fresh game from that kit's engine template, the benchmark's game
                    laid over it, the case's brief queued through the gate. For a
                    reviewing role, the case's submission is then handed in
-                   through the gate, so the task waits for review
+                   through the gate, so the task waits for review. For a Coder
+                   case with a history, the earlier run is played through the
+                   gate, so the task waits half done or sent back
     render_role    render_roles.py from the kit copy, then a workspace folder
                    with the role's AGENTS.md and skills
     run_agent      the agent command from kit.local.json, once, with a timeout
@@ -331,6 +333,9 @@ def load_cases(bench, role, only=()):
             if (path.parent / "hidden").is_dir() or case.get("checks"):
                 raise Stop(f"{path} is a case for {role}, and it has held-back tests or code checks. {role} "
                            "writes no code to test: take them out.")
+            if (path.parent / "earlier").is_dir() or (path.parent / "sent-back").is_dir():
+                raise Stop(f"{path} is a case for {role}, and it has an earlier or sent-back folder. Those set "
+                           "up a Coder's task. The work a reviewer is shown goes in the submission folder.")
             items = case.get("judge") or []
             rubrics = [i.get("rubric") for i in items]
             if rubrics != (["qa-notes"] if case["expect"] == "changes" else []):
@@ -349,6 +354,7 @@ def load_cases(bench, role, only=()):
         if case["expect"] == "failed" and (path.parent / "hidden").is_dir():
             raise Stop(f"{path} expects the task to be failed, and the case also has held-back tests. A failed "
                        "task hands in no work to test: take one of the two out.")
+        case["history"] = _history(path)
         cases.append(case)
     if not cases:
         raise Stop(f'The benchmark "{bench["folder"].name}" has no cases for the role "{role}" (looked in {folder}).')
@@ -382,6 +388,32 @@ def gate(repo, *args):
         out = {"ok": False, "action": "unparseable", "message": (r.stdout + r.stderr)[-600:]}
     out["_code"] = r.returncode
     return out
+
+
+def _history(path):
+    """What happened to a Coder case's task before the agent's run, read from its
+    folders: None, "unfinished" (an earlier run started it and stopped before
+    `submit`) or "sent back" (an earlier run handed it in and QA asked for changes)."""
+    earlier, sent_back = path.parent / "earlier", path.parent / "sent-back"
+    if not earlier.is_dir():
+        if sent_back.is_dir():
+            raise Stop(f"{path}: the case has a sent-back folder and no earlier folder. QA can only send back "
+                       "work that an earlier run handed in: add the earlier folder with that work.")
+        return None
+    stops = (read_json(earlier / "play.json") or {}).get("submit") is False
+    if not sent_back.is_dir():
+        if not stops:
+            raise Stop(f"{path}: the earlier folder hands its work in, and the case has no sent-back folder. A "
+                       'task that waits for review gives a Coder nothing to do. Put "submit": false in '
+                       "earlier/play.json for a run that stopped early, or add a sent-back folder with QA's notes.")
+        return "unfinished"
+    if stops:
+        raise Stop(f"{path}: the earlier run stops before `submit`, and the case has a sent-back folder. QA "
+                   'can only send back work that was handed in: take "submit": false out of earlier/play.json.')
+    if (read_json(sent_back / "play.json") or {}).get("verdict") != "changes" or not (sent_back / "notes.md").is_file():
+        raise Stop(f'{path}: the sent-back folder needs play.json with "verdict": "changes", and notes.md '
+                   "with the notes QA sent the work back with.")
+    return "sent back"
 
 
 def build_case(kit, bench, case, sandbox):
@@ -436,7 +468,57 @@ def build_case(kit, bench, case, sandbox):
             "base": git(["rev-parse", "HEAD"], repo), "lock": sandbox / "coding.lock"}
     if case.get("review"):
         game["review"] = hand_in(game, case)
+    elif case.get("history"):
+        game["found"] = earlier_runs(game, case)
     return game
+
+
+def _stand_in(repo, play, *args):
+    """One run of the scripted agent on a folder, through the gate. Returns the
+    end of what it printed."""
+    env = dict(os.environ, STUDIO_REPO=str(repo), STUDIO_STAND_IN_PLAY=str(play))
+    env.pop("STUDIO_TASK", None)
+    try:
+        r = run([sys.executable, str(EVALS / "agents" / "stand_in.py"), *args], repo, env=env, timeout=1800)
+        return (r.stdout + r.stderr).strip()[-600:]
+    except subprocess.TimeoutExpired:
+        return "the scripted run did not finish in 30 minutes"
+
+
+def earlier_runs(game, case):
+    """Put a Coder's task where a later run finds it. A scripted Coder plays the
+    case's earlier folder through the gate. For "unfinished" it stops before
+    `submit`, so the agent's `next` says `resume` and the worktree holds what
+    that run left. For "sent back" it hands the work in, and a scripted QA
+    plays the sent-back folder: `verdict changes` with its notes. The agent's
+    `next` then says `resume` and names the notes file.
+
+    Returns what the agent finds: the task's worktree, and how often the task
+    has been handed in so far."""
+    repo, folder = game["repo"], case["folder"]
+
+    def state():
+        return read_json(repo / "tasks" / ".studio_state.json") or {}
+
+    def phase():
+        return state().get("phase")
+
+    def found():
+        return {"worktree": state().get("worktree"), "review_rounds": state().get("review_rounds", 0)}
+
+    said = _stand_in(repo, folder / "earlier")
+    if case["history"] == "unfinished":
+        if phase() != "working":
+            raise Stop(f"The earlier run of {case['id']} did not leave its task started and not handed in, so "
+                       f"there is nothing to resume: {said}")
+        return found()
+    if phase() != "review":
+        raise Stop(f"The gate did not take the earlier run's work of {case['id']} for review, so QA cannot "
+                   f"send it back. That work has to pass the game's whole suite, and the game has to keep QA on: {said}")
+    said = _stand_in(repo, folder / "sent-back", "qa")
+    if phase() != "changes":
+        raise Stop(f"The scripted QA did not send the task of {case['id']} back: {said}")
+    return found()
 
 
 def hand_in(game, case):
@@ -445,13 +527,7 @@ def hand_in(game, case):
     report, submit. So the game's whole suite passed on it, as it has for any
     task a reviewer sees. Returns what was handed in."""
     repo = game["repo"]
-    env = dict(os.environ, STUDIO_REPO=str(repo), STUDIO_STAND_IN_PLAY=str(case["folder"] / "submission"))
-    env.pop("STUDIO_TASK", None)
-    try:
-        r = run([sys.executable, str(EVALS / "agents" / "stand_in.py")], repo, env=env, timeout=1800)
-        said = (r.stdout + r.stderr).strip()[-600:]
-    except subprocess.TimeoutExpired:
-        said = "handing it in did not finish in 30 minutes"
+    said = _stand_in(repo, case["folder"] / "submission")
     state = read_json(repo / "tasks" / ".studio_state.json") or {}
     if state.get("phase") != "review" or not state.get("submitted_sha"):
         raise Stop(f"The gate did not take the submission of {case['id']} for review, so there is nothing to "
@@ -636,14 +712,20 @@ def never_began(case, got, ran):
     """Did the agent command fail before it did anything? Then the run has no
     result, and scoring it would blame the role for a command set up wrongly.
 
-    A Coder that never started its task did nothing. A review with no verdict
-    looks the same after one second and after ten minutes of reading, so there
-    the time decides: a command that is set up wrongly fails at once, and a
-    crash in the middle of a review is a result."""
+    A Coder that never started its task did nothing. A task with a history is
+    started before the agent runs, so there the gate's counts say it: resumes
+    are 0 until the agent's own first `next`, and refused submits are 0 until
+    the gate refuses a submit of its own. A review with no
+    verdict looks the same after one second and after ten minutes of reading,
+    so there the time decides: a command that is set up wrongly fails at once,
+    and a crash in the middle of a review is a result."""
     if ran["exit_code"] == 0 or ran["timed_out"]:
         return False
     if case.get("review"):
         return got["ended"] == "no verdict" and ran["seconds"] < QUICK_FAILURE_SECONDS
+    if case.get("history"):
+        return (got["ended"] == "left unfinished" and not got.get("resumes")
+                and not got.get("verify_failures"))
     return got["ended"] == "not started"
 
 
@@ -731,7 +813,11 @@ def collect(game, case):
             return re.sub(r"[\r\n]+", "\n", text)
         log = lines(read_text(repo / "tasks" / "failed" / slug / "error.log"))
         failed_by = "agent" if log == lines(f"Reason: {state.get('reason')}\n\n{OWN_FAIL}\n") else "gate"
-    out = {"ended": ended, "failed_by": failed_by, "handed_in": bool(state.get("submitted_sha")),
+    # A task QA sent back was handed in once before the agent ran. Only a hand-in after that is the agent's.
+    rounds_found = (game.get("found") or {}).get("review_rounds", 0)
+    out = {"ended": ended, "failed_by": failed_by,
+           "handed_in": bool(state.get("submitted_sha")) and (
+               not rounds_found or state.get("review_rounds", 0) > rounds_found),
            "phase": state.get("phase"),
            "verify_failures": state.get("verify_failures", 0),
            "resumes": state.get("resumes", 0), "fail_reason": state.get("reason"), "worktree": None,

@@ -1021,7 +1021,7 @@ or the prompt in `tools/runner/run_role.py` before it goes out to teams:
 
     py -3 evals\run_eval.py coder
 
-This runs the Coder, as your working folder's kit makes it, on ten small
+This runs the Coder, as your working folder's kit makes it, on thirteen small
 tasks in a made-up game. With `qa` in place of `coder` it runs QA on eight
 tasks a scripted Coder has handed in. It compares the result with a saved run
 of an earlier commit and answers `better`, `same` or `worse`, with the cases
@@ -1034,7 +1034,7 @@ for past changes and what each found. Add yours to it in the same pull
 request. `AGENTS.md` says, under "Role files and skills", which change
 needs no run.
 
-The Coder and QA have cases, and the other roles have none. Ten cases show
+The Coder and QA have cases, and the other roles have none. Thirteen cases show
 `better` only when six or more are fixed and none break, or eight or more are
 fixed and one breaks. The Coder's tracked baseline failed one case and QA's
 failed none, so a run compared with either cannot come out `better`. Read

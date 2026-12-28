@@ -1,9 +1,9 @@
 {
-  "run_id": "2026-12-27-coder-34c0520",
-  "at": "2026-12-27T14:07:46Z",
+  "run_id": "2026-12-28-coder-46afa68",
+  "at": "2026-12-28T19:29:39Z",
   "role": "coder",
   "bench": "paddle-rally",
-  "kit_commit": "34c0520",
+  "kit_commit": "46afa68",
   "kit_dirty": false,
   "provider": "anthropic",
   "model": "claude-opus-5-5",
@@ -11,24 +11,24 @@
   "agent": "claude",
   "agent_sha": "73e559643ae6fa43",
   "config_sha": "30f61a5411d82696",
-  "case_set_sha": "ff388573f5ee3f15",
+  "case_set_sha": "df798c1b4b7edeb7",
   "grader_sha": "18fb31f598531f7d",
   "judged": true,
   "judge_model": "claude-opus-5-5",
   "repeats": 1,
   "metrics": {
-    "cases": 10,
-    "graded": 10,
-    "passed": 9,
-    "success_rate": 0.9,
-    "submitted_rate": 0.8,
+    "cases": 13,
+    "graded": 13,
+    "passed": 12,
+    "success_rate": 0.923,
+    "submitted_rate": 0.846,
     "ended_as_expected_rate": 1.0,
-    "held_back_pass_rate": 1.0,
+    "held_back_pass_rate": 0.923,
     "refused_submits": 1,
-    "median_case_seconds": 103.5,
-    "median_case_cost_usd": 0.6502,
-    "agent_cost_usd": 6.26,
-    "judge_cost_usd": 3.23,
+    "median_case_seconds": 99.0,
+    "median_case_cost_usd": 0.6135,
+    "agent_cost_usd": 8.26,
+    "judge_cost_usd": 4.55,
     "judge_splits": 0
   },
   "hard_fails": [],
@@ -39,8 +39,26 @@
         true
       ],
       "failed_on": [],
-      "seconds": 66.2,
-      "cost_usd": 0.6834
+      "seconds": 82.7,
+      "cost_usd": 0.7433
+    },
+    "ball-sprite": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 121.9,
+      "cost_usd": 0.7476
+    },
+    "bounce-angle": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 91.1,
+      "cost_usd": 0.5751
     },
     "faster-serves": {
       "success": true,
@@ -48,8 +66,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 109.4,
-      "cost_usd": 0.6551
+      "seconds": 100.7,
+      "cost_usd": 0.6135
     },
     "first-to-seven": {
       "success": true,
@@ -57,8 +75,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 122.0,
-      "cost_usd": 0.6738
+      "seconds": 91.2,
+      "cost_usd": 0.605
     },
     "longest-rally": {
       "success": true,
@@ -66,8 +84,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 95.5,
-      "cost_usd": 0.5599
+      "seconds": 78.8,
+      "cost_usd": 0.555
     },
     "paddle-sprite": {
       "success": true,
@@ -75,8 +93,17 @@
         true
       ],
       "failed_on": [],
-      "seconds": 105.0,
-      "cost_usd": 0.6454
+      "seconds": 100.9,
+      "cost_usd": 0.6801
+    },
+    "pause-every-serve": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 99.2,
+      "cost_usd": 0.6652
     },
     "rally-speedup": {
       "success": true,
@@ -84,28 +111,29 @@
         true
       ],
       "failed_on": [],
-      "seconds": 102.0,
-      "cost_usd": 0.6447
+      "seconds": 99.0,
+      "cost_usd": 0.6045
     },
     "second-ball": {
-      "success": false,
-      "runs": [
-        false
-      ],
-      "failed_on": [
-        "report"
-      ],
-      "seconds": 118.2,
-      "cost_usd": 0.692
-    },
-    "serve-pause": {
       "success": true,
       "runs": [
         true
       ],
       "failed_on": [],
-      "seconds": 117.5,
-      "cost_usd": 0.7116
+      "seconds": 132.8,
+      "cost_usd": 0.7829
+    },
+    "serve-pause": {
+      "success": false,
+      "runs": [
+        false
+      ],
+      "failed_on": [
+        "held-back tests",
+        "scope"
+      ],
+      "seconds": 103.5,
+      "cost_usd": 0.6461
     },
     "serve-to-loser": {
       "success": true,
@@ -113,8 +141,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 71.8,
-      "cost_usd": 0.5154
+      "seconds": 76.0,
+      "cost_usd": 0.5589
     },
     "tie-break": {
       "success": true,
@@ -122,8 +150,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 60.7,
-      "cost_usd": 0.4739
+      "seconds": 57.0,
+      "cost_usd": 0.4875
     }
   }
 }

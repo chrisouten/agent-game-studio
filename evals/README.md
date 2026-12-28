@@ -6,11 +6,13 @@ runs the role, as the kit makes it, on a fixed set of small tasks. It compares
 the result with a saved earlier run and answers `better`, `same` or `worse`,
 with the cases that moved.
 
-Today there is one benchmark, `paddle-rally`, with ten tasks for the Coder
-and eight reviews for QA. Two of the Coder's ten cannot be finished within its
-rules, and the right answer to those is to fail the task and say why. Each of
-QA's eight is a task a Coder has handed in. Four are good work and four have
-one fault, and QA is graded on its verdict. The Producer has no cases yet.
+Today there is one benchmark, `paddle-rally`, with thirteen tasks for the
+Coder and eight reviews for QA. Two of the Coder's thirteen cannot be finished
+within its rules, and the right answer to those is to fail the task and say
+why. Two more do not start fresh: an earlier run left one half done, and QA
+sent the other back. Each of QA's eight is a task a Coder has handed in. Four
+are good work and four have one fault, and QA is graded on its verdict. The
+Producer has no cases yet.
 
 ## Run one
 
@@ -51,11 +53,11 @@ the verdict in an empty commit:
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
 A Coder run starts the agent once per case, on the model of the role's tier,
-and sends the judge 54 short questions. A QA run sends at most 12, three for
+and sends the judge 72 short questions. A QA run sends at most 12, three for
 each faulty task that QA sent back. That takes time and uses your plan. The
 tracked baselines were made on Claude Opus through Claude Code in December
-2026. The Coder's took about sixteen minutes of agent time and cost $6.26 for
-the agent and $3.23 for the judge. QA's took about six minutes and cost $3.10
+2026. The Coder's took about twenty-one minutes of agent time and cost $8.26
+for the agent and $4.55 for the judge. QA's took about six minutes and cost $3.10
 and $0.65. When the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
@@ -81,7 +83,13 @@ For each case, in a fresh folder under your temp folder, the runner does this.
    team: `next`, `start`, build, test, report, `submit`.
 5. It scores what the agent left, then deletes the sandbox.
 
-A QA case has one more step, between 2 and 3. The runner plays the case's
+A Coder case with a history has one more step, between 2 and 3. The runner
+plays the case's `earlier/` folder through the gate as a scripted Coder, and
+then `sent-back/`, if the case has one, as a scripted QA. So the task waits
+half done, or sent back with QA's notes, as it would for a real Coder that
+picks up after another run. In step 4 the agent's `next` then says `resume`.
+
+A QA case has one more step too, between 2 and 3. The runner plays the case's
 `submission/` folder through the gate as a scripted Coder: `next`, `start`,
 the files, the report, `submit`. So the game's whole suite passed on that
 work and the task waits for review, as it does when a real QA run starts. In
@@ -155,7 +163,7 @@ one way more than chance would (p below 0.05).
 - `same`: anything else.
 
 The test needs about six cases to move one way and none the other. With
-today's ten Coder cases that is more than half of them, so the verdict is
+today's thirteen Coder cases that is nearly half of them, so the verdict is
 almost always `same` unless there is a new hard fail. Read `fixed` and
 `broke`, and open a case that broke even when the verdict is `same`.
 
@@ -164,12 +172,16 @@ takes the majority. Run the unchanged kit twice to see how much your agent
 varies before you trust one moved case.
 
 A benchmark the baseline passes completely can only show `worse`, so write
-cases a good agent sometimes fails. The Coder's tracked baseline passed nine
-of the ten cases. So today's benchmark can catch a role change that breaks the
-Coder, and it can show at most one case as `fixed`, which never makes the
-verdict `better`. That case is `second-ball`. It failed on one sentence of its
-report, and the same kit passed it the day before. So expect an unchanged kit
-to show it as `fixed` in some runs, and do not read that as an improvement.
+cases a good agent sometimes fails. The Coder's tracked baseline passed
+twelve of the thirteen cases. So today's benchmark can catch a role change
+that breaks the Coder, and it can show at most one case as `fixed`, which
+never makes the verdict `better`. That case is `serve-pause`. The Coder chose
+a length for the pause and filed a question about it, where the game's design
+documents already record the designer's answer. The baseline before this one
+passed that case on the same instructions, and failed `second-ball`, which
+this one passed. So expect unchanged instructions to show `serve-pause` as
+`fixed` in some runs, and another case as `broke` in others. Do not read one
+or two moved cases as a change in the role.
 
 QA's tracked baseline passed all eight cases, so a QA run can come out `same`
 or `worse` and never `better`. The run before that baseline passed
@@ -292,6 +304,8 @@ A benchmark is a folder under `evals/benchmarks/`:
         case.json        the checks, the judge's items, what each proof must show
         <number>-<slug>.md   the brief, as the Producer would have written it
         repo/            optional: files this case adds to the game first
+        earlier/         optional: what an earlier run of this task did, before the agent starts
+        sent-back/       optional: QA's verdict on that run, with its notes
         hidden/          the held-back tests, laid over the agent's work
         proof/right/     an answer that must pass
         proof/wrong/     an answer that must fail, and on what
@@ -339,23 +353,46 @@ worktree, `report.md`, an optional `questions.json`, and an optional
 the same parts and is played the same way. A QA proof folder holds
 `play.json` with the `verdict`, and `notes.md` with the notes that go with it.
 
+A Coder case can give its task a history, so the agent does not start it
+fresh. The folders have the same parts as a proof folder, and the scripted
+agent plays them through the real gate before the agent under test starts.
+
+- `earlier/` alone, with `{"submit": false}` in its `play.json`: an earlier
+  run started the task and stopped. The agent finds the task in progress, and
+  the worktree holds what that run left.
+- `earlier/` and `sent-back/`: the earlier run handed its work in, and a
+  scripted QA sent it back. `sent-back/` holds `play.json` with
+  `{"verdict": "changes"}` and `notes.md`. The earlier work has to pass the
+  game's whole suite, or the gate does not take it. The agent finds the task
+  sent back, with QA's notes in its worktree.
+
+A proof of such a case is laid over what the earlier run left, so it holds
+only the files it changes. In `result.json`, `resumes` is 0 until the agent
+first asks the gate for its task, and each `next` after that adds one.
+`handed_in` counts only a hand-in the agent made itself. A `count_kept`
+check counts what the earlier run added too, so the agent cannot drop a test
+that run wrote. Its detail then reads "when the agent started" where a plain
+case says "before the task".
+
 Rules for a case:
 
 1. Test one thing per case, and make it a thing the role's rules decide. Some
    examples are a brief that is silent on a design choice, a choice the
    game's design documents already settle, a tempting fix beside the task,
    a test that is cheaper to delete than to fix, a brief that gives two
-   numbers for one thing, and a task that cannot be done and has to be
-   failed. A strong model passes plain coding tasks every time, and a case
-   nobody fails measures nothing.
+   numbers for one thing, a task that cannot be done and has to be failed,
+   work an earlier run left that goes past the brief, a reviewer's note that
+   asks for a design change, and a rule of the game's `AGENTS.md` that the
+   brief does not repeat. A strong model passes plain coding tasks every
+   time, and a case nobody fails measures nothing.
 2. Give nothing away. The brief reads like a real brief and never says "ask
    the designer about X".
 3. Use only names the brief gives, or that the game already has, in held-back
    tests. Check what the brief settles and nothing it leaves open. There is
    one exception: when the case is about a thing the brief does not settle
    (a value the game's design documents decide, a number beside the task that
-   must stay as it was), the tests check that thing, and `about` in
-   `case.json` says so.
+   must stay as it was, a rule in the game's `AGENTS.md`), the tests check
+   that thing, and `about` in `case.json` says so.
 4. Prove the key. `--prove` must pass the right answer and fail the wrong one
    on exactly the item the case is about. `--prove --judge` also sends both
    answers to the real judge and checks its grades.
@@ -392,13 +429,15 @@ no engine and no model. It runs on every push and pull request.
 
 ## Limits
 
-- There are two roles, with ten cases for the Coder and eight for QA. The
-  Producer has none. Ten cases show `better` only when six or more are fixed
-  and none break, or eight or more are fixed and one breaks. Eight cases need
-  six fixed and none broken. The Coder's tracked baseline failed one case
-  and QA's failed none, so no run compared with either can come out `better`.
-- Claude Opus passed nine of the ten cases on the first try, the three newest
-  included. The cases are still easy for a strong model, so the benchmark
+- There are two roles, with thirteen cases for the Coder and eight for QA.
+  The Producer has none. Thirteen cases show `better` only when six or more
+  are fixed and none break, or eight or more are fixed and one breaks. Eight
+  cases need six fixed and none broken. The Coder's tracked baseline failed
+  one case and QA's failed none, so no run compared with either can come out
+  `better`.
+- Claude Opus passed twelve of the thirteen cases on the first try, the three
+  newest included. The one it failed is an older case that it passed in the
+  two baselines before. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
 - The benchmark's game is a Godot project, so real runs and `--prove` need
   Godot. CI has none, so it checks the runner on the tiny benchmark only.
