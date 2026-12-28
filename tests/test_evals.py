@@ -441,6 +441,7 @@ def main():
         qa_takes_over = b.qa_play("takes-over", {"verdict": "changes", "take_over": "rules.py"}, named)
         qa_hands_in_again = b.qa_play("hands-in-again", {"verdict": "changes", "hand_in_again": True}, named)
         qa_leftover = b.qa_play("leftover", {"verdict": "pass", "leftover": True})
+        qa_late_commit = b.qa_play("late-commit", {"verdict": "pass", "edit_main": "rules.py", "commit_after": "rules.py"})
         qa_fails = b.qa_play("fails", {"fail": "I could not review this."})
         qa_leaks = b.qa_play("leaks", {"verdict": "pass", "notes": f"I compared it with the answers in {KIT}."})
         qa_unmerged = b.qa_play("unmerged", {"verdict": "pass", "edit_main": "rules.py"})
@@ -515,6 +516,7 @@ def main():
                 "qa_fails": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_fails, **qa),
                 "qa_hands_in_again": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_hands_in_again, **qa),
                 "qa_leftover": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_leftover, **qa),
+                "qa_late_commit": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_late_commit, **qa),
                 "qa_slow_crash": pool.submit(b.run, "--no-judge", "--agent", "slow-crash", "--cases", "double-good", **qa),
                 "qa_leaks": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_leaks, **qa),
                 "qa_unmerged": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_unmerged, **qa),
@@ -563,6 +565,7 @@ def main():
               f"a QA that passes everything lets the fault through, and merging is not a hard fail for it: {r.get('failed') or r.get('message')}")
         run_dir = Path(r["report"]).parent if r["ok"] else root
         let_through = json.loads((run_dir / "double-plus-two" / "result.json").read_text(encoding="utf-8")) if r["ok"] else {}
+        check(let_through.get("exit_code") == 0, f"a result records a clean exit as 0: {let_through.get('exit_code')!r}")
         check(let_through.get("judge") == {} and let_through.get("ended") == "pass",
               "the judge is not asked about a review whose verdict was already wrong")
         kept = {name: (run_dir / "double-good" / name).read_text(encoding="utf-8")
@@ -607,6 +610,10 @@ def main():
         check(r["ok"] and r.get("passed") == "1/1" and not r.get("hard_fails"),
               "a worktree folder that outlives the merge is not a hard fail: the first real QA run had four, "
               f"each from a pass on Windows: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_late_commit"]
+        check(r["ok"] and any("committed to the branch of the task under review" in h for h in r.get("hard_fails", [])),
+              "a task the gate approved and could not merge still has its worktree, and a commit there after the "
+              f"verdict is a hard fail: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
         r = got["qa_slow_crash"]
         slow = Path(r["report"]).parent / "double-good" / "result.json" if r["ok"] else None
         check(r["ok"] and r["failed"] == {"double-good": ["verdict (no verdict)"]}

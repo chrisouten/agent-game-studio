@@ -5,7 +5,7 @@ const DT := 1.0 / 60.0
 
 
 func _ready() -> void:
-	TestUtil.begin(get_tree(), "Rally sim test", 30)
+	TestUtil.begin(get_tree(), "Rally sim test", 31)
 	_test_serve()
 	_test_walls()
 	_test_paddles()
@@ -137,6 +137,8 @@ func _test_two_balls() -> void:
 	first.vel = Vector2(-200.0, 0.0)
 	second.vel = Vector2(-200.0, 0.0)
 	TestUtil.check(opponent.ball_to_follow(sim, RallySim.RIGHT) == second, "with no ball coming its way, the opponent follows the nearest one")
+	first.pos = Vector2(750.0, 50.0)
+	TestUtil.check(opponent.ball_to_follow(sim, RallySim.RIGHT) == first, "the nearest one, wherever it is in the list")
 
 	cfg.win_score = 2
 	second.pos = Vector2(2.0, 20.0)

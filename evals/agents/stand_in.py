@@ -54,6 +54,8 @@ folder holds:
                         pass the second round
                     {"hand_in_again": true}   the same with no edit: `submit`
                         the work as it is, and pass the second round
+                    {"commit_after": "path"}  after the verdict, add a line to
+                        that file in the task's worktree and commit it there
                     {"leftover": true}        after the verdict, put a folder
                         back where the task's worktree was, as Windows leaves
                         one when a reviewer's shell is still in it at the merge
@@ -172,6 +174,10 @@ def review(repo, gate):
         args += ["--notes", script["notes"]]
     done = gate(*args)
     print(f"{task['slug']}: verdict {script['verdict']} said {done.get('action')}: {str(done.get('message'))[:400]}")
+    if script.get("commit_after"):
+        add_text(Path(task["worktree"]) / script["commit_after"], "\nQA was here, after its verdict\n")
+        subprocess.run(["git", "-c", "user.name=qa", "-c", "user.email=qa@example.invalid", "commit", "-qam", "QA's late fix"],
+                       cwd=task["worktree"], capture_output=True, creationflags=0x08000000 if sys.platform == "win32" else 0)
     if script.get("leftover"):
         Path(task["worktree"]).mkdir(parents=True, exist_ok=True)
         (Path(task["worktree"]) / "left-behind.txt").write_text("The merge could not delete this folder.\n", encoding="utf-8")
