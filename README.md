@@ -294,6 +294,14 @@ What it enforces, in code:
   the message, then the record is archived to `tasks/completed/<slug>/`
   (brief, report, questions, QA verdict, diff stat), the worktree and branch
   are removed, `main` is pushed and the lock is freed.
+- **A worktree folder that is still in use.** Windows will not delete a
+  folder while a program is in it or has one of its files open, and QA's
+  shell is often in the worktree when it gives its verdict. The merge still
+  goes through and git lets go of the worktree. The folder stays, empty or
+  half deleted, with a line in `studio.log`. The next gate command that
+  finds it free deletes it. The gate deletes a folder this way only when
+  `tasks/completed/` records it as the worktree of a merged task and git no
+  longer has it as a worktree.
 - **A merge conflict or a dirty main checkout stops the merge** and leaves
   nothing half-done. A conflict goes back to the Coder. A dirty checkout
   keeps the approval until `finish` is run again.

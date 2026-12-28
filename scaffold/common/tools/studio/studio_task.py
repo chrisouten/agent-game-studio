@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -398,12 +399,19 @@ def task_timeout_minutes(cfg, meta):
 
 
 # ----------------------------------------------------------------------- worktree
+def worktree_root(cfg):
+    return (REPO / cfg.get("worktree_root", "../worktrees")).resolve()
+
+
 def make_worktree(cfg, slug):
-    root = (REPO / cfg.get("worktree_root", "../worktrees")).resolve()
+    root = worktree_root(cfg)
     root.mkdir(parents=True, exist_ok=True)
     branch = f"task/{slug}"
+    # Another name when the branch is taken, and when the folder is: one with
+    # files in it is what an earlier removal left behind (see remove_worktree),
+    # and git will not make a worktree there.
     if subprocess.run(["git", "rev-parse", "--verify", branch], cwd=str(REPO),
-                      capture_output=True, creationflags=NO_WINDOW).returncode == 0:
+                      capture_output=True, creationflags=NO_WINDOW).returncode == 0 or _has_files(root / slug):
         branch = f"task/{slug}-{int(time.time())}"
     wt = root / branch.split("/", 1)[1]
     git(["worktree", "add", str(wt), "-b", branch, base_branch(cfg)])
@@ -454,11 +462,96 @@ def run_worktree_init(cfg, wt):
     return ""
 
 
+def _has_files(folder):
+    try:
+        return any(folder.iterdir())
+    except OSError:
+        return False
+
+
+def _inside(path, folder):
+    return path == folder or folder in path.parents
+
+
+def _here():
+    """The folder this command was run from, or None when it is gone."""
+    try:
+        return Path.cwd().resolve()
+    except OSError:
+        return None
+
+
 def remove_worktree(wt):
+    """Windows will not delete a folder while a program is in it or has one of
+    its files open. The role that runs this command is often in the worktree
+    itself, and then so is this process. So step out first. That is not always
+    enough: the shell that started this command may still be there. Git then
+    forgets the worktree and leaves its folder, empty or half deleted. A failure
+    here never fails the command. What a merged task leaves is deleted by a
+    later command (clear_leftover_worktrees)."""
+    wt = Path(wt)
+    here = _here()
+    from_inside = bool(here) and _inside(here, wt.resolve())
+    if from_inside:
+        os.chdir(REPO)
     try:
         git(["worktree", "remove", "--force", str(wt)])
     except Exception as e:
-        log(f"WARN: could not remove worktree {wt}: {e}")
+        log(f"WARN: could not remove worktree {wt}: {e}"
+            + (" (this command was run from inside that folder)" if from_inside else ""))
+
+
+def registered_worktrees():
+    """The folders git has as worktrees of this repo."""
+    out = git(["-c", "core.quotepath=false", "worktree", "list", "--porcelain"])
+    return {Path(line[len("worktree "):]).resolve() for line in out.splitlines() if line.startswith("worktree ")}
+
+
+def merged_task_folder(folder):
+    """True when tasks/completed/ records a merged task that worked in this folder."""
+    for name in {folder.name, re.sub(r"-\d+$", "", folder.name)}:
+        try:
+            record = json.loads((COMPLETED / name / "state.json").read_text(encoding="utf-8"))
+            if record.get("merged_as") and Path(record["worktree"]).resolve() == folder:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _delete_anyway(func, path, _error):
+    try:
+        os.chmod(path, stat.S_IWRITE)  # a read-only file
+        func(path)
+    except OSError:
+        pass
+
+
+def clear_leftover_worktrees(cfg):
+    """Delete the folders remove_worktree could not. Only a folder that
+    tasks/completed/ records as the worktree of a merged task, and that git no
+    longer has as a worktree: everything in it is on the base branch already.
+    Anything else in the worktrees folder is left alone. A folder still in use
+    stays for the next command to try."""
+    try:
+        root = worktree_root(cfg)
+        if not root.is_dir():
+            return
+        here = _here()
+        # A link to a folder somewhere else is not followed: its own path matches no record.
+        left = [d for d in root.iterdir() if d.is_dir() and not d.is_symlink()
+                and merged_task_folder(d) and not (here and _inside(here, d))]  # never the folder this command runs from
+        if not left:
+            return
+        registered = registered_worktrees()
+        for folder in left:
+            if any(_inside(w, folder) for w in registered):
+                continue
+            shutil.rmtree(folder, **{"onexc" if sys.version_info >= (3, 12) else "onerror": _delete_anyway})
+            if not folder.exists():  # said once, and not on every command while it is in use
+                log(f"Removed the folder a merged task left behind: {folder}")
+    except Exception as e:  # tidying up must never stop a command
+        log(f"WARN: could not clear leftover worktree folders: {e!r}")
 
 
 def worktree_dirty(wt):
@@ -1719,6 +1812,8 @@ def main():
         if args.cmd in TURN_COMMANDS:
             take_turn(cfg, args.cmd)
         try:
+            if args.cmd in TURN_COMMANDS or not BUSY.exists():  # not beside a merge that is deleting its own worktree
+                clear_leftover_worktrees(cfg)
             out = handlers[args.cmd](cfg, args)
         finally:
             if args.cmd in TURN_COMMANDS:
