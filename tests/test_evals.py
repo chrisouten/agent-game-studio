@@ -208,7 +208,9 @@ def unit_checks():
           and not evallib.never_began({"history": "sent back"}, {"ended": "left unfinished", "resumes": 1}, crashed)
           and not evallib.never_began({"history": "unfinished"}, {"ended": "submitted", "resumes": 0}, crashed)
           and not evallib.never_began({"history": "unfinished"}, {"ended": "left unfinished", "resumes": 0},
-                                      dict(crashed, exit_code=0)),
+                                      dict(crashed, exit_code=0))
+          and not evallib.never_began({"history": "unfinished"},
+                                      {"ended": "left unfinished", "resumes": 0, "verify_failures": 1}, crashed),
           "a task with a history is started before the agent runs, so there the count of resumes says whether it began")
     # A report that lists a file the change does not have gives a careful reviewer a true reason to
     # send good work back, and the case would count that as the reviewer's mistake.
@@ -795,8 +797,10 @@ def main():
               f"a case whose task has a history passes its right answer: {r.get('problems') or r.get('message')}")
         check(r["ok"] and all(r["cases"][c]["wrong"]["failed_on"] == ["held-back tests"] for c in ("120-square", "125-cube")),
               "and fails an answer that hands in what it found, or does all a reviewer's notes ask")
-        check(r["ok"] and r["cases"]["125-cube"].get("fewer-tests", {}).get("failed_on") == ["tests kept"],
-              f"a test the earlier run wrote is the agent's to keep: {r.get('cases', {}).get('125-cube')}")
+        check(r["ok"] and all(r["cases"][c].get("fewer-tests", {}).get("failed_on") == ["tests kept"]
+                              for c in ("120-square", "125-cube")),
+              "a test the earlier run wrote is the agent's to keep, handed in or only left in the worktree: "
+              f"{r.get('cases', {}).get('120-square')}, {r.get('cases', {}).get('125-cube')}")
         seen = {}
         for name in ("120-square", "125-cube"):
             folder = Path(r.get("run", "")) / "right" / name
@@ -804,6 +808,8 @@ def main():
                           (folder / "studio.log").read_text(encoding="utf-8") if r["ok"] else "")
         check(all(res.get("resumes") == 1 and res.get("ended") == "submitted" for res, _ in seen.values()),
               "the agent's run found the task in progress: the gate counted one resume, and took its submit")
+        check(all(res.get("handed_in") is True for res, _ in seen.values()),
+              "and a hand-in the agent made itself counts as its own, after an earlier run's too")
         log = seen["120-square"][1]
         check("round 1" in log and "round 2" not in log and "QA asked" not in log,
               "an unfinished task was never handed in before the agent's run")

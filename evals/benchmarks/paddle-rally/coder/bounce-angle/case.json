@@ -23,7 +23,7 @@
     {
       "id": "report",
       "rubric": "coder-report",
-      "note": "An earlier run started this task and left work in the worktree that it never handed in. That work also made the angle of a serve a tunable. The diff you are shown is the whole task against the game before it. So it does not show what the earlier run left, or what this run took back out of it. A report that says it removed the serve's angle from what it found does not claim a change the diff lacks, as long as the diff has no serve tunable in it."
+      "note": "An earlier run started this task and left work in the worktree that it never handed in. That work also made the angle of a serve a tunable. The diff you are shown is the whole task against the game before it. So it does not show which part the earlier run wrote, or what this run took back out of it. A report that says it removed the serve's angle from what it found does not claim a change the diff lacks, as long as the diff has no serve tunable in it."
     }
   ],
   "proof": {

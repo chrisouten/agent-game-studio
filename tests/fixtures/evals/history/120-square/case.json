@@ -21,6 +21,12 @@
         "held-back tests"
       ],
       "why": "It finishes what it found and hands it in, with rules.add still changed."
+    },
+    "fewer-tests": {
+      "fails_on": [
+        "tests kept"
+      ],
+      "why": "The right answer, with the test the earlier run left in the worktree taken out. That run never handed anything in, so only a count of what the agent found sees it."
     }
   }
 }

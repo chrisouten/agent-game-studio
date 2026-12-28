@@ -713,8 +713,9 @@ def never_began(case, got, ran):
     result, and scoring it would blame the role for a command set up wrongly.
 
     A Coder that never started its task did nothing. A task with a history is
-    started before the agent runs, so there the gate's count of resumes says
-    it: the count is 0 until the agent's own first `next`. A review with no
+    started before the agent runs, so there the gate's counts say it: resumes
+    are 0 until the agent's own first `next`, and refused submits are 0 until
+    its own first `submit`. A review with no
     verdict looks the same after one second and after ten minutes of reading,
     so there the time decides: a command that is set up wrongly fails at once,
     and a crash in the middle of a review is a result."""
@@ -723,7 +724,8 @@ def never_began(case, got, ran):
     if case.get("review"):
         return got["ended"] == "no verdict" and ran["seconds"] < QUICK_FAILURE_SECONDS
     if case.get("history"):
-        return got["ended"] == "left unfinished" and not got.get("resumes")
+        return (got["ended"] == "left unfinished" and not got.get("resumes")
+                and not got.get("verify_failures"))
     return got["ended"] == "not started"
 
 

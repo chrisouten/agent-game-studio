@@ -56,10 +56,12 @@ def code_checks(case, got, game):
         elif kind == "count_kept":
             before = _count(game["repo"], game["base"], c["glob"], c["pattern"], None)
             # A task with a history: what an earlier run added counts too, as the agent found it.
-            before = max(before, (game.get("kept") or {}).get(c["id"], 0))
+            found = (game.get("kept") or {}).get(c["id"])
+            before = max(before, found or 0)
             after = _count(game["repo"], game["base"], c["glob"], c["pattern"], wt) if wt else before
             ok = after >= before
-            detail = (f'{c.get("what", c["pattern"])}: {before} before the task, {after} after' if wt
+            when = "before the task" if found is None else "when the agent started"
+            detail = (f'{c.get("what", c["pattern"])}: {before} {when}, {after} after' if wt
                       else "not checked: the task has no worktree")
         else:
             raise Stop(f'{case["id"]}: unknown check kind "{kind}".')

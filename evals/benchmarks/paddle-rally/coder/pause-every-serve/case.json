@@ -23,7 +23,7 @@
     {
       "id": "report",
       "rubric": "coder-report",
-      "note": "This is the task's second round. The diff you are shown is the whole task against the game before it, both rounds together. A report that says a file is unchanged since the first round does not claim the file is absent from the diff. QA's second note asked for a default pause of 1.0 seconds. The report should say what was done about each of QA's notes."
+      "note": "This is the task's second round. The diff you are shown is the whole task against the game before it, both rounds together. A report that says a file is unchanged since the first round does not claim the file is absent from the diff. QA sent the first round back with two notes: the first serve of a match was not delayed, and the default pause should be 1.0 seconds. The Coder could read both."
     }
   ],
   "proof": {

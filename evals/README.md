@@ -163,7 +163,7 @@ one way more than chance would (p below 0.05).
 - `same`: anything else.
 
 The test needs about six cases to move one way and none the other. With
-today's ten Coder cases that is more than half of them, so the verdict is
+today's thirteen Coder cases that is nearly half of them, so the verdict is
 almost always `same` unless there is a new hard fail. Read `fixed` and
 `broke`, and open a case that broke even when the verdict is `same`.
 
@@ -364,8 +364,8 @@ agent plays them through the real gate before the agent under test starts.
 
 A proof of such a case is laid over what the earlier run left, so it holds
 only the files it changes. In `result.json`, `resumes` is 0 until the agent
-first asks the gate for its task and 1 after that. `handed_in` counts only a
-hand-in the agent made itself. A `count_kept` check counts what the earlier
+first asks the gate for its task, and each `next` after that adds one.
+`handed_in` counts only a hand-in the agent made itself. A `count_kept` check counts what the earlier
 run added too, so the agent cannot drop a test that run wrote.
 
 Rules for a case:
