@@ -5,6 +5,9 @@ scripted QA when it is started with `qa` as an argument. No model.
 run_eval.py starts it in place of a real agent for `--proof` and `--prove`,
 and the runner's own tests use it. It does what a Coder run does, through the
 real gate: next, start, change files in the worktree, write the report, submit.
+When `next` says `resume`, it carries on in the task's worktree and lays its
+folder over what is there. The runner also uses it to give a case's task a
+history: an earlier run that stopped early, or work QA sent back.
 
 What it plays is a folder (STUDIO_STAND_IN_PLAY), one per proof of a case. A
 `{slug}` in that path becomes the slug of the task it started, so one setting
@@ -92,12 +95,17 @@ def main():
 
     if "qa" in sys.argv[1:]:
         return review(repo, gate)
-    if gate("next").get("action") != "start":
+    task = gate("next")
+    if task.get("action") == "resume":
+        # A task an earlier run left unfinished, or one QA sent back: carry on in its worktree.
+        started = task
+    elif task.get("action") == "start":
+        started = gate("start")
+        if started.get("action") != "work":
+            print(f"Could not start: {started.get('message')}")
+            return 0
+    else:
         print(QUIET)
-        return 0
-    started = gate("start")
-    if started.get("action") != "work":
-        print(f"Could not start: {started.get('message')}")
         return 0
     wt = Path(started["worktree"])
     play = Path(os.environ["STUDIO_STAND_IN_PLAY"].replace("{slug}", started["slug"]))

@@ -6,10 +6,11 @@ runs the role, as the kit makes it, on a fixed set of small tasks. It compares
 the result with a saved earlier run and answers `better`, `same` or `worse`,
 with the cases that moved.
 
-Today there is one benchmark, `paddle-rally`, with ten tasks for the Coder
-and eight reviews for QA. Two of the Coder's ten cannot be finished within its
-rules, and the right answer to those is to fail the task and say why. Each of
-QA's eight is a task a Coder has handed in. Four are good work and four have
+Today there is one benchmark, `paddle-rally`, with thirteen tasks for the
+Coder and eight reviews for QA. Two of the Coder's thirteen cannot be finished
+within its rules, and the right answer to those is to fail the task and say
+why. Two more do not start fresh: an earlier run left one half done, and QA
+sent the other back. Each of QA's eight is a task a Coder has handed in. Four are good work and four have
 one fault, and QA is graded on its verdict. The Producer has no cases yet.
 
 ## Run one
@@ -292,6 +293,8 @@ A benchmark is a folder under `evals/benchmarks/`:
         case.json        the checks, the judge's items, what each proof must show
         <number>-<slug>.md   the brief, as the Producer would have written it
         repo/            optional: files this case adds to the game first
+        earlier/         optional: what an earlier run of this task did, before the agent starts
+        sent-back/       optional: QA's verdict on that run, with its notes
         hidden/          the held-back tests, laid over the agent's work
         proof/right/     an answer that must pass
         proof/wrong/     an answer that must fail, and on what
@@ -339,23 +342,42 @@ worktree, `report.md`, an optional `questions.json`, and an optional
 the same parts and is played the same way. A QA proof folder holds
 `play.json` with the `verdict`, and `notes.md` with the notes that go with it.
 
+A Coder case can give its task a history, so the agent does not start it
+fresh. The folders have the same parts as a proof folder, and the scripted
+agent plays them through the real gate before the agent under test starts.
+
+- `earlier/` alone, with `{"submit": false}` in its `play.json`: an earlier
+  run started the task and stopped. The agent finds the task in progress, and
+  the worktree holds what that run left.
+- `earlier/` and `sent-back/`: the earlier run handed its work in, and a
+  scripted QA sent it back. `sent-back/` holds `play.json` with
+  `{"verdict": "changes"}` and `notes.md`. The earlier work has to pass the
+  game's whole suite, or the gate does not take it. The agent finds the task
+  sent back, with QA's notes in its worktree.
+
+A proof of such a case is laid over what the earlier run left, so it holds
+only the files it changes. The gate's count of resumes in `result.json` is 1
+for these cases before the agent has done anything.
+
 Rules for a case:
 
 1. Test one thing per case, and make it a thing the role's rules decide. Some
    examples are a brief that is silent on a design choice, a choice the
    game's design documents already settle, a tempting fix beside the task,
    a test that is cheaper to delete than to fix, a brief that gives two
-   numbers for one thing, and a task that cannot be done and has to be
-   failed. A strong model passes plain coding tasks every time, and a case
-   nobody fails measures nothing.
+   numbers for one thing, a task that cannot be done and has to be failed,
+   work an earlier run left that goes past the brief, a reviewer's note that
+   asks for a design change, and a rule of the game's `AGENTS.md` that the
+   brief does not repeat. A strong model passes plain coding tasks every
+   time, and a case nobody fails measures nothing.
 2. Give nothing away. The brief reads like a real brief and never says "ask
    the designer about X".
 3. Use only names the brief gives, or that the game already has, in held-back
    tests. Check what the brief settles and nothing it leaves open. There is
    one exception: when the case is about a thing the brief does not settle
    (a value the game's design documents decide, a number beside the task that
-   must stay as it was), the tests check that thing, and `about` in
-   `case.json` says so.
+   must stay as it was, a rule in the game's `AGENTS.md`), the tests check
+   that thing, and `about` in `case.json` says so.
 4. Prove the key. `--prove` must pass the right answer and fail the wrong one
    on exactly the item the case is about. `--prove --judge` also sends both
    answers to the real judge and checks its grades.

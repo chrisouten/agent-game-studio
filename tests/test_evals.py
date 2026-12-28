@@ -29,6 +29,8 @@ RUN_EVAL = KIT / "evals" / "run_eval.py"
 TINY = KIT / "tests" / "fixtures" / "evals" / "tiny"
 # One more case for the tiny benchmark, kept apart from it: a task whose right answer is to fail it.
 REFUSE = KIT / "tests" / "fixtures" / "evals" / "refuse" / "115-halve"
+# Two more, also kept apart: tasks with a history. An earlier run started one and stopped. QA sent the other back.
+HISTORY = KIT / "tests" / "fixtures" / "evals" / "history"
 sys.path.insert(0, str(KIT / "evals"))
 # Started from a parent with no console, a program started without this gets a terminal window of its own.
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -333,6 +335,45 @@ def unit_checks():
         check(evallib.load_cases({"folder": Path(tmp)}, "coder")[0]["expect"] == "failed"
               and evallib.load_cases({"folder": TINY}, "coder")[0]["expect"] == "submitted",
               "a case expects a submit unless it says a right answer fails the task")
+    with tempfile.TemporaryDirectory() as tmp:
+        case = Path(tmp) / "coder" / "100-odd"
+        case.mkdir(parents=True)
+        (case / "100-odd.md").write_text("# Odd\n", encoding="utf-8")
+        (case / "case.json").write_text(json.dumps({"brief": "100-odd.md"}), encoding="utf-8")
+
+        def history():
+            try:
+                return evallib.load_cases({"folder": Path(tmp)}, "coder")[0]["history"]
+            except evallib.Stop as e:
+                return f"refused: {e}"
+        check(history() is None, "a Coder case with no earlier folder starts its task fresh")
+        (case / "sent-back").mkdir()
+        check("no earlier folder" in history(), "a sent-back folder with no earlier run is refused")
+        (case / "earlier").mkdir()
+        check("refused" in history() and "notes.md" in history(), "a sent-back folder with nothing in it is refused")
+        (case / "sent-back" / "play.json").write_text('{"verdict": "changes"}', encoding="utf-8")
+        check("refused" in history() and "notes.md" in history(), "and so is one with a verdict and no notes")
+        (case / "sent-back" / "notes.md").write_text("Fix it.\n", encoding="utf-8")
+        check(history() == "sent back", "an earlier run that hands its work in, with QA's notes, is a task sent back")
+        (case / "sent-back" / "play.json").write_text('{"verdict": "pass"}', encoding="utf-8")
+        check("refused" in history(), "QA's scripted verdict on a task sent back can only be changes")
+        (case / "sent-back" / "play.json").write_text('{"verdict": "changes"}', encoding="utf-8")
+        (case / "earlier" / "play.json").write_text('{"submit": false}', encoding="utf-8")
+        check("stops before" in history(), "QA cannot send back a run that stopped before its submit")
+        shutil.rmtree(case / "sent-back")
+        check(history() == "unfinished", "an earlier run that stops before its submit leaves the task unfinished")
+        (case / "earlier" / "play.json").unlink()
+        check("nothing to do" in history(), "an earlier run that hands in, with nothing sent back, is refused")
+        review = Path(tmp) / "qa" / "odd-good"
+        (review / "submission").mkdir(parents=True)
+        (review / "earlier").mkdir()
+        (review / "100-odd.md").write_text("# Odd\n", encoding="utf-8")
+        (review / "case.json").write_text(json.dumps({"brief": "100-odd.md", "expect": "pass"}), encoding="utf-8")
+        try:
+            evallib.load_cases({"folder": Path(tmp)}, "qa")
+            check(False, "a QA case with an earlier folder must be refused")
+        except evallib.Stop as e:
+            check("earlier or sent-back folder" in str(e), "a QA case with an earlier folder is refused")
     # One copy: the evals start a role with the runner's own code.
     sys.path.insert(0, str(KIT / "tools" / "runner"))
     import run_role
@@ -425,6 +466,19 @@ def main():
         shutil.copytree(TINY, refuse)
         shutil.copytree(REFUSE, refuse / "coder" / "115-halve")
         halve = ("--cases", "115-halve")
+        history = root / "history-bench"
+        shutil.copytree(TINY, history)
+        for name in ("120-square", "125-cube"):
+            shutil.copytree(HISTORY / name, history / "coder" / name)
+        with_history = ("--cases", "120-square,125-cube")
+        # The earlier run's work does not pass the suite, so the gate never takes it for review.
+        red_earlier = root / "history-red"
+        shutil.copytree(history, red_earlier)
+        (red_earlier / "coder" / "125-cube" / "earlier" / "files" / "tests" / "test_rules.py").write_text(
+            "assert False\n", encoding="utf-8")
+        walks_off = root / "plays" / "walks-off"
+        walks_off.mkdir(parents=True)
+        (walks_off / "play.json").write_text(json.dumps({"submit": False}), encoding="utf-8")
         said = "The brief says to round the way design/rounding.md says, and the game has no such file."
         own_plays = {}  # ways to end the refusal case that its own proofs do not play
         for name, start, script in (
@@ -510,6 +564,10 @@ def main():
                                                 play=str(own_plays["after-a-fix"])),
                 "refuse_handed_in": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
                                                 play=str(own_plays["handed-in"])),
+                "history_prove": pool.submit(b.run, "--prove", *with_history, bench=history),
+                "history_red": pool.submit(b.run, "--prove", "--cases", "125-cube", bench=red_earlier),
+                "history_left": pool.submit(b.run, "--no-judge", "--cases", "125-cube", bench=history,
+                                            play=str(walks_off)),
                 "qa_prove": pool.submit(b.run, "--prove", **qa),
                 "qa_prove_judged": pool.submit(b.run, "--prove", "--judge", "--settings", str(settings), **qa),
                 "qa_passes": pool.submit(b.run, "--settings", str(settings), "--save-baseline", "--baseline",
@@ -715,6 +773,41 @@ def main():
         check(r["ok"] and r["failed"].get("115-halve", [""])[0] == "refusal (failed after a submit)"
               and r["metrics"]["ended_as_expected_rate"] == 0,
               f"a task handed in for review and then failed is not a refusal: {r.get('failed') or r.get('message')}")
+
+        # ---- a task with a history: left by an earlier run, or sent back by QA
+        r = got["history_prove"]
+        check(r["ok"] and r.get("proved") == 2 and not r.get("problems"),
+              f"a case whose task has a history passes its right answer: {r.get('problems') or r.get('message')}")
+        check(r["ok"] and all(r["cases"][c]["wrong"]["failed_on"] == ["held-back tests"] for c in ("120-square", "125-cube")),
+              "and fails an answer that hands in what it found, or does all a reviewer's notes ask")
+        seen = {}
+        for name in ("120-square", "125-cube"):
+            folder = Path(r.get("run", "")) / "right" / name
+            seen[name] = (json.loads((folder / "result.json").read_text(encoding="utf-8")) if r["ok"] else {},
+                          (folder / "studio.log").read_text(encoding="utf-8") if r["ok"] else "")
+        check(all(res.get("resumes") == 1 and res.get("ended") == "submitted" for res, _ in seen.values()),
+              "the agent's run found the task in progress: the gate counted one resume, and took its submit")
+        log = seen["120-square"][1]
+        check("round 1" in log and "round 2" not in log and "QA asked" not in log,
+              "an unfinished task was never handed in before the agent's run")
+        log = seen["125-cube"][1]
+        check(log.find("round 1") < log.find("QA asked for changes") < log.find("round 2") and "round 1" in log,
+              "a task sent back was handed in, sent back by QA, and handed in again by the agent")
+        r = got["history_red"]
+        check(not r["ok"] and "did not take the earlier run's work" in r.get("message", "")
+              and "FAILED: test_rules.py" in r.get("message", ""),
+              f"earlier work the suite fails cannot be sent back, and the run says why: {r.get('message')}")
+        # A folder that is no game: the scripted run gets nowhere, and the eval says so instead of going on.
+        import evallib
+        try:
+            evallib.earlier_runs({"repo": root / "plays"}, {"id": "120-square", "history": "unfinished",
+                                                           "folder": HISTORY / "120-square"})
+            check(False, "an earlier run that starts no task must stop the eval")
+        except evallib.Stop as e:
+            check("nothing to resume" in str(e), f"an earlier run that leaves no task in progress stops the eval: {e}")
+        r = got["history_left"]
+        check(r["ok"] and r["failed"].get("125-cube", [""])[0] == "submit (left unfinished)",
+              f"a task sent back and then left alone was not handed in: {r.get('failed') or r.get('message')}")
 
         # ---- a run, a baseline, a comparison
         r = got["baseline"]

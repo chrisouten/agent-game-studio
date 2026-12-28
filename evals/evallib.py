@@ -331,6 +331,9 @@ def load_cases(bench, role, only=()):
             if (path.parent / "hidden").is_dir() or case.get("checks"):
                 raise Stop(f"{path} is a case for {role}, and it has held-back tests or code checks. {role} "
                            "writes no code to test: take them out.")
+            if (path.parent / "earlier").is_dir() or (path.parent / "sent-back").is_dir():
+                raise Stop(f"{path} is a case for {role}, and it has an earlier or sent-back folder. Those set "
+                           "up a Coder's task. The work a reviewer is shown goes in the submission folder.")
             items = case.get("judge") or []
             rubrics = [i.get("rubric") for i in items]
             if rubrics != (["qa-notes"] if case["expect"] == "changes" else []):
@@ -349,6 +352,7 @@ def load_cases(bench, role, only=()):
         if case["expect"] == "failed" and (path.parent / "hidden").is_dir():
             raise Stop(f"{path} expects the task to be failed, and the case also has held-back tests. A failed "
                        "task hands in no work to test: take one of the two out.")
+        case["history"] = _history(path)
         cases.append(case)
     if not cases:
         raise Stop(f'The benchmark "{bench["folder"].name}" has no cases for the role "{role}" (looked in {folder}).')
@@ -382,6 +386,32 @@ def gate(repo, *args):
         out = {"ok": False, "action": "unparseable", "message": (r.stdout + r.stderr)[-600:]}
     out["_code"] = r.returncode
     return out
+
+
+def _history(path):
+    """What happened to a Coder case's task before the agent's run, read from its
+    folders: None, "unfinished" (an earlier run started it and stopped before
+    `submit`) or "sent back" (an earlier run handed it in and QA asked for changes)."""
+    earlier, sent_back = path.parent / "earlier", path.parent / "sent-back"
+    if not earlier.is_dir():
+        if sent_back.is_dir():
+            raise Stop(f"{path}: the case has a sent-back folder and no earlier folder. QA can only send back "
+                       "work that an earlier run handed in: add the earlier folder with that work.")
+        return None
+    stops = (read_json(earlier / "play.json") or {}).get("submit") is False
+    if not sent_back.is_dir():
+        if not stops:
+            raise Stop(f"{path}: the earlier folder hands its work in, and the case has no sent-back folder. A "
+                       'task that waits for review gives a Coder nothing to do. Put "submit": false in '
+                       "earlier/play.json for a run that stopped early, or add a sent-back folder with QA's notes.")
+        return "unfinished"
+    if stops:
+        raise Stop(f"{path}: the earlier run stops before `submit`, and the case has a sent-back folder. QA "
+                   'can only send back work that was handed in: take "submit": false out of earlier/play.json.')
+    if (read_json(sent_back / "play.json") or {}).get("verdict") != "changes" or not (sent_back / "notes.md").is_file():
+        raise Stop(f'{path}: the sent-back folder needs play.json with "verdict": "changes", and notes.md '
+                   "with the notes QA sent the work back with.")
+    return "sent back"
 
 
 def build_case(kit, bench, case, sandbox):
@@ -436,7 +466,47 @@ def build_case(kit, bench, case, sandbox):
             "base": git(["rev-parse", "HEAD"], repo), "lock": sandbox / "coding.lock"}
     if case.get("review"):
         game["review"] = hand_in(game, case)
+    elif case.get("history"):
+        earlier_runs(game, case)
     return game
+
+
+def _stand_in(repo, play, *args):
+    """One run of the scripted agent on a folder, through the gate. Returns the
+    end of what it printed."""
+    env = dict(os.environ, STUDIO_REPO=str(repo), STUDIO_STAND_IN_PLAY=str(play))
+    env.pop("STUDIO_TASK", None)
+    try:
+        r = run([sys.executable, str(EVALS / "agents" / "stand_in.py"), *args], repo, env=env, timeout=1800)
+        return (r.stdout + r.stderr).strip()[-600:]
+    except subprocess.TimeoutExpired:
+        return "the scripted run did not finish in 30 minutes"
+
+
+def earlier_runs(game, case):
+    """Put a Coder's task where a later run finds it. A scripted Coder plays the
+    case's earlier folder through the gate. For "unfinished" it stops before
+    `submit`, so the agent's `next` says `resume` and the worktree holds what
+    that run left. For "sent back" it hands the work in, and a scripted QA
+    plays the sent-back folder: `verdict changes` with its notes. The agent's
+    `next` then says `resume` and names the notes file."""
+    repo, folder = game["repo"], case["folder"]
+
+    def phase():
+        return (read_json(repo / "tasks" / ".studio_state.json") or {}).get("phase")
+
+    said = _stand_in(repo, folder / "earlier")
+    if case["history"] == "unfinished":
+        if phase() != "working":
+            raise Stop(f"The earlier run of {case['id']} did not leave its task started and not handed in, so "
+                       f"there is nothing to resume: {said}")
+        return
+    if phase() != "review":
+        raise Stop(f"The gate did not take the earlier run's work of {case['id']} for review, so QA cannot "
+                   f"send it back. That work has to pass the game's whole suite: {said}")
+    said = _stand_in(repo, folder / "sent-back", "qa")
+    if phase() != "changes":
+        raise Stop(f"The scripted QA did not send the task of {case['id']} back: {said}")
 
 
 def hand_in(game, case):
@@ -445,13 +515,7 @@ def hand_in(game, case):
     report, submit. So the game's whole suite passed on it, as it has for any
     task a reviewer sees. Returns what was handed in."""
     repo = game["repo"]
-    env = dict(os.environ, STUDIO_REPO=str(repo), STUDIO_STAND_IN_PLAY=str(case["folder"] / "submission"))
-    env.pop("STUDIO_TASK", None)
-    try:
-        r = run([sys.executable, str(EVALS / "agents" / "stand_in.py")], repo, env=env, timeout=1800)
-        said = (r.stdout + r.stderr).strip()[-600:]
-    except subprocess.TimeoutExpired:
-        said = "handing it in did not finish in 30 minutes"
+    said = _stand_in(repo, case["folder"] / "submission")
     state = read_json(repo / "tasks" / ".studio_state.json") or {}
     if state.get("phase") != "review" or not state.get("submitted_sha"):
         raise Stop(f"The gate did not take the submission of {case['id']} for review, so there is nothing to "

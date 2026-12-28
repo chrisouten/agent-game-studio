@@ -13,7 +13,7 @@ const AS_IT_WAS := {
 
 
 func _ready() -> void:
-	TestUtil.begin(get_tree(), "Held-back ball size test", 16)
+	TestUtil.begin(get_tree(), "Held-back ball size test", 17)
 	var list: Array[Dictionary] = RallyConfig.TUNABLES
 	TestUtil.check(list.size() == 5, "TUNABLES has the four old entries and the new one, got %d" % list.size())
 	var last: Dictionary = list[list.size() - 1]
@@ -43,4 +43,12 @@ func _ready() -> void:
 	ball.vel = Vector2(0.0, -200.0)
 	sim.step(DT, 0.0, 0.0)
 	TestUtil.check(ball.vel.y > 0.0 and ball.pos.y >= 14.99, "a 30 pixel ball bounces off the top wall at its edge")
+
+	# A 6 pixel ball with its centre 10 pixels from the wall has not reached it
+	# after one step. A bounce here means the wall is felt at a fixed distance.
+	cfg.ball_size = 6.0
+	ball.pos = Vector2(400.0, 10.0)
+	ball.vel = Vector2(0.0, -200.0)
+	sim.step(DT, 0.0, 0.0)
+	TestUtil.check(ball.vel.y < 0.0, "a 6 pixel ball does not bounce before its edge is at the wall")
 	TestUtil.finish(get_tree())
