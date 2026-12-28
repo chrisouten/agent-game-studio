@@ -166,7 +166,7 @@ Every game gets these, from `scaffold/common/`:
 | `tools/studio/studio_task.py` | The task gate. Queue order, `depends_on`, `not_before`, `tasks/STOP`, the lock, worktrees, the test gate, the report and questions archive and the squash-merge. |
 | `tools/studio/hooks/` | `reference-transaction` refuses any change to `main` that does not come from the gate. `pre-commit` gives the friendlier message. |
 | `tools/studio/studio.config.json` | The gate's settings for this game: its harness, its engine, and the two commands the gate runs for that engine. |
-| `tools/ai_player/ask_model.py`, `ai_player.json` | One decision for the AI playtest player, from whichever model `ai_player.json` names. |
+| `tools/ai_player/ask_model.py`, `ai_player.json` | One decision for the AI playtest player, from whichever model `ai_player.json` names. It keeps a record of each call's seconds, cost and tokens. |
 | `tools/ai_player/fun_report.py` | Renders a playtest batch's debrief as markdown, and flags runs to discard. |
 | `docs/playtest_hooks.md` | The contract a game builds to so a bot and an AI can play it. The harness itself is built by tasks. |
 | `tasks/`, `design/` | The queue, the record of finished tasks, and the designer's documents. |
@@ -653,6 +653,8 @@ Art and Audio role is idle until you hand it a brief.
   up a task whose run died.
 - An AI playtest is one model call per decision. The default batch is three
   seeds, and anything larger needs your approval by the Playtester's rules.
+  The inbox page shows what those calls used
+  ([What a playtest used](#what-a-playtest-used)).
 - Paid image generation is counted. `gen_image.py` refuses past 25 paid
   images in 24 hours until you approve more. `"paid_image_limit"` in
   `kit.local.json` changes the 25, and the Art and Audio role is told the
@@ -724,7 +726,66 @@ for each of the last seven days:
 The inbox page's Queue tab shows the same numbers for a game whose roles
 have run on the runner in the last seven days. They are runs and minutes.
 The runner never sees what a run was billed, so look at your provider's own
-usage page for tokens and money.
+usage page for tokens and money. An AI playtest's model calls are counted
+in more detail, and the next section covers them.
+
+### What a playtest used
+
+Every model call of an AI playtest goes through the game's
+`tools/ai_player/ask_model.py`, and that script keeps a record. Each call
+adds one line: the time, the model, the seconds, the cost where the model
+reported one and the tokens where it reported those. Nothing of the prompt
+or the answer is kept.
+
+The inbox page's Queue tab adds the lines up under **AI playtests**, for the
+last 24 hours and the last seven days. It shows for a game on any harness.
+`usage.py` prints the same numbers, and each playtest of those seven days:
+
+    py -3 tools\runner\usage.py --game <slug>
+    py -3 tools\runner\usage.py --repo <the game's repo>
+
+How to read it:
+
+- **A cost is the model's own figure.** Claude Code reports an estimate with
+  each reply, priced as API usage. On a subscription the calls come out of
+  your plan's allowance, and the figure tells you how heavy they were.
+- **A server with the OpenAI chat completions API reports tokens and no
+  price.** The page then says "cost not known" and shows the tokens. It
+  never shows $0 for that. The kit holds no price list to guess from.
+- **A call that died reports neither.** A cost that leaves such calls out is
+  shown as "or more", with how many calls it leaves out. Tokens that leave
+  calls out say how many too.
+- **A cost of 0 counts as no cost.** The kit reads a 0 as "not known",
+  because no call is free. Nobody has seen Claude Code report one.
+- **The minutes are the calls' own time added up.** That is not how long
+  the playtest took. `usage.py` prints each playtest's first and last call.
+- **A call is one run of `ask_model.py`.** One that had to ask the model
+  twice is still one call, with the cost and tokens of both tries.
+- **Calls are grouped into playtests by the name `studio_task.py lock-run`
+  gives each run.** A playtest started without `lock-run` is counted in the
+  calls and not in the playtests.
+
+The record is `studio/playtest-calls.jsonl` inside the repo's `.git` folder.
+A playtest runs from its own checkout, and every checkout of a repo shares
+that folder. So a game has one record, and git cannot commit it. It stays
+on this computer. Delete the file to start the count again.
+
+Two names in a line come from outside the kit: the model's name as its
+server gave it, and the label you gave `lock-run`. A local model server may
+name a model by its file's path, so only the last part of the name is kept.
+The model's name shows on the inbox page, and `usage.py` prints both. Look
+at that output before you paste it anywhere public.
+
+The page reads back as far as the week needs. A record with more than
+about 250,000 calls in one week is read in part. The week's row then says
+that older calls were not read, and a cost is shown as "or more".
+
+A game made before this record existed has an older `ask_model.py` and an
+older gate. For the record, copy the kit's
+`scaffold/common/tools/ai_player/ask_model.py` over the game's
+`tools/ai_player/ask_model.py` and commit it. For the run names, bring the
+gate up to date ([Upgrading a game](#upgrading-a-game)). Neither has been
+tried on a game with a playtest harness of its own.
 
 ## macOS and Linux
 

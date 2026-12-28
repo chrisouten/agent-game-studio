@@ -308,6 +308,13 @@ function renderQueue() {
       u.append($("p", {class: "lockline"}, "Schedule: " + game.runs.schedule + ". These are runs, not cost. To run less often, see \"What it costs\" in the kit's README."));
       el.append(u);
     }
+    if (game.playtests) {
+      // What the AI player's model calls used. The server words each row (tools/runner/usage.py), so the wording is tested there.
+      const p = $("div", {class: "set"}, $("h3", {}, "AI playtests"));
+      for (const r of game.playtests.rows) p.append(row(r.label, r.value, "", r.detail));
+      p.append($("p", {class: "lockline"}, game.playtests.note));
+      el.append(p);
+    }
   }
   document.getElementById("n-queue").textContent = total ? "(" + total + ")" : "";
 }
@@ -333,7 +340,7 @@ async function load(force) {
     // Don't redraw under someone who is typing: only when something moved.
     const editing = dirty.size || (document.activeElement && document.activeElement.tagName === "TEXTAREA");
     if (force || !data || (shape(next) !== shape(data) && !editing)) { data = next; render(); }
-    else for (const g of data.games) { const n = next.games.find(x => x.id === g.id); if (n) { g.work = n.work; g.runs = n.runs; } }
+    else for (const g of data.games) { const n = next.games.find(x => x.id === g.id); if (n) { g.work = n.work; g.runs = n.runs; g.playtests = n.playtests; } }
     renderQueue();
   } catch (e) { banner("The inbox isn't answering. Start it again with inbox.cmd in the kit's folder."); }
 }

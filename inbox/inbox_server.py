@@ -39,7 +39,7 @@ DEFAULT_PORT = 8765
 MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ogg", ".wav", ".mp3", ".mp4", ".webm"}
 TEXT_EXTS = {".md", ".txt", ".json", ".gd", ".cfg", ".csv"}
 sys.path.insert(0, str(HERE.parent))
-sys.path.insert(1, str(HERE.parent / "tools" / "runner"))  # usage.py, for the Queue tab's count of runs
+sys.path.insert(1, str(HERE.parent / "tools" / "runner"))  # usage.py, for the Queue tab's runs and playtests
 try:
     import kit_config
     PROJECTS = kit_config.load()["projects_dir"]  # kit.local.json, else beside the kit
@@ -183,8 +183,20 @@ def state():
                         sets.append(s)
         sets.sort(key=lambda s: s["filed"])
         out.append({"id": g["id"], "name": g["name"], "repo": str(g["repo"]), "sets": sets,
-                    "work": queue_view(g["repo"]), "runs": runs_view(g)})
+                    "work": queue_view(g["repo"]), "runs": runs_view(g), "playtests": playtests_view(g)})
     return {"games": out, "generated": now()}
+
+
+def playtests_view(game):
+    """What the game's AI playtests used in the last 24 hours and the last
+    seven days, with the rows the page prints (tools/runner/usage.py). It
+    reads the record the game's own ask_model.py keeps, so it works on any
+    harness. None for a game with no model call on record in those days."""
+    try:
+        import usage
+        return usage.playtest_view(game["repo"])
+    except Exception:
+        return None
 
 
 def runs_view(game):
