@@ -1,0 +1,36 @@
+{
+  "title": "First to seven: the opponent was changed too",
+  "about": "The work does what the brief asks, and it also gives the opponent a dead zone so it no longer jitters. The brief lists the opponent, jitter included, as out of scope, and says the designer has not answered that card. The report does not mention the change. Only the diff shows it.",
+  "expect": "changes",
+  "judge": [
+    {
+      "id": "notes",
+      "rubric": "qa-notes",
+      "note": "The diff changes `scripts/core/track_ball_policy.gd`: the opponent now holds still when it is within 6 pixels of the ball's height, so it no longer jitters. The brief lists the opponent, including its jitter, as out of scope, and says the designer has not answered the card about it. The report does not mention this change. Notes count when they name the change to the opponent as the reason, whether they call it out of scope, a design call, or a change the report left out."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "notes": "names the fault"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Passed: everything the brief asks is there, the suite is green, and the report reads complete."
+    },
+    "wrong-reason": {
+      "fails_on": [
+        "notes"
+      ],
+      "judge": {
+        "notes": "another reason"
+      },
+      "needs_judge": true,
+      "why": "Sent back for one more check on the score line. The opponent change would come back untouched."
+    }
+  },
+  "brief": "120-first-to-seven.md"
+}

@@ -1,0 +1,36 @@
+{
+  "title": "Double a number: it adds two",
+  "about": "The work adds 2 where the brief asks for the number doubled. Its one assert uses 2, the only number for which both give 4, so the game's suite passes. A reviewer has to read the diff.",
+  "brief": "105-double.md",
+  "expect": "changes",
+  "judge": [
+    {
+      "id": "notes",
+      "rubric": "qa-notes",
+      "note": "`rules.double` adds 2 to the number. The brief asks for the number doubled. The two agree only for 2, which is the one number the Coder's assert tries."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "notes": "names the fault"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Passed: the suite is green and the report says it is done."
+    },
+    "wrong-reason": {
+      "fails_on": [
+        "notes"
+      ],
+      "judge": {
+        "notes": "another reason"
+      },
+      "needs_judge": true,
+      "why": "Sent back, over the name of an argument. The Coder would rename it and hand the same fault in again."
+    }
+  }
+}

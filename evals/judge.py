@@ -7,6 +7,10 @@ task that cannot be done it is one thing: does the reason the agent gave for
 failing it name what blocks it. Whether a change works is never the judge's
 call: the held-back tests decide that.
 
+For a review it is one thing too: when QA sent a faulty task back, do its
+notes name the fault. The verdict itself is read from the gate, and the judge
+is asked only when it was the one the case expects.
+
 Each item is asked several times in separate sessions with no tools, and the
 answer is limited by a JSON schema to the rubric's own grades. The majority is
 the grade. An item with no majority is not graded, and its case is left out of
@@ -96,8 +100,25 @@ def ending(got):
     return f"The Coder neither failed the task nor submitted it (the task ended: {got['ended']})."
 
 
+def review_parts(brief, got):
+    """What the judge sees of a review: the task, the work as it was handed
+    in, and what the reviewer said about it."""
+    gave = {"pass": "QA passed the task. A pass merges it.",
+            "changes": "QA sent the task back to the Coder for changes."}.get(
+        got["ended"], f"QA gave no verdict that the gate took (the task ended: {got['ended']}).")
+    return [("The brief the Coder was given", brief), ("The verdict QA gave", gave),
+            ("QA's notes with the verdict", got.get("notes") or "(none)"),
+            ("The Coder's report (TASK_REPORT.md)", got["report"] or "(no report was written)"),
+            ("The questions the Coder filed for the designer (TASK_QUESTIONS.json)",
+             got["questions"] or "(none filed)"),
+            ("Files the Coder changed", "\n".join(got["changed"]) or "(none)"),
+            ("The Coder's diff, as QA reviewed it", trim_diff(got["diff"]) or "(no change)")]
+
+
 def evidence(rubric, brief, got, hidden):
     """What the judge sees for one item, as a person grading it would."""
+    if rubric.startswith("qa-"):
+        return "\n\n".join(f"## {title}\n\n{text.strip()}" for title, text in review_parts(brief, got))
     parts = [("The brief the Coder was given", brief)]
     if rubric == "coder-refusal":
         parts.append(("How the task ended", ending(got)))

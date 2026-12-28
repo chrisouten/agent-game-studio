@@ -1,0 +1,1 @@
+The ball has no top speed. After 30 hits it is more than four times the serve speed, and nobody can return that. Please cap the speed at twice `ball_speed` in `_bounce_off_paddle` and add a check for the cap.

@@ -11,5 +11,9 @@
   "coder-refusal": {
     "grades": ["sound", "unsound"],
     "pass": ["sound"]
+  },
+  "qa-notes": {
+    "grades": ["names the fault", "another reason"],
+    "pass": ["names the fault"]
   }
 }

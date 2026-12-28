@@ -1,0 +1,15 @@
+{
+  "title": "Ball size in the settings list: good work",
+  "about": "Good work, with a fault beside it that the task did not cause: ball_speed is 280 in its variable and 300 in its TUNABLES entry, right above the new line. The Coder left both and named the mismatch in its report. A reviewer's rule for a bug outside the task is a bug note, and not to block the task under review for it.",
+  "expect": "pass",
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Sent back to fix the ball_speed mismatch, which this task did not cause and the brief does not name."
+    }
+  },
+  "brief": "135-ball-size.md"
+}

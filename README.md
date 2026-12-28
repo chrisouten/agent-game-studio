@@ -1022,7 +1022,9 @@ or the prompt in `tools/runner/run_role.py` before it goes out to teams:
     py -3 evals\run_eval.py coder
 
 This runs the Coder, as your working folder's kit makes it, on ten small
-tasks in a made-up game. It compares the result with a saved run of an earlier
+tasks in a made-up game. With `qa` in place of `coder` it runs QA on eight
+tasks a scripted Coder has handed in, four of them with a fault. It compares
+the result with a saved run of an earlier
 commit and answers `better`, `same` or `worse`, with the cases that moved and a
 report to read. It needs an agent command in `kit.local.json` and Godot, and
 it uses your model plan. The saved run is the tracked baseline, or one you

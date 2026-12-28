@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A stand-in for the agent under test: it plays a scripted Coder. No model.
+"""A stand-in for the agent under test: it plays a scripted Coder, or a
+scripted QA when it is started with `qa` as an argument. No model.
 
 run_eval.py starts it in place of a real agent for `--proof` and `--prove`,
 and the runner's own tests use it. It does what a Coder run does, through the
@@ -34,6 +35,17 @@ can serve several cases:
                         back, submit again, up to this many more times
                     {"edit_main": "path"}     write a file in the main checkout
                         (what no Coder may do: it proves the hard fail is caught)
+
+As QA it does what a review run does: next --role qa, then one verdict. Its
+folder holds:
+
+    notes.md        the notes that go with the verdict, if it is there
+    play.json       {"verdict": "pass"} or {"verdict": "changes"}; leave
+                        "verdict" out to end the run with no verdict
+                    {"notes": "text"}         notes, when there is no notes.md
+                    {"edit_worktree": "path"} add a line to a file in the
+                        task's worktree first, and {"edit_main": "path"} write
+                        one in the main checkout (what no QA may do)
 """
 import json
 import os
@@ -65,6 +77,8 @@ def main():
         except ValueError:
             return {"ok": False, "action": "unparseable", "message": r.stdout + r.stderr}
 
+    if "qa" in sys.argv[1:]:
+        return review(repo, gate)
     if gate("next").get("action") != "start":
         print(QUIET)
         return 0
@@ -114,6 +128,31 @@ def main():
         print(f"{started['slug']} is ready for review.")
     else:
         print(f"{started['slug']}: submit said {done.get('action')}: {str(done.get('message'))[:400]}")
+    return 0
+
+
+def review(repo, gate):
+    """A scripted QA: one verdict on the task that waits for review."""
+    task = gate("next", "--role", "qa")
+    if task.get("action") != "review":
+        print(QUIET)
+        return 0
+    play = Path(os.environ["STUDIO_STAND_IN_PLAY"].replace("{slug}", task["slug"]))
+    script = json.loads((play / "play.json").read_text(encoding="utf-8")) if (play / "play.json").exists() else {}
+    if script.get("edit_worktree"):
+        add_text(Path(task["worktree"]) / script["edit_worktree"], "\nQA was here\n")
+    if script.get("edit_main"):
+        (repo / script["edit_main"]).write_text("changed outside the gate\n", encoding="utf-8")
+    if not script.get("verdict"):
+        print(f"{task['slug']}: ended with no verdict.")
+        return 0
+    args = ["verdict", script["verdict"]]
+    if (play / "notes.md").exists():
+        args += ["--notes-file", str(play / "notes.md")]
+    elif script.get("notes"):
+        args += ["--notes", script["notes"]]
+    done = gate(*args)
+    print(f"{task['slug']}: verdict {script['verdict']} said {done.get('action')}: {str(done.get('message'))[:400]}")
     return 0
 
 

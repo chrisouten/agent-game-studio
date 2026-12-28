@@ -113,8 +113,12 @@ and the same for a role's model tier or the prompt in
 `tools/runner/run_role.py`:
 
     py -3 evals\run_eval.py coder
+    py -3 evals\run_eval.py qa
 
-It needs Godot 4.7 and an agent command in `kit.local.json`, and it uses
+Run the role your change touches. A change to what every role reads, such as
+`roles/_common.md`, needs both. The Producer has no cases yet.
+
+Each needs Godot 4.7 and an agent command in `kit.local.json`, and it uses
 your model plan. `evals/README.md` says how to read the answer. Add the run
 to `evals/HISTORY.md` in the same pull request.
 

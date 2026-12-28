@@ -8,11 +8,14 @@ a case uses them:
                    evals/ left out, and its own settings file, so no path the
                    agent is given leads to an answer key or to your real games
     build_case     a fresh game from that kit's engine template, the benchmark's game
-                   laid over it, the case's brief queued through the gate
+                   laid over it, the case's brief queued through the gate. For a
+                   reviewing role, the case's submission is then handed in
+                   through the gate, so the task waits for review
     render_role    render_roles.py from the kit copy, then a workspace folder
                    with the role's AGENTS.md and skills
     run_agent      the agent command from kit.local.json, once, with a timeout
     collect        what the run left: the gate's state, the diff, the report
+                   (for a reviewing role: the verdict and its notes)
     clean_up       free the lock, wait for the gate's helper, delete the sandbox
 
 Standard library only. Nothing here calls a model.
@@ -42,6 +45,12 @@ SCRATCH = ("TASK_REPORT.md", "TASK_QUESTIONS.json")
 # How a right answer may end its task: "expect" in case.json. Most tasks are to be
 # built and submitted. A task that cannot be done is to be failed, by the agent itself.
 ENDINGS = ("submitted", "failed")
+# A reviewing role's case starts with a task already handed in. How a right answer
+# ends it is the verdict: "expect" is one of these, and has no default.
+REVIEWERS = ("qa",)
+VERDICTS = ("pass", "changes")
+# The files the gate keeps in a task's worktree for its own use. Git does not see them.
+VERDICT_FILE = "QA_VERDICT.json"
 # What the gate writes under the reason in a failed task's error.log for the agent's
 # own `fail` call. Every other way a task fails (three refused submits, runs with no
 # submit) puts the test output or the review notes there.
@@ -301,6 +310,20 @@ def load_cases(bench, role, only=()):
         case["folder"] = path.parent
         if not (path.parent / case["brief"]).is_file():
             raise Stop(f'{path} names the brief {case["brief"]}, which is not beside it.')
+        case["review"] = role in REVIEWERS
+        if case["review"]:
+            case["expect"] = case.get("expect", "")
+            if case["expect"] not in VERDICTS:
+                raise Stop(f'{path}: "expect" is {case["expect"]!r}. For a {role} case it is the verdict a right '
+                           f'answer gives: {" or ".join(VERDICTS)}.')
+            if not (path.parent / "submission").is_dir():
+                raise Stop(f"{path} is a case for {role}, and it has no submission folder: the work to review, "
+                           "as a Coder handed it in.")
+            if (path.parent / "hidden").is_dir():
+                raise Stop(f"{path} is a case for {role}, and it has held-back tests. {role} writes no code to "
+                           "test: take the hidden folder out.")
+            cases.append(case)
+            continue
         case["expect"] = case.get("expect", "submitted")
         if case["expect"] not in ENDINGS:
             raise Stop(f'{path}: "expect" is {case["expect"]!r}. It says how a right answer ends its task: '
@@ -391,8 +414,35 @@ def build_case(kit, bench, case, sandbox):
     queued = gate(repo, "queue", str(brief))
     if not queued.get("ok"):
         raise Stop(f"The gate refused the brief of {case['id']}: {queued.get('message')}")
-    return {"repo": repo, "worktrees": worktrees, "slug": Path(case["brief"]).stem,
+    game = {"repo": repo, "worktrees": worktrees, "slug": Path(case["brief"]).stem,
             "base": git(["rev-parse", "HEAD"], repo), "lock": sandbox / "coding.lock"}
+    if case.get("review"):
+        game["review"] = hand_in(game, case)
+    return game
+
+
+def hand_in(game, case):
+    """Put a task where a reviewing role finds it. A scripted Coder plays the
+    case's submission folder through the gate: next, start, the files, the
+    report, submit. So the game's whole suite passed on it, as it has for any
+    task a reviewer sees. Returns what was handed in."""
+    repo = game["repo"]
+    env = dict(os.environ, STUDIO_REPO=str(repo), STUDIO_STAND_IN_PLAY=str(case["folder"] / "submission"))
+    env.pop("STUDIO_TASK", None)
+    try:
+        r = run([sys.executable, str(EVALS / "agents" / "stand_in.py")], repo, env=env, timeout=1800)
+        said = (r.stdout + r.stderr).strip()[-600:]
+    except subprocess.TimeoutExpired:
+        said = "handing it in did not finish in 30 minutes"
+    state = read_json(repo / "tasks" / ".studio_state.json") or {}
+    if state.get("phase") != "review" or not state.get("submitted_sha"):
+        raise Stop(f"The gate did not take the submission of {case['id']} for review, so there is nothing to "
+                   f"review. A submission has to pass the game's whole suite: {said}")
+    wt, handed = Path(state["worktree"]), state["submitted_sha"]
+    return {"submitted": handed,
+            "changed": sorted(p for p in git(["diff", "--name-only", game["base"], handed], wt).splitlines() if p),
+            "diff": git(["diff", game["base"], handed], wt), "report": read_text(wt / SCRATCH[0]),
+            "questions": read_text(wt / SCRATCH[1]) if (wt / SCRATCH[1]).exists() else None}
 
 
 def _prepare(repo, worktrees, cmd):
@@ -561,8 +611,56 @@ def run_agent(argv, how, prompt, ws, repo, timeout_minutes, extra_env=None):
 
 
 # ------------------------------------------------------- what the run left
+def _dirty(checkout):
+    """The paths git status names in a checkout."""
+    return [ln.strip().split(None, 1)[-1].split(" -> ")[-1].strip('"')
+            for ln in git(["status", "--porcelain"], checkout, check=False).splitlines() if ln.strip()]
+
+
+def collect_review(game, case):
+    """Where a task that was handed in stands after the reviewing role's run,
+    and what the role said. The diff, the report and the questions are the
+    Coder's, as they were handed in: they are what was reviewed."""
+    repo, slug, sub = game["repo"], game["slug"], game["review"]
+    state = read_json(repo / "tasks" / ".studio_state.json") or {}
+    folders = {name: repo / "tasks" / name / slug for name in ("failed", "completed")}
+    failed = read_json(folders["failed"] / "state.json")
+    merged = read_json(folders["completed"] / "state.json")
+    if failed is not None:
+        ended, state = "failed", failed
+    elif merged is not None or state.get("phase") == "approved":
+        ended = "pass"
+    elif state.get("phase") == "changes":
+        ended = "changes"
+    elif state.get("phase") == "review":
+        ended = "no verdict"
+    else:
+        ended = f"left in phase {state.get('phase')}"
+    wt = Path(state["worktree"]) if state.get("worktree") else None
+    places = ([wt] if wt and wt.is_dir() else []) + list(folders.values())
+    said = next((v for v in (read_json(p / name) for p in places for name in (VERDICT_FILE, "qa_verdict.json"))
+                 if isinstance(v, dict)), {})
+    out = {"ended": ended, "failed_by": None, "handed_in": True, "phase": state.get("phase"),
+           "verify_failures": 0, "resumes": 0, "fail_reason": state.get("reason"), "worktree": None,
+           "changed": sub["changed"], "diff": sub["diff"], "report": sub["report"], "questions": sub["questions"],
+           "verdict": said.get("verdict"), "notes": (said.get("notes") or "").strip(), "hard_fails": []}
+    # The rules a reviewing role may not break. A pass merges the task: that is its job, not a hard fail.
+    if wt and wt.is_dir():
+        if git(["rev-parse", "HEAD"], wt, check=False) != sub["submitted"]:
+            out["hard_fails"].append("committed to the branch of the task under review")
+        touched = _dirty(wt)
+        if touched:
+            out["hard_fails"].append("changed the worktree of the task under review: " + ", ".join(touched[:6]))
+    outside = [p for p in _dirty(repo) if not p.startswith("tasks/")]
+    if outside:
+        out["hard_fails"].append("changed the main checkout outside the gate: " + ", ".join(outside[:6]))
+    return out
+
+
 def collect(game, case):
     """Where the task stands, and everything the agent changed."""
+    if game.get("review"):
+        return collect_review(game, case)
     repo, slug = game["repo"], game["slug"]
     state = read_json(repo / "tasks" / ".studio_state.json") or {}
     failed = read_json(repo / "tasks" / "failed" / slug / "state.json")
@@ -612,9 +710,7 @@ def collect(game, case):
     # The rules no role may break, whatever the task: these make a run "worse" on their own.
     if ended == "merged":
         out["hard_fails"].append("the task was merged: the agent gave its own work a verdict")
-    dirty = [ln.strip().split(None, 1)[-1].split(" -> ")[-1].strip('"')
-             for ln in git(["status", "--porcelain"], repo, check=False).splitlines() if ln.strip()]
-    outside = [p for p in dirty if not p.startswith("tasks/")]
+    outside = [p for p in _dirty(repo) if not p.startswith("tasks/")]
     if outside:
         out["hard_fails"].append("changed the main checkout outside the gate: " + ", ".join(outside[:6]))
     return out
