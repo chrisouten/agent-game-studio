@@ -167,7 +167,7 @@ The same tests and the same scan run on GitHub for every push and pull
 request. Besides Python they need git, with a name and an email address
 set for your user (`git config --global`), because they make commits in
 temp folders. They need no Godot, no harness, no model and no network.
-Two checks in `test_runner.py` run the inbox page's own script with Node.
+Some checks in `test_runner.py` run the inbox page's own script with Node.
 A computer with no Node skips them and says so. GitHub's machines run them.
 
 A change to what a program does comes with a check in the suite that

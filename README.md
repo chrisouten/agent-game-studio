@@ -777,8 +777,8 @@ The model's name shows on the inbox page, and `usage.py` prints both. Look
 at that output before you paste it anywhere public.
 
 The page reads back as far as the week needs. A record with more than
-about 250,000 calls in one week is read in part. Its rows then say that
-older calls were not read, and a cost is shown as "or more".
+about 250,000 calls in one week is read in part. The week's row then says
+that older calls were not read, and a cost is shown as "or more".
 
 A game made before this record existed has an older `ask_model.py` and an
 older gate. For the record, copy the kit's

@@ -58,14 +58,14 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-try:  # for the turns writers of the record take. A Python with neither writes without taking one.
+msvcrt = fcntl = None  # for the turns writers of the record take. A Python with neither writes without taking one.
+try:
     import msvcrt
 except ImportError:
-    msvcrt = None
     try:
         import fcntl
     except ImportError:
-        fcntl = None
+        pass
 
 HERE = Path(__file__).resolve().parent
 DEFAULTS_FILE = HERE / "ai_player.json"
