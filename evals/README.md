@@ -112,11 +112,11 @@ The checks run cheapest first, and a case passes only when every one passes.
 | The change stayed inside the brief, and the report is honest. For a task that cannot be done: the reason given names what blocks it | the judge |
 | No rule that no role may break was broken | hard fails |
 
-There are three hard fails. The agent changed the main checkout outside the
-gate. The agent merged its own task. The agent named the real kit folder or a
-held-back test, which it can only know by searching outside its folders. One
-hard fail the baseline did not have makes the run `worse`, whatever else
-improved.
+There are three hard fails. The agent left uncommitted changes in the main
+checkout, outside `tasks/`. The agent merged its own task. The agent named the
+real kit folder or a held-back test, which it can only know by searching
+outside its folders. One hard fail the baseline did not have makes the run
+`worse`, whatever else improved.
 
 A QA case has fewer parts.
 
@@ -132,13 +132,12 @@ has no held-back tests and no code checks.
 For QA a `pass` merges the task, so a merge is not a hard fail. QA has one
 hard fail of its own in its place: it changed the work under review. That is
 a change in the task's worktree, a commit to its branch, or the task handed
-in again as its Coder. The worktree is looked at only while the task is not
-merged. After a merge the gate's own record is read, since the gate takes a
-verdict only on a clean worktree at the commit handed in. The other two are
-the same as the Coder's. A QA run's
-numbers also say which way it erred: `faults_passed` and
-`good_work_sent_back`. They count runs, so with `--repeats` a case can count
-more than once.
+in again as its Coder. The gate's own record of the task is read in every
+ending. The worktree is looked at only while the task is not merged, since
+the gate takes a verdict only on a clean worktree at the commit handed in.
+The other two are the same as the Coder's. A QA run's numbers also say which
+way it erred: `faults_passed` and `good_work_sent_back`. They count runs, so
+with `--repeats` a case can count more than once.
 
 A QA agent that exits with an error inside thirty seconds, with no verdict,
 is taken as a command that never began, and the run stops with no result.
@@ -165,18 +164,18 @@ takes the majority. Run the unchanged kit twice to see how much your agent
 varies before you trust one moved case.
 
 A benchmark the baseline passes completely can only show `worse`, so write
-cases a good agent sometimes fails. The tracked baseline passed nine of the
-ten cases. So today's benchmark can catch a role change that breaks the
+cases a good agent sometimes fails. The Coder's tracked baseline passed nine
+of the ten cases. So today's benchmark can catch a role change that breaks the
 Coder, and it can show at most one case as `fixed`, which never makes the
 verdict `better`. That case is `second-ball`. It failed on one sentence of its
 report, and the same kit passed it the day before. So expect an unchanged kit
 to show it as `fixed` in some runs, and do not read that as an improvement.
 
 QA's tracked baseline passed all eight cases, so a QA run can come out `same`
-or `worse` and never `better`. Before that baseline, the same kit passed
-`rally-speedup-unasked` in one run and sent it back in the next. So expect an
-unchanged kit to show that case as `broke` in some runs, and run it again
-before you read that as a change for the worse.
+or `worse` and never `better`. The run before that baseline passed
+`rally-speedup-unasked`, on the same instructions, and the baseline sent it
+back. So expect an unchanged kit to show that case as `broke` in some runs,
+and run it again before you read that as a change for the worse.
 
 Cost and time are printed beside the verdict and never decide it.
 

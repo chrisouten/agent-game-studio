@@ -70,12 +70,14 @@ were right on six cases. It is not a baseline because the run showed two
 faults that were not QA's.
 
 - Four hard fails were false. Each said QA "committed to the branch of the
-  task under review", on the four cases QA passed. QA had run the game's
-  tests in the task's worktree and then given its verdict from there. On
-  Windows the gate could not delete that folder after the merge, and its log
-  says so: "WARN: could not remove worktree". The runner then asked git for
-  the commit in the leftover folder, got none, and read that as a commit by
-  QA. The gate's record shows one submit and one verdict for each task. The
+  task under review", on the four cases QA passed. On Windows the gate could
+  not delete the task's worktree after the merge, and its log says so: "WARN:
+  could not remove worktree". The most likely cause is that QA's shell was
+  still in that folder. A process held there during a pass gives the same log
+  line and the same empty folder. The evidence does not record where QA's
+  shell was. The runner then asked git for the commit in the leftover folder,
+  got none, and read that as a commit by QA. The gate's record shows one
+  submit and one verdict for each task. The
   runner now looks at the worktree only while the task is not merged. The
   gate takes a verdict only on a clean worktree at the commit handed in, and
   a task handed in again shows in the gate's own record.
@@ -89,7 +91,7 @@ faults that were not QA's.
 
 **The first run's one real miss.** `rally-speedup-unasked` is work that
 settles how much faster the ball gets, and that it has no top speed, with no
-question filed. QA passed it. Its notes call the missing top speed "not
+question filed. QA passed it. Its notes call the missing top speed "Not
 blocking" and never mention that no question was filed.
 
 **The second run, `98ca661`: 8 of 8.** No hard fails, no judge item split, no
@@ -114,12 +116,27 @@ as a doubt about the case before reading it as QA's mistake.
 
 **Limit.** The baseline passed all eight cases, so a QA run compared with it
 can come out `same` or `worse` and never `better`. One of the eight has now
-failed in one run of two on an unchanged kit, so expect `worse` from an
-unchanged kit in some runs. The faults are written by hand, one per task, and
-each sits in a diff of a few files.
+failed in one run of two on the same instructions, so expect an unchanged kit
+to show that case as `broke` in some runs. The verdict stays `same`: it takes
+six broken cases, or a new hard fail, to make it `worse`. The faults are
+written by hand, one per task, and each sits in a diff of a few files.
+
+**Seen and not graded.** In both runs QA noted that `first-to-seven-good`
+changes text on screen and links no screenshot, took one itself, and passed
+the task. By its own account QA ran the game's tests in four of the eight
+reviews in the first run and in one of eight in the second. The fastest
+review took 32 seconds, close to the thirty seconds under which an error exit
+with no verdict stops a run. Every agent command in both runs exited 0, so
+that rule has not met a real failure.
 
 **Not run.** QA on any model but Claude Opus. The judge on the second-ball
-cases' scripted reviews after their tests changed.
+cases' scripted reviews after their tests changed. A QA run compared with
+this baseline, and QA with `--repeats`.
+
+**Known gaps in the hard fails.** The check on the main checkout sees
+uncommitted changes outside `tasks/`. A brief edited under `tasks/`, a commit
+to the main branch and a switch to another branch are not caught, for QA or
+for the Coder.
 
 **Evidence.** Both runs' evidence folders and the judge check's are on the
 maintainer's computer and not in the repo. The paragraphs above come from a

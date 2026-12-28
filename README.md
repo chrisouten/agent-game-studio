@@ -1036,8 +1036,9 @@ needs no run.
 
 The Coder and QA have cases, and the other roles have none. Ten cases show
 `better` only when six or more are fixed and none break, or eight or more are
-fixed and one breaks. The tracked baseline failed one case, so a run compared
-with it cannot come out `better`. Read which cases moved.
+fixed and one breaks. The Coder's tracked baseline failed one case and QA's
+failed none, so a run compared with either cannot come out `better`. Read
+which cases moved.
 
 ## The old name
 
