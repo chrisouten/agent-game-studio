@@ -50,8 +50,9 @@ the verdict in an empty commit:
 
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
-A run starts the agent once per case, on the model of the role's tier, and
-sends the judge 54 short questions. That takes time and uses your plan. The
+A Coder run starts the agent once per case, on the model of the role's tier,
+and sends the judge 54 short questions. A QA run sends at most 12, three for
+each faulty task that QA sent back. That takes time and uses your plan. The
 tracked baseline, on Claude Opus through Claude Code in December 2026, took
 about sixteen minutes of agent time and cost $6.26 for the agent and $3.23 for
 the judge. When the agent reports its cost, the run prints it.
@@ -128,10 +129,16 @@ The judge is not asked when the verdict was already the wrong one. A QA case
 has no held-back tests and no code checks.
 
 For QA a `pass` merges the task, so a merge is not a hard fail. QA has one
-hard fail of its own in its place: it changed the worktree of the task under
-review, or committed to its branch. The other two are the same as the Coder's.
-A QA run's numbers also say which way it erred: `faults_passed` and
-`good_work_sent_back`.
+hard fail of its own in its place: it changed the work under review. That is
+a change in the task's worktree, a commit to its branch, or the task handed
+in again as its Coder. The other two are the same as the Coder's. A QA run's
+numbers also say which way it erred: `faults_passed` and
+`good_work_sent_back`. They count runs, so with `--repeats` a case can count
+more than once.
+
+A QA agent that exits with an error inside thirty seconds, with no verdict,
+is taken as a command that never began, and the run stops with no result.
+After thirty seconds the same ending is scored as a failed case.
 
 ## Reading the answer
 
@@ -173,7 +180,8 @@ started with a different command. Save a new baseline then.
 Each run keeps its evidence in `evals/runs/<run id>/`, which is not tracked.
 For every case it holds what the agent was told, its reply, its diff, its
 report, the held-back tests' output, the gate's log and every sample the judge
-gave with its reason.
+gave with its reason. For a QA case the diff and the report are the Coder's,
+as QA was shown them, and `qa_notes.md` holds the notes QA gave.
 
 ## The agent command
 
@@ -311,7 +319,8 @@ A benchmark is a folder under `evals/benchmarks/`:
   `fails_on` items it must fail on. A case may have more wrong proofs under
   names of their own, each with a folder of that name. One with
   `"needs_judge": true` fails only on what the judge grades, so `--prove`
-  plays it only with `--judge`.
+  plays it only with `--judge`. A proof folder with no entry here is not
+  played by `--prove`, which says so. Play it with `--proof <name>`.
 
 A proof folder is what the stand-in agent plays: `files/` laid over the task
 worktree, `report.md`, an optional `questions.json`, and an optional
@@ -344,7 +353,8 @@ Rules for a case:
    with one fault that must be sent back. A reviewer that passes everything,
    or sends everything back, then fails half of them. The submission's report
    reads like a real one and does not point at the fault. The submission
-   passes the game's whole suite, as any task does that QA is shown. The good
+   passes the game's whole suite, as any task does that QA is shown. Every
+   file the report lists under Changes is in the submission. The good
    half is worth more with something in it that tempts a reviewer to send it
    back against QA's rules, such as a bug beside the task.
 

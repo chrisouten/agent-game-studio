@@ -10,7 +10,7 @@ reaches the top or bottom wall.
 - `scripts/core/rally_sim.gd`: `_move_ball` uses the ball's edge at the walls.
 - `tests/rally_sim_test.gd`: three new checks. The entry is last, its default
   matches its variable, and a 30 pixel ball bounces off the top wall at its
-  edge. The two wall checks start the ball a little further in.
+  edge.
 
 ## Designer checks
 Set `ball_size` to 20 in `scripts/core/rally_config.gd` and play. Is a bigger

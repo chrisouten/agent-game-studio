@@ -122,9 +122,9 @@ Each needs Godot 4.7 and an agent command in `kit.local.json`, and it uses
 your model plan. `evals/README.md` says how to read the answer. Add the run
 to `evals/HISTORY.md` in the same pull request.
 
-Only the Coder has cases so far. A run can show whether the Coder moved
-and nothing about another role, so say in the pull request which roles no
-case covers.
+The Coder and QA have cases. The Producer, the Game Manager and Art and
+Audio have none. A run shows whether the role it ran moved and nothing about
+another role, so say in the pull request which roles no case covers.
 
 A change that leaves what an agent is told the same as on `main` needs no
 run. That means all three: the files a team is given, each role's model

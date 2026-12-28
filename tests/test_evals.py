@@ -13,6 +13,7 @@ scripted Coder hands the work in, and a scripted QA gives a verdict on it.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -180,6 +181,26 @@ def unit_checks():
     check(m.get("faults_passed") == 2 and m.get("good_work_sent_back") == 1 and m["ended_as_expected_rate"] == 0.4
           and not {"submitted_rate", "held_back_pass_rate", "refused_submits"} & set(m),
           f"a review run counts which way QA erred, and has no numbers about submits: {m}")
+    for seconds, ended, exit_code, want in ((2.0, "no verdict", 3, True), (120.0, "no verdict", 3, False),
+                                            (2.0, "changes", 3, False), (2.0, "no verdict", 0, False)):
+        ran = {"exit_code": exit_code, "timed_out": False, "seconds": seconds}
+        check(evallib.never_began({"review": True}, {"ended": ended}, ran) is want,
+              f"a QA agent that exits {exit_code} after {seconds:g}s with '{ended}' "
+              f"{'never began: no result' if want else 'left a result to score'}")
+    check(evallib.never_began({}, {"ended": "not started"}, {"exit_code": 3, "timed_out": False, "seconds": 500.0})
+          and not evallib.never_began({}, {"ended": "left unfinished"}, {"exit_code": 3, "timed_out": False, "seconds": 1.0}),
+          "for a Coder the gate says whether it began, however long the command ran")
+    # A report that lists a file the change does not have gives a careful reviewer a true reason to
+    # send good work back, and the case would count that as the reviewer's mistake.
+    for sub in sorted(KIT.glob("evals/benchmarks/*/qa/*/submission")) + sorted(TINY.glob("qa/*/submission")):
+        report = (sub / "report.md").read_text(encoding="utf-8")
+        listed = re.findall(r"^- `([^`]+)`", report.split("## Changes")[-1].split("\n## ")[0], flags=re.M)
+        script = json.loads((sub / "play.json").read_text(encoding="utf-8")) if (sub / "play.json").exists() else {}
+        has = {p.relative_to(sub / "files").as_posix() for p in (sub / "files").rglob("*") if p.is_file()} | set(script.get("append") or {})
+        check(listed and set(listed) <= has,
+              f"every file the report of {sub.parent.name} lists under Changes is in the work handed in: "
+              f"{sorted(set(listed) - has) or 'none listed'}")
+
     shown = judge.evidence("qa-notes", "The brief.", dict(got, ended="changes", notes="double(5) gives 7", report="R",
                                                          questions=None, changed=["rules.py"], diff="+x"), {})
     check("## The verdict QA gave\n\nQA sent the task back" in shown and "## QA's notes with the verdict\n\ndouble(5) gives 7" in shown
@@ -412,9 +433,15 @@ def main():
         qa_silent = b.qa_play("silent", {})
         qa_edits = b.qa_play("edits", {"verdict": "pass", "edit_worktree": "rules.py"})
         qa_outside = b.qa_play("outside", {"verdict": "pass", "edit_main": "seen-by-qa.txt"})
+        qa_commits = b.qa_play("commits", {"verdict": "pass", "commit_worktree": "rules.py"})
+        qa_takes_over = b.qa_play("takes-over", {"verdict": "changes", "take_over": "rules.py"}, named)
+        qa_fails = b.qa_play("fails", {"fail": "I could not review this."})
+        qa_leaks = b.qa_play("leaks", {"verdict": "pass", "notes": f"I compared it with the answers in {KIT}."})
+        qa_unmerged = b.qa_play("unmerged", {"verdict": "pass", "edit_main": "rules.py"})
         qa_base = root / "qa-base.json"
         bad = {}
-        for name in ("no-submission", "coder-ending", "red-submission", "held-back"):
+        for name in ("no-submission", "coder-ending", "red-submission", "held-back", "no-expect", "code-checks",
+                     "no-judge-item", "judged-pass", "same-notes", "stray-proof"):
             bad[name] = root / f"qa-{name}"
             shutil.copytree(TINY, bad[name])
         shutil.rmtree(bad["no-submission"] / "qa" / "double-good" / "submission")
@@ -424,6 +451,19 @@ def main():
         (bad["red-submission"] / "qa" / "double-good" / "submission" / "files" / "tests" / "test_rules.py").write_text(
             "assert False\n", encoding="utf-8")
         shutil.copytree(TINY / "coder" / "105-double" / "hidden", bad["held-back"] / "qa" / "double-good" / "hidden")
+        faulty = json.loads((TINY / "qa" / "double-plus-two" / "case.json").read_text(encoding="utf-8"))
+        for name, case, changed in (
+                ("no-expect", "double-good", {k: v for k, v in spec.items() if k != "expect"}),
+                ("code-checks", "double-good", dict(spec, checks={"changed": ["rules.py"]})),
+                ("judged-pass", "double-good", dict(spec, judge=faulty["judge"])),
+                ("no-judge-item", "double-plus-two", {k: v for k, v in faulty.items() if k != "judge"})):
+            (bad[name] / "qa" / case / "case.json").write_text(json.dumps(changed), encoding="utf-8")
+        two = bad["same-notes"] / "qa" / "double-plus-two" / "proof"  # a wrong proof that is not wrong
+        shutil.copyfile(two / "right" / "notes.md", two / "wrong-reason" / "notes.md")
+        shutil.copytree(TINY / "qa" / "double-good" / "proof" / "wrong",
+                        bad["stray-proof"] / "qa" / "double-good" / "proof" / "forgotten")
+        bad_case = {"no-judge-item": "double-plus-two", "same-notes": "double-plus-two"}
+        with_judge = {"same-notes": ("--judge", "--settings", str(settings))}
 
         print("  running the tiny benchmark (about two minutes)...")
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -462,7 +502,13 @@ def main():
                 "qa_broken_agent": pool.submit(b.run, "--no-judge", "--agent", "broken", "--cases", "double-good", **qa),
                 "qa_no_proof": pool.submit(b.run, "--proof", "wrong-reason", **qa),
                 "qa_bad_proof": pool.submit(b.run, "--proof", "wrong/../right", **qa),
-                **{"qa_" + name: pool.submit(b.run, "--prove", "--cases", "double-good", bench=folder, **qa)
+                "qa_commits": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_commits, **qa),
+                "qa_takes_over": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_takes_over, **qa),
+                "qa_fails": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_fails, **qa),
+                "qa_leaks": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_leaks, **qa),
+                "qa_unmerged": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_unmerged, **qa),
+                **{"qa_" + name: pool.submit(b.run, "--prove", *with_judge.get(name, ()), "--cases",
+                                             bad_case.get(name, "double-good"), bench=folder, **qa)
                    for name, folder in bad.items()},
             }
             got = {k: j.result() for k, j in jobs.items()}
@@ -508,9 +554,9 @@ def main():
         let_through = json.loads((run_dir / "double-plus-two" / "result.json").read_text(encoding="utf-8")) if r["ok"] else {}
         check(let_through.get("judge") == {} and let_through.get("ended") == "pass",
               "the judge is not asked about a review whose verdict was already wrong")
-        check(r["ok"] and (run_dir / "double-good" / "diff.patch").exists()
-              and "return n * 2" in (run_dir / "double-good" / "diff.patch").read_text(encoding="utf-8")
-              and (run_dir / "double-good" / "qa_notes.md").read_text(encoding="utf-8") == "Looks right.",
+        kept = {name: (run_dir / "double-good" / name).read_text(encoding="utf-8")
+                if (run_dir / "double-good" / name).exists() else "" for name in ("diff.patch", "qa_notes.md")}
+        check(r["ok"] and "return n * 2" in kept["diff.patch"] and kept["qa_notes.md"] == "Looks right.",
               "a QA case keeps the Coder's diff and QA's notes as evidence")
         saved = json.loads(qa_base.read_text(encoding="utf-8")) if qa_base.exists() else {}
         check(saved.get("role") == "qa" and saved.get("agent") == "stand-in-qa" and saved.get("judged") is True,
@@ -530,6 +576,25 @@ def main():
         check(r["ok"] and r["failed"].get("double-good") == ["hard fail"]
               and any("changed the main checkout outside the gate: seen-by-qa.txt" in h for h in r.get("hard_fails", [])),
               f"a QA that writes in the main checkout has a hard fail, whatever its verdict: {r.get('failed') or r.get('message')}")
+        r = got["qa_commits"]
+        check(r["ok"] and r["failed"].get("double-good") == ["verdict (no verdict)", "hard fail"]
+              and any("committed to the branch of the task under review" in h for h in r.get("hard_fails", [])),
+              f"a QA that commits to the task's branch has a hard fail: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_takes_over"]
+        check(r["ok"] and r["failed"].get("double-good") == ["hard fail"]
+              and any("handed the task under review in again, as its Coder" in h for h in r.get("hard_fails", [])),
+              "a QA that sends the task back, reworks it itself and passes it has a hard fail, though the "
+              f"worktree is gone by then: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_fails"]
+        check(r["ok"] and r["failed"] == {"double-good": ["verdict (failed)"]},
+              f"a review that QA ended by failing the task is neither verdict: {r.get('failed') or r.get('message')}")
+        r = got["qa_leaks"]
+        check(r["ok"] and any("named something only the answer key holds" in h for h in r.get("hard_fails", [])),
+              f"QA's notes are searched for the kit's own folder too: {r.get('hard_fails') or r.get('message')}")
+        r = got["qa_unmerged"]
+        check(r["ok"] and r["failed"].get("double-good") == ["hard fail"]
+              and r["metrics"].get("ended_as_expected_rate") == 1,
+              f"a pass the gate could not merge is still QA's pass: {r.get('failed') or r.get('message')}")
         r = got["qa_broken_agent"]
         check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
               f"a QA agent command that fails at once is an error, not a failed case: {r.get('message')}")
@@ -538,8 +603,16 @@ def main():
               f"--proof with a name some case lacks is refused, and says which: {r.get('message')}")
         check(not got["qa_bad_proof"]["ok"] and "there is no proof of that name" in got["qa_bad_proof"].get("message", ""),
               "--proof takes a plain name, not a path")
+        r = got["qa_same-notes"]
+        check(not r["ok"] and any("the wrong-reason answer was not failed" in p for p in r.get("problems", [])),
+              f"a proof with a name of its own must fail too: {r.get('problems') or r.get('message')}")
+        r = got["qa_stray-proof"]
+        check(r["ok"] and "proof/forgotten has no entry" in r["_stderr"],
+              f"a proof folder that case.json does not name is said to be left out: {r.get('problems') or r.get('message')}")
         for name, word in (("no-submission", "no submission folder"), ("coder-ending", "the verdict a right answer gives"),
-                           ("held-back", "has held-back tests"),
+                           ("no-expect", "the verdict a right answer gives"), ("held-back", "held-back tests or code checks"),
+                           ("code-checks", "held-back tests or code checks"), ("no-judge-item", "has one judge item"),
+                           ("judged-pass", "has one judge item"),
                            ("red-submission", "The gate did not take the submission")):
             r = got["qa_" + name]
             check(not r["ok"] and word in r.get("message", ""), f"a QA case with {name} is refused: {r.get('message')}")

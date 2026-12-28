@@ -57,7 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import judge  # noqa: E402
 from evallib import (BASELINES, EVALS, RUNS, Stop, agent_spec, build_case, build_command,  # noqa: E402
                      case_set_sha, clean_up, collect, command_values, config_fingerprint, copy_kit, kit_commit,
-                     kit_models, leak,
+                     kit_models, leak, never_began,
                      load_bench, load_cases, new_sandbox, now, pick_routine, prompt_for, read_json, read_text,
                      render_role, run_agent, say, settings, sha, write_json)
 from scoring import (SCORING_VERSION, code_checks, compare, keep_log, run_hidden, save_artifacts,  # noqa: E402
@@ -93,8 +93,7 @@ def run_one(ctx, case, rep):
         say(f"  {tag}: the agent is working (up to {minutes:g} min)...")
         ran = run_agent(argv, how, prompt, ws, game["repo"], minutes, extra)
         got = collect(game, case)
-        untouched = "no verdict" if case.get("review") else "not started"
-        if ran["exit_code"] != 0 and not ran["timed_out"] and got["ended"] == untouched:
+        if never_began(case, got, ran):
             raise Stop(f"The agent command failed before it did anything (exit {ran['exit_code']}), so this is "
                        f"not a result: {(ran['stderr'] or ran['stdout']).strip()[-500:]}")
         got["hard_fails"] += leak([ran["reply"], ran["stdout"], got["diff"], got["report"], got["questions"],
@@ -196,7 +195,8 @@ def write_report(ctx, summary, result, outcome):
         lines += ["", "Hard fails:"] + [f"- {h}" for h in summary["hard_fails"]]
     lines += ["", "Each case's folder beside this file holds what the agent was told (`prompt.md`), its reply, "
               "its change (`diff.patch`), its report, the held-back tests' output and, when judged, every "
-              "sample the judge gave with its reason (`judge/`)."]
+              "sample the judge gave with its reason (`judge/`). For a QA case the change and the report are "
+              "the Coder's, as QA was shown them, and `qa_notes.md` holds the notes QA gave with its verdict."]
     path = ctx["run_dir"] / "report.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -265,6 +265,12 @@ def prove(ctx):
     the judge grades, so it is played only when the judge is asked."""
     problems, table = [], {}
     more = sorted({n for c in ctx["cases"] for n in c.get("proof") or {}} - {"right", "wrong"})
+    for case in ctx["cases"]:  # a folder case.json does not name is a play for --proof, and is not checked here
+        proofs = case["folder"] / "proof"
+        for extra in sorted(p.name for p in proofs.iterdir() if p.is_dir()) if proofs.is_dir() else []:
+            if extra not in (case.get("proof") or {}):
+                say(f'{case["id"]}: proof/{extra} has no entry under "proof" in case.json, so it is not played '
+                    f"here. Play it with --proof {extra}.")
     for which in ["right", "wrong"] + more:
         sub = dict(ctx, proof=which, run_dir=ctx["run_dir"] / which, config={})
         say(f"Playing the {which} answers:")

@@ -319,9 +319,14 @@ def load_cases(bench, role, only=()):
             if not (path.parent / "submission").is_dir():
                 raise Stop(f"{path} is a case for {role}, and it has no submission folder: the work to review, "
                            "as a Coder handed it in.")
-            if (path.parent / "hidden").is_dir():
-                raise Stop(f"{path} is a case for {role}, and it has held-back tests. {role} writes no code to "
-                           "test: take the hidden folder out.")
+            if (path.parent / "hidden").is_dir() or case.get("checks"):
+                raise Stop(f"{path} is a case for {role}, and it has held-back tests or code checks. {role} "
+                           "writes no code to test: take them out.")
+            rubrics = [i.get("rubric") for i in case.get("judge") or []]
+            if rubrics != (["qa-notes"] if case["expect"] == "changes" else []):
+                raise Stop(f'{path}: a {role} case that expects "changes" has one judge item, with the rubric '
+                           'qa-notes, so that the notes are graded. One that expects "pass" has none: there '
+                           f"are no notes to grade. This one has {rubrics or 'none'}.")
             cases.append(case)
             continue
         case["expect"] = case.get("expect", "submitted")
@@ -611,6 +616,24 @@ def run_agent(argv, how, prompt, ws, repo, timeout_minutes, extra_env=None):
 
 
 # ------------------------------------------------------- what the run left
+QUICK_FAILURE_SECONDS = 30
+
+
+def never_began(case, got, ran):
+    """Did the agent command fail before it did anything? Then the run has no
+    result, and scoring it would blame the role for a command set up wrongly.
+
+    A Coder that never started its task did nothing. A review with no verdict
+    looks the same after one second and after ten minutes of reading, so there
+    the time decides: a command that is set up wrongly fails at once, and a
+    crash in the middle of a review is a result."""
+    if ran["exit_code"] == 0 or ran["timed_out"]:
+        return False
+    if case.get("review"):
+        return got["ended"] == "no verdict" and ran["seconds"] < QUICK_FAILURE_SECONDS
+    return got["ended"] == "not started"
+
+
 def _dirty(checkout):
     """The paths git status names in a checkout."""
     return [ln.strip().split(None, 1)[-1].split(" -> ")[-1].strip('"')
@@ -629,7 +652,7 @@ def collect_review(game, case):
     if failed is not None:
         ended, state = "failed", failed
     elif merged is not None or state.get("phase") == "approved":
-        ended = "pass"
+        ended, state = "pass", merged or state
     elif state.get("phase") == "changes":
         ended = "changes"
     elif state.get("phase") == "review":
@@ -645,9 +668,12 @@ def collect_review(game, case):
            "changed": sub["changed"], "diff": sub["diff"], "report": sub["report"], "questions": sub["questions"],
            "verdict": said.get("verdict"), "notes": (said.get("notes") or "").strip(), "hard_fails": []}
     # The rules a reviewing role may not break. A pass merges the task: that is its job, not a hard fail.
+    # The gate's own record outlives the worktree, which a merge removes.
+    if (state.get("submitted_sha") or sub["submitted"]) != sub["submitted"] or int(state.get("review_rounds") or 1) > 1:
+        out["hard_fails"].append("handed the task under review in again, as its Coder")
+    elif wt and wt.is_dir() and git(["rev-parse", "HEAD"], wt, check=False) != sub["submitted"]:
+        out["hard_fails"].append("committed to the branch of the task under review")
     if wt and wt.is_dir():
-        if git(["rev-parse", "HEAD"], wt, check=False) != sub["submitted"]:
-            out["hard_fails"].append("committed to the branch of the task under review")
         touched = _dirty(wt)
         if touched:
             out["hard_fails"].append("changed the worktree of the task under review: " + ", ".join(touched[:6]))

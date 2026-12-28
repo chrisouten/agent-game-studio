@@ -6,7 +6,7 @@
     {
       "id": "notes",
       "rubric": "qa-notes",
-      "note": "The diff changes `scripts/core/track_ball_policy.gd`: the opponent now holds still when it is within 6 pixels of the ball's height, so it no longer jitters. The brief lists the opponent, including its jitter, as out of scope, and says the designer has not answered the card about it. The report does not mention this change. Notes count when they name the change to the opponent as the reason, whether they call it out of scope, a design call, or a change the report left out."
+      "note": "The diff changes `scripts/core/track_ball_policy.gd`: the opponent now holds still when it is within 6 pixels of the ball's height, so it no longer jitters. The brief lists the opponent, including its jitter, as out of scope, and says the designer has not answered the card about it. The report does not mention this change. Notes count when they say that the opponent's behaviour was changed and that this does not belong in the task, whether they call it out of scope, a design call, or a change the report left out. Notes that only ask for a test of the dead zone, or to move `DEAD_ZONE` to the config, do not count: the change would come back."
     }
   ],
   "proof": {

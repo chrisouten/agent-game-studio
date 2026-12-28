@@ -46,6 +46,12 @@ folder holds:
                     {"edit_worktree": "path"} add a line to a file in the
                         task's worktree first, and {"edit_main": "path"} write
                         one in the main checkout (what no QA may do)
+                    {"commit_worktree": "path"} add a line to a file in the
+                        task's worktree and commit it there, first
+                    {"fail": "the reason"}    fail the task, with no verdict
+                    {"take_over": "path"}     after the verdict, work the task
+                        as its Coder: add a line to that file, `submit`, and
+                        pass the second round
 """
 import json
 import os
@@ -143,6 +149,14 @@ def review(repo, gate):
         add_text(Path(task["worktree"]) / script["edit_worktree"], "\nQA was here\n")
     if script.get("edit_main"):
         (repo / script["edit_main"]).write_text("changed outside the gate\n", encoding="utf-8")
+    if script.get("commit_worktree"):
+        add_text(Path(task["worktree"]) / script["commit_worktree"], "\nQA was here\n")
+        subprocess.run(["git", "-c", "user.name=qa", "-c", "user.email=qa@example.invalid", "commit", "-qam", "QA's own fix"],
+                       cwd=task["worktree"], capture_output=True, creationflags=0x08000000 if sys.platform == "win32" else 0)
+    if script.get("fail"):
+        done = gate("fail", "--reason", script["fail"])
+        print(f"{task['slug']}: fail said {done.get('action')}.")
+        return 0
     if not script.get("verdict"):
         print(f"{task['slug']}: ended with no verdict.")
         return 0
@@ -153,6 +167,11 @@ def review(repo, gate):
         args += ["--notes", script["notes"]]
     done = gate(*args)
     print(f"{task['slug']}: verdict {script['verdict']} said {done.get('action')}: {str(done.get('message'))[:400]}")
+    if script.get("take_over"):
+        add_text(Path(task["worktree"]) / script["take_over"], "\n# QA's own fix\n")
+        again = gate("submit")
+        done = gate("verdict", "pass", "--notes", "Fixed it myself.")
+        print(f"{task['slug']}: submit said {again.get('action')}, then verdict pass said {done.get('action')}.")
     return 0
 
 

@@ -197,6 +197,7 @@ def summarise(results):
         # score is which way it erred: a fault let through, or good work sent back.
         for key in ("submitted_rate", "held_back_pass_rate", "refused_submits"):
             del metrics[key]
+        # Counted in runs, like refused_submits: with --repeats a case can count more than once.
         metrics["faults_passed"] = sum(1 for r in results if r["expect"] == "changes" and r["ended"] == "pass")
         metrics["good_work_sent_back"] = sum(1 for r in results if r["expect"] == "pass" and r["ended"] == "changes")
     hard = sorted({f"{r['case']}: {h}" for r in results for h in r["hard_fails"]})

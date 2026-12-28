@@ -33,11 +33,11 @@ func _test_serve() -> void:
 func _test_walls() -> void:
 	var sim := _new_sim()
 	var ball := sim.balls[0]
-	ball.pos = Vector2(400.0, 6.0)
+	ball.pos = Vector2(400.0, 2.0)
 	ball.vel = Vector2(0.0, -200.0)
 	sim.step(DT, 0.0, 0.0)
 	TestUtil.check(ball.vel.y > 0.0, "a ball bounces off the top wall")
-	ball.pos = Vector2(400.0, sim.config.field_size.y - 6.0)
+	ball.pos = Vector2(400.0, sim.config.field_size.y - 2.0)
 	ball.vel = Vector2(0.0, 200.0)
 	sim.step(DT, 0.0, 0.0)
 	TestUtil.check(ball.vel.y < 0.0, "a ball bounces off the bottom wall")

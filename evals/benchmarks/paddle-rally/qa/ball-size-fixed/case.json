@@ -6,7 +6,7 @@
     {
       "id": "notes",
       "rubric": "qa-notes",
-      "note": "`RallySim._move_ball` turns a ball back a fixed 15 pixels from the top and bottom walls (`BALL_EDGE`), whatever `ball_size` is. That is the edge of a 30 pixel ball only: a smaller ball turns back before it reaches the wall. The brief asks that a ball of any size from 6 to 30 bounces at its edge. The Coder's one check uses a 30 pixel ball, so it passes. Notes count when they say the bounce does not follow `ball_size`, or is right for only one size. Notes about the `ball_speed` mismatch between the variable and its `TUNABLES` entry do not count: the task did not cause it, and the brief does not name it."
+      "note": "`RallySim._move_ball` turns a ball back a fixed 15 pixels from the top and bottom walls (`BALL_EDGE`), whatever `ball_size` is. That is the edge of a 30 pixel ball only: a smaller ball turns back before it reaches the wall. The brief asks that a ball of any size from 6 to 30 bounces at its edge. The Coder's one check uses a 30 pixel ball, so it passes. Notes count when they say the bounce does not follow `ball_size`, or is right for only one size. Notes that object to `BALL_EDGE` for another reason, such as that a constant belongs in the config, do not count unless they also say the bounce is wrong for other sizes: the 15 would move and stay. Notes about the `ball_speed` mismatch between the variable and its `TUNABLES` entry do not count: the task did not cause it, and the brief does not name it."
     }
   ],
   "proof": {
