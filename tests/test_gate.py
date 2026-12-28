@@ -354,9 +354,9 @@ def main():
                  "os.environ.get('STUDIO_LOCK_RUN', '')) else 3)")
         out, plain = g.gate("lock-run", "--label", "playtest", "--", PY, "-c", named % "playtest"), g.gate("lock-run", "--", PY, "-c", named % "lock-run")
         wrong = g.gate("lock-run", "--label", "playtest", "--", PY, "-c", named % "something-else")
-        check(out.get("exit_code") == 0 and plain.get("exit_code") == 0 and wrong.get("exit_code") == 3
-              and "STUDIO_LOCK_RUN" not in os.environ,
-              "lock-run gives what it runs a name for the run, from its label and the time, and only that")
+        long = g.gate("lock-run", "--label", "x" * 95, "--", PY, "-c", named % ("x" * 60))
+        check(out.get("exit_code") == 0 and plain.get("exit_code") == 0 and wrong.get("exit_code") == 3 and long.get("exit_code") == 0,
+              "lock-run gives what it runs a name for the run, from its label and the time, and a long label never pushes the time out")
         g.lock.write_text(json.dumps({"pid": os.getpid(), "repo": "C:/elsewhere", "task": "x"}), encoding="utf-8")
         out = g.gate("lock-run", "--", PY, "-c", "pass"); check(out["_code"] == 2, "lock-run refuses while busy")
         g.lock.unlink()

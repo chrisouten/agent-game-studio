@@ -32,11 +32,18 @@ last seven days, and each playtest of those days by the name
 `studio_task.py lock-run` gave it. It works on any harness: --repo names the
 game's repo for a game with no team on the kit's runner.
 
+    calls                 times ask_model.py was run. One that asked the model
+                          twice is one call.
+    seconds               the calls' own time added up. A playtest took longer:
+                          first_call and last_call give its span.
     cost_usd              the costs that were reported, added up. null when no
                           call reported one. It is never a guess.
     calls_without_cost    calls that reported no cost: every call to an
                           OpenAI-compatible server, and a call that died
     tokens_in, tokens_out the same for tokens, with calls_without_tokens
+    cut_short             true when the record was too long to read back to
+                          the start of the days counted. Every number is then
+                          a floor.
 
 The inbox page shows the same numbers on its Queue tab, and run_role.py reads
 the runs to hold a role to its cap.
@@ -63,17 +70,22 @@ MAX_DAYS = 90
 LINE = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*?) exit=(\S+) (\d+)s( TIMED OUT| quiet)?(?: reason=.*)? log=\S+\s*\Z")
 
 
-def tail_lines(path, tail_bytes):
-    """The whole lines in the last `tail_bytes` of a file. None at all when it cannot be read."""
+def tail(path, tail_bytes):
+    """(the whole lines in the last `tail_bytes` of a file, whether the file
+    is longer than that). No lines at all when it cannot be read."""
     try:
         with open(path, "rb") as f:
             size = f.seek(0, 2)
             f.seek(max(0, size - tail_bytes))
             raw = f.read()
     except OSError:
-        return []
+        return [], False
     lines = raw.decode("utf-8", errors="replace").splitlines()
-    return lines[1:] if size > tail_bytes else lines  # the first line of a tail is likely cut in two
+    return (lines[1:], True) if size > tail_bytes else (lines, False)  # the first line of a tail is likely cut in two
+
+
+def tail_lines(path, tail_bytes):
+    return tail(path, tail_bytes)[0]
 
 
 def read_runs(ws, tail_bytes=TAIL_BYTES):
@@ -131,6 +143,10 @@ def summary(workspaces, cfg=None, days=7, now=None):
 # Written by a game's tools/ai_player/ask_model.py, one line per model call, in the .git folder its checkouts share.
 CALLS = Path("studio") / "playtest-calls.jsonl"
 WEEK = 7 * DAY
+# The record has a line per model call, not per run, so a busy week can be longer than TAIL_BYTES. A reader that
+# needs every call since some time reads further back until it has them, up to this much: some 250,000 calls.
+MAX_CALL_BYTES = 64_000_000
+AHEAD = 300  # seconds a call's time may be ahead of this computer's clock and still count
 PLAYTEST_NOTE = ("A cost here is the model's own figure. Claude Code reports an estimate. A model reached through an "
                  "OpenAI-style server reports tokens and no price, so look at that provider's usage page for the money.")
 
@@ -162,34 +178,66 @@ def _amount(value, whole=False):
     return value if isinstance(value, kinds) and not isinstance(value, bool) and 0 <= value < 1e12 else None
 
 
-def read_calls(repo, tail_bytes=TAIL_BYTES):
-    """The latest model calls on record for one game's AI playtests, oldest
-    first: the ones in the last `tail_bytes` of the record. A line that is
-    not a call's line is skipped. A call counts its tokens only when it has
-    both sides of them."""
+def _name(value):
+    """A run's or a model's name as text the page can print: the record is a
+    file that anything in the game's repo can write."""
+    return "".join(c for c in value if c.isprintable())[:100] if isinstance(value, str) else ""
+
+
+def _calls(lines, now):
     calls = []
-    folder = git_folder(repo)
-    for line in tail_lines(folder / CALLS, tail_bytes) if folder else []:
-        try:
+    for line in lines:
+        try:  # any line at all may be in the file: one that is no call's line is skipped, whatever is wrong with it
             rec = json.loads(line)
             at = datetime.strptime(rec["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
-        except (ValueError, TypeError, KeyError):
+            if at > now + AHEAD:  # a clock that was wrong, or a line written by hand: it would count as recent for ever
+                continue
+            tokens = (_amount(rec.get("tokens_in"), whole=True), _amount(rec.get("tokens_out"), whole=True))
+            calls.append({"at": at, "run": _name(rec.get("run")), "model": _name(rec.get("model")),
+                          "ok": rec.get("ok") is True, "seconds": _amount(rec.get("seconds")) or 0,
+                          "cost_usd": _amount(rec.get("cost_usd")) or None,  # a cost of 0 is no cost: no call is free
+                          "tokens_in": tokens[0] if None not in tokens else None,
+                          "tokens_out": tokens[1] if None not in tokens else None})
+        except Exception:
             continue
-        tokens = (_amount(rec.get("tokens_in"), whole=True), _amount(rec.get("tokens_out"), whole=True))
-        calls.append({"at": at, "run": str(rec.get("run") or "")[:100], "model": str(rec.get("model") or "")[:100],
-                      "ok": rec.get("ok") is True, "seconds": _amount(rec.get("seconds")) or 0,
-                      "cost_usd": _amount(rec.get("cost_usd")),
-                      "tokens_in": tokens[0] if None not in tokens else None,
-                      "tokens_out": tokens[1] if None not in tokens else None})
     return calls
 
 
-def tally(calls):
+def calls_since(repo, since=None, tail_bytes=TAIL_BYTES, max_bytes=MAX_CALL_BYTES, now=None):
+    """(the model calls on record for one game's AI playtests, oldest first,
+    whether they reach back to `since`). It reads the end of the record, and
+    further back while the oldest call it has is still newer than `since`,
+    up to `max_bytes`. With no `since` it reads the last `tail_bytes` only.
+
+    A line that is not a call's line is skipped, and so is one dated after
+    now. A call counts its tokens only when it has both sides of them."""
+    now = time.time() if now is None else now
+    folder = git_folder(repo)
+    if not folder:
+        return [], True
+    size = tail_bytes
+    while True:
+        lines, cut = tail(folder / CALLS, size)
+        calls = _calls(lines, now)
+        short = cut and since is not None and (not calls or calls[0]["at"] >= since)
+        if not short or size >= max_bytes:
+            return calls, not short
+        size = min(size * 4, max_bytes)
+
+
+def read_calls(repo, tail_bytes=TAIL_BYTES):
+    """The calls in the last `tail_bytes` of one game's record, oldest first."""
+    return calls_since(repo, tail_bytes=tail_bytes)[0]
+
+
+def tally(calls, cut_short=False):
     """Some calls added up. A cost or a token count is the sum of the ones
-    that were reported, and None when none was: it is never filled in."""
+    that were reported, and None when none was: it is never filled in.
+    `cut_short` says the record held older calls of the same days that were
+    not read, so every number here is a floor."""
     priced = [c["cost_usd"] for c in calls if c["cost_usd"] is not None]
     counted = [c for c in calls if c["tokens_in"] is not None]
-    return {"calls": len(calls), "failed": sum(not c["ok"] for c in calls),
+    return {"cut_short": bool(cut_short), "calls": len(calls), "failed": sum(not c["ok"] for c in calls),
             "playtests": len({c["run"] for c in calls if c["run"]}),
             "calls_outside_lock_run": sum(not c["run"] for c in calls),
             "seconds": round(sum(c["seconds"] for c in calls)),
@@ -200,21 +248,26 @@ def tally(calls):
             "models": sorted({c["model"] for c in calls if c["model"]})}
 
 
-def playtest_summary(repo, now=None):
+def playtest_summary(repo, now=None, tail_bytes=TAIL_BYTES, max_bytes=MAX_CALL_BYTES):
     """What a game's AI playtests used: {"last_24h": tally, "last_7_days":
     tally, "playtests": [each named playtest of those seven days, newest
     first]}. None when no call is on record in the last seven days."""
     now = time.time() if now is None else now
-    week = [c for c in read_calls(repo) if now - WEEK <= c["at"]]
+    calls, whole = calls_since(repo, now - WEEK, tail_bytes, max_bytes, now)
+    week = [c for c in calls if now - WEEK <= c["at"]]
     if not week:
         return None
+    # When the record could not be read back to the start of the week, the oldest call read says how far it was read.
+    read_from = None if whole else calls[0]["at"]
     by_run = {}
     for c in week:
         if c["run"]:
             by_run.setdefault(c["run"], []).append(c)
     stamp = lambda at: datetime.fromtimestamp(at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
-    return {"last_24h": tally([c for c in week if c["at"] >= now - DAY]), "last_7_days": tally(week),
-            "playtests": [dict(run=run, first_call=stamp(cs[0]["at"]), last_call=stamp(cs[-1]["at"]), **tally(cs))
+    return {"last_24h": tally([c for c in week if c["at"] >= now - DAY], not whole and read_from >= now - DAY),
+            "last_7_days": tally(week, not whole),
+            "playtests": [dict(run=run, first_call=stamp(cs[0]["at"]), last_call=stamp(cs[-1]["at"]),
+                               **tally(cs, not whole and cs[0]["at"] == read_from))
                           for run, cs in sorted(by_run.items(), key=lambda kv: kv[1][0]["at"], reverse=True)]}
 
 
@@ -228,20 +281,21 @@ def _short(n):
 
 
 def money(cost):
-    return "under $0.01" if 0 < cost < 0.005 else f"${cost:,.2f}"
+    """A cost that was reported, which is always more than 0."""
+    return "under $0.01" if cost < 0.005 else f"${cost:,.2f}"
 
 
 def playtest_row(t):
     """How one tally reads on the inbox page, as (the cost, everything else).
-    Where no call reported a cost it says so. It never shows $0 for that."""
+    Where no call reported a cost it says so, and never shows $0 for that.
+    A number that leaves calls out is marked: the cost as "or more", and the
+    row says how many calls reported no cost, or no tokens."""
     if not t["calls"]:
-        return "none", ""
-    if not t["calls_without_cost"]:
-        cost = money(t["cost_usd"])
-    elif t["cost_usd"] is None:
+        return ("none read" if t["cut_short"] else "none"), ""
+    if t["cost_usd"] is None:
         cost = "cost not known"
     else:
-        cost = money(t["cost_usd"]) + " or more"
+        cost = money(t["cost_usd"]) + (" or more" if t["calls_without_cost"] or t["cut_short"] else "")
     bits = [_count(t["playtests"], "playtest") if t["playtests"] else "", _count(t["calls"], "model call"),
             f"{t['failed']:,} failed" if t["failed"] else "",
             "under 1 min" if t["seconds"] < 30 else f"{round(t['seconds'] / 60):,} min"]
@@ -249,8 +303,10 @@ def playtest_row(t):
         bits.append(f"{_short(t['tokens_in'])} tokens in, {_short(t['tokens_out'])} out")
     if t["cost_usd"] is not None and t["calls_without_cost"]:
         bits.append(_count(t["calls_without_cost"], "call") + " reported no cost")
-    if t["cost_usd"] is None and t["calls_without_tokens"]:  # with no cost at all, the tokens are what there is to go on
+    if t["calls_without_tokens"]:
         bits.append(_count(t["calls_without_tokens"], "call") + " reported no tokens")
+    if t["cut_short"]:
+        bits.append("older calls were not read, the record is too long")
     bits.append(", ".join(t["models"]) if len(t["models"]) < 3 else f"{len(t['models'])} models")
     return cost, " · ".join(b for b in bits if b)
 

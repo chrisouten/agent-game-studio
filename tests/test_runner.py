@@ -853,10 +853,33 @@ def main():
         check(len(got) == 6 and odd["cost_usd"] is None and odd["tokens_in"] is None and odd["tokens_out"] is None
               and odd["seconds"] == 0 and odd["ok"] is False and odd["run"] == "",
               f"lines that are no call are skipped, and a number a line got wrong counts as not reported: {odd}")
+        # The record is a file anything in the game's repo can write. None of these may stop the page or bend its numbers.
+        ahead = lambda seconds: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + seconds))  # noqa: E731
+        calls_log.write_text(
+            "[" * 100_000 + "\n"                                                      # nested past what json will read
+            + '{"at": "3001-06-01T00:00:00Z", "run": "far", "cost_usd": 9}\n'          # a date no clock can show
+            + '{"at": "%s", "run": "soon", "cost_usd": 5}\n' % ahead(3600)             # an hour from now
+            + '{"at": "%s", "run": "p\\ud800lay\\u0007", "model": "m\\ud800x", "cost_usd": 0, "tokens_in": 5, "tokens_out": null}\n' % stamp(90)
+            + '{"at": "%s", "run": 7, "model": ["a"], "cost_usd": 0.5, "tokens_in": 5, "tokens_out": 2}\n' % ahead(60), encoding="utf-8")
+        try:
+            got = usage.read_calls(repo)
+            view = usage.playtest_view(repo)
+            sent = json.dumps(view, ensure_ascii=False).encode("utf-8")
+        except Exception as e:
+            got, view, sent = [], {}, repr(e)
+        check(len(got) == 2 and (got[0]["run"], got[0]["model"]) == ("play", "mx") and got[0]["cost_usd"] is None
+              and (got[0]["tokens_in"], got[0]["tokens_out"]) == (None, None)
+              and (got[1]["run"], got[1]["model"], got[1]["cost_usd"]) == ("", "", 0.5)
+              and isinstance(sent, bytes) and view["last_24h"]["calls"] == 2 and view["last_24h"]["cost_usd"] == 0.5
+              and view["rows"][0]["value"] == "$0.50 or more"
+              and view["rows"][0]["detail"] == "1 playtest · 2 model calls · 2 failed · under 1 min · 5 tokens in, 2 out · "
+                                               "1 call reported no cost · 1 call reported no tokens · mx",
+              "a line too deep to read or dated after now is skipped, a name is cleaned of what cannot be printed, a cost "
+              f"of 0 and one-sided tokens count as not reported, and the page can still be sent: {got}, {sent if isinstance(sent, str) else view.get('rows')}")
         calls_log.write_text(claude.rsplit("\n", 2)[0] + "\n", encoding="utf-8")  # without that odd line
         s = usage.playtest_view(repo)
         day, week = (s or {}).get("last_24h", {}), (s or {}).get("last_7_days", {})
-        check(day == {"calls": 2, "failed": 0, "playtests": 1, "calls_outside_lock_run": 0, "seconds": 1860, "cost_usd": 1.92,
+        check(day == {"cut_short": False, "calls": 2, "failed": 0, "playtests": 1, "calls_outside_lock_run": 0, "seconds": 1860, "cost_usd": 1.92,
                       "calls_without_cost": 0, "tokens_in": 512_345, "tokens_out": 5_000, "calls_without_tokens": 0,
                       "models": ["sonnet"]}
               and week.get("calls") == 4 and week.get("playtests") == 2 and week.get("cost_usd") == 2.67
@@ -885,10 +908,16 @@ def main():
         s = usage.playtest_view(repo)
         check(s["rows"][0]["value"] == "under $0.01 or more"
               and s["rows"][0]["detail"] == "1 playtest · 2 model calls · 1 failed · under 1 min · 100 tokens in, 10 out · "
-                                            "1 call reported no cost · sonnet"
+                                            "1 call reported no cost · 1 call reported no tokens · sonnet"
               and s["rows"][1]["value"] == "$0.01 or more" and s["rows"][1]["detail"].endswith("haiku, sonnet")
-              and usage.playtest_row(usage.tally([])) == ("none", "") and usage.money(0) == "$0.00" and usage.money(1234.5) == "$1,234.50",
-              f"a cost that leaves calls out is given as a floor: {s['rows']}")
+              and usage.playtest_row(usage.tally([])) == ("none", "") and usage.money(1234.5) == "$1,234.50",
+              f"a cost that leaves calls out is given as a floor, and so are tokens: {s['rows']}")
+        # Every call priced, one with no tokens: the cost is whole, and the tokens say they are not.
+        calls_log.write_text(call(600, "playtest-f", 0.5, 100, 10) + call(500, "playtest-f", 0.25, None, None), encoding="utf-8")
+        s = usage.playtest_view(repo)
+        check(s["rows"][0]["value"] == "$0.75"
+              and s["rows"][0]["detail"] == "1 playtest · 2 model calls · 1 min · 100 tokens in, 10 out · 1 call reported no tokens · sonnet",
+              f"tokens that leave a call out say so, also when every call has a cost: {s['rows'][0]}")
         calls_log.write_text(call(2 * DAY, "playtest-e", 0.3, 1000, 100), encoding="utf-8")
         s = usage.playtest_view(repo)
         check(s["rows"][0] == {"label": "Last 24 hours", "value": "none", "detail": ""} and s["rows"][1]["value"] == "$0.30",
@@ -907,6 +936,25 @@ def main():
         end = usage.read_calls(long_game, tail_bytes=1500)
         check(len(usage.read_calls(long_game)) == 50 and 3 < len(end) < 12 and end[-1]["at"] == max(c["at"] for c in usage.read_calls(long_game)),
               f"of a long record only the end is read: {len(end)} of 50")
+        # A week busier than one read holds. The numbers must be the whole week's, or say they are not.
+        s = usage.playtest_summary(long_game, tail_bytes=1500)
+        check(s["last_7_days"]["calls"] == 50 and s["last_7_days"]["cost_usd"] == 0.5 and not s["last_7_days"]["cut_short"]
+              and not s["playtests"][0]["cut_short"] and usage.playtest_row(s["last_7_days"])[0] == "$0.50",
+              f"a week with more calls than one read holds is read further back until it is whole: {s['last_7_days']}")
+        s = usage.playtest_summary(long_game, tail_bytes=1500, max_bytes=3000)
+        cost, rest = usage.playtest_row(s["last_7_days"])
+        check(s["last_7_days"]["cut_short"] and s["last_24h"]["cut_short"] and s["playtests"][0]["cut_short"]
+              and 5 < s["last_7_days"]["calls"] < 30 and cost.endswith(" or more") and cost.startswith("$0.")
+              and "older calls were not read, the record is too long" in rest,
+              f"a record too long to read back that far gives its numbers as a floor and says why: {cost}, {rest}")
+        old_and_new = root / "old-record"
+        (old_and_new / ".git" / "studio").mkdir(parents=True)
+        (old_and_new / ".git" / "studio" / "playtest-calls.jsonl").write_text(
+            "".join(call(9 * DAY + 60 * n, "old", 0.01, 1, 1) for n in range(50, 0, -1)) + "".join(call(60 * n, "new", 0.02, 1, 1) for n in range(5, 0, -1)),
+            encoding="utf-8")
+        s = usage.playtest_summary(old_and_new, tail_bytes=1500, max_bytes=1500)
+        check(s["last_7_days"]["calls"] == 5 and s["last_7_days"]["cost_usd"] == 0.1 and not s["last_7_days"]["cut_short"],
+              f"a read that reaches past the start of the week is whole, however long the record before it: {s['last_7_days']}")
 
         calls_log.write_text(call(7200, "playtest-b", 1.0, 500_000, 3_000, secs=600), encoding="utf-8")
         out = run_json([PY, RUNNER.parent / "usage.py", "--game", "dry-run"])
@@ -922,10 +970,34 @@ def main():
                                    "print(json.dumps({'playtests': games.get('DryRun', {}).get('playtests'), "
                                    "'none': inbox_server.playtests_view({'id': 'x', 'repo': sys.argv[2]})}))",
                          KIT / "inbox", root / "no-such-game"])
-        html = (KIT / "inbox" / "index.html").read_text(encoding="utf-8")
         check((page.get("playtests") or {}).get("rows", [{}])[0].get("value") == "$1.00" and page["playtests"]["note"] == usage.PLAYTEST_NOTE
-              and page.get("none") is None and "game.playtests.rows" in html and "g.playtests = n.playtests" in html,
-              f"the inbox page is given a game's playtest rows, on any harness, and keeps them fresh: {page.get('playtests')}")
+              and page.get("none") is None,
+              f"the inbox page is given a game's playtest rows, on any harness: {page.get('playtests')}")
+        # The page's own script, run by Node with no browser (tests/inbox_page.js): what the Queue tab shows for
+        # those rows, and after the page checks again. GitHub's machines have Node. A computer without it skips this.
+        node = shutil.which("node")
+        if node or os.environ.get("GITHUB_ACTIONS"):
+            quiet = {"ok": True, "task": None, "queue": [], "failed": [], "done": 0, "recent": [], "lock": None,
+                     "stop_file": False, "backlog": []}
+            later = {"rows": [{"label": "Last 24 hours", "value": "cost not known", "detail": "<b>3 model calls</b>"}], "note": "A note."}
+            for name, first in (("first.json", page["playtests"]), ("later.json", later)):
+                (root / name).write_text(json.dumps({"games": [
+                    {"id": "A", "name": "Game A", "repo": "a", "sets": [], "work": quiet, "runs": None, "playtests": first},
+                    {"id": "B", "name": "Game B", "repo": "b", "sets": [], "work": quiet, "runs": None, "playtests": None}]}), encoding="utf-8")
+            shown = run([node or "node", KIT / "tests" / "inbox_page.js", KIT / "inbox" / "index.html", root / "first.json", root / "later.json"], KIT)
+            try:
+                seen = [{g["game"]: {s["title"]: s for s in g["sets"]} for g in tab} for tab in json.loads(shown.stdout)]
+            except Exception:
+                seen = [{}, {}]
+            box, box_later = seen[0].get("Game A", {}).get("AI playtests", {}), seen[1].get("Game A", {}).get("AI playtests", {})
+            check(box.get("rows") == [[r["label"], r["value"], r["detail"]] for r in page["playtests"]["rows"]]
+                  and box.get("lines") == [usage.PLAYTEST_NOTE] and "AI playtests" not in seen[0].get("Game B", {"AI playtests": 1})
+                  and "Queued (0)" in seen[0].get("Game B", {}),
+                  f"the page's script draws a game's playtest rows and note on the Queue tab, and no box for a game with none: {box or shown.stderr[-300:]}")
+            check(box_later.get("rows") == [["Last 24 hours", "cost not known", "<b>3 model calls</b>"]] and box_later.get("lines") == ["A note."],
+                  f"when the page checks again it shows the new numbers, as plain text: {box_later or shown.stderr[-300:]}")
+        else:
+            print("   (Node is not on this computer, so the inbox page's own script was not run. GitHub runs it.)")
         calls_log.unlink()
 
         for what, bad in (("a cap below 0", {"max_runs_per_day": -1}), ("a cap that is text", {"max_runs_per_day": {"coder": "ten"}}),

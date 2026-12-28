@@ -42,9 +42,10 @@ so the record is in one place and can never be committed. A line holds the
 time, the name `studio_task.py lock-run` gave the run, the backend, the
 model, whether an answer came back, the attempts, the seconds, the cost
 where the model reported one, and the tokens where it reported those. It
-holds nothing of the prompt or the answer. The kit's inbox page and
-tools/runner/usage.py add the lines up. A line that cannot be written never
-fails a call.
+holds nothing of the prompt or the answer. The model's name is the server's
+own word for it, cut to its last part in case that is a file's path. The
+kit's inbox page and tools/runner/usage.py add the lines up. A line that
+cannot be written never fails a call.
 """
 import json
 import os
@@ -55,6 +56,11 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 HERE = Path(__file__).resolve().parent
 DEFAULTS_FILE = HERE / "ai_player.json"
@@ -105,8 +111,10 @@ def call_claude_cli(req):
         out["error"] = "unparseable claude output: " + proc.stdout[-400:]
         return out
     cost = data.get("total_cost_usd")
-    if isinstance(cost, (int, float)) and not isinstance(cost, bool):
-        out["cost_usd"] = float(cost)  # left out when Claude Code names no cost, so the record can say "not known"
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
+        # Left out when Claude Code names no cost, so the record can say "not known". A cost of 0 is no cost
+        # either: a call is never free, so 0 means Claude Code had no price for the model.
+        out["cost_usd"] = float(cost)
     out["usage"] = data.get("usage", {})
     models = list((data.get("modelUsage") or {}).keys())
     out["model"] = models[0] if models else ""
@@ -213,8 +221,43 @@ def tokens(usage):
     return count("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"), count("output_tokens")
 
 
-def _plain(text):
-    return "".join(c for c in str(text or "") if c.isprintable())[:100]
+def _plain(text, last_part=False):
+    """Text fit for one field of the record: printable, and 100 characters at
+    most. `last_part` keeps what follows the last slash: a local server may
+    name a model by its file's path, and a path can name a person."""
+    text = "".join(c for c in str(text or "") if c.isprintable())
+    if last_part:
+        text = text.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    return text[:100]
+
+
+def _append(path, text):
+    """Add one line to the record. Two calls can write at the same moment,
+    and on Windows one append can then land on top of another. So the
+    writers take turns on a lock file beside the record. One that gets no
+    turn within a second writes anyway: a line that may be lost is better
+    than a decision that waits."""
+    lock = None
+    try:
+        lock = os.open(str(path) + ".lock", os.O_RDWR | os.O_CREAT, 0o644)
+        for _ in range(100):
+            try:
+                if os.name == "nt":
+                    os.lseek(lock, 0, os.SEEK_SET)
+                    msvcrt.locking(lock, msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                time.sleep(0.01)
+    except OSError:
+        pass
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(text)
+    finally:
+        if lock is not None:
+            os.close(lock)  # closing it gives the turn up
 
 
 def record(req, resp, spent, seconds):
@@ -226,13 +269,12 @@ def record(req, resp, spent, seconds):
             return
         line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "run": _plain(os.environ.get("STUDIO_LOCK_RUN")), "backend": _plain(req.get("backend")),
-                "model": _plain(resp["model"] or req.get("model")), "ok": bool(resp["ok"]),
+                "model": _plain(resp["model"] or req.get("model"), last_part=True), "ok": bool(resp["ok"]),
                 "attempts": resp["attempts"], "seconds": round(seconds, 1),
                 "cost_usd": None if spent["cost"] is None else round(spent["cost"], 6),
                 "tokens_in": spent["in"], "tokens_out": spent["out"]}
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(line) + "\n")
+        _append(path, json.dumps(line) + "\n")
     except Exception:
         pass
 

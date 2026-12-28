@@ -1314,7 +1314,8 @@ def cmd_lock_run(cfg, args):
     acquire_lock(cfg, args.label or "lock-run", pid=os.getpid())
     # A name for this one run, for whatever the command starts. tools/ai_player/ask_model.py writes it beside each
     # model call of a playtest, which is how the calls of one playtest are told from the next one's.
-    name = f"{args.label or 'lock-run'}-{now_utc().strftime('%Y%m%dT%H%M%SZ')}"
+    # The label is cut so that the time, which is what sets two runs apart, always fits in the 100 characters kept.
+    name = f"{(args.label or 'lock-run')[:60]}-{now_utc().strftime('%Y%m%dT%H%M%SZ')}"
     try:
         r = subprocess.run(subprocess.list2cmdline(args.command), shell=True, cwd=os.getcwd(),
                            env=dict(os.environ, STUDIO_LOCK_RUN=name))
