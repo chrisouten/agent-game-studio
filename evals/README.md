@@ -56,8 +56,8 @@ A Coder run starts the agent once per case, on the model of the role's tier,
 and sends the judge 72 short questions. A QA run sends at most 12, three for
 each faulty task that QA sent back. That takes time and uses your plan. The
 tracked baselines were made on Claude Opus through Claude Code in December
-2026. The Coder's took about sixteen minutes of agent time and cost $6.26 for
-the agent and $3.23 for the judge. QA's took about six minutes and cost $3.10
+2026. The Coder's took about twenty-one minutes of agent time and cost $8.26
+for the agent and $4.55 for the judge. QA's took about six minutes and cost $3.10
 and $0.65. When the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
@@ -172,12 +172,16 @@ takes the majority. Run the unchanged kit twice to see how much your agent
 varies before you trust one moved case.
 
 A benchmark the baseline passes completely can only show `worse`, so write
-cases a good agent sometimes fails. The Coder's tracked baseline passed nine
-of the ten cases. So today's benchmark can catch a role change that breaks the
-Coder, and it can show at most one case as `fixed`, which never makes the
-verdict `better`. That case is `second-ball`. It failed on one sentence of its
-report, and the same kit passed it the day before. So expect an unchanged kit
-to show it as `fixed` in some runs, and do not read that as an improvement.
+cases a good agent sometimes fails. The Coder's tracked baseline passed
+twelve of the thirteen cases. So today's benchmark can catch a role change
+that breaks the Coder, and it can show at most one case as `fixed`, which
+never makes the verdict `better`. That case is `serve-pause`. The Coder chose
+a length for the pause and filed a question about it, where the game's design
+documents already record the designer's answer. The baseline before this one
+passed that case on the same instructions, and failed `second-ball`, which
+this one passed. So expect an unchanged kit to show `serve-pause` as `fixed`
+in some runs, and another case as `broke` in others, and do not read one
+moved case as a change in the role.
 
 QA's tracked baseline passed all eight cases, so a QA run can come out `same`
 or `worse` and never `better`. The run before that baseline passed
@@ -423,13 +427,14 @@ no engine and no model. It runs on every push and pull request.
 
 ## Limits
 
-- There are two roles, with ten cases for the Coder and eight for QA. The
-  Producer has none. Ten cases show `better` only when six or more are fixed
-  and none break, or eight or more are fixed and one breaks. Eight cases need
-  six fixed and none broken. The Coder's tracked baseline failed one case
+- There are two roles, with thirteen cases for the Coder and eight for QA.
+  The Producer has none. Thirteen cases show `better` only when six or more
+  are fixed and none break, or eight or more are fixed and one breaks. Eight
+  cases need six fixed and none broken. The Coder's tracked baseline failed one case
   and QA's failed none, so no run compared with either can come out `better`.
-- Claude Opus passed nine of the ten cases on the first try, the three newest
-  included. The cases are still easy for a strong model, so the benchmark
+- Claude Opus passed twelve of the thirteen cases on the first try, the three
+  newest included. The one it failed is an older case that it passed in the
+  two baselines before. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
 - The benchmark's game is a Godot project, so real runs and `--prove` need
   Godot. CI has none, so it checks the runner on the tiny benchmark only.

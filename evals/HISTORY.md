@@ -37,6 +37,7 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-28 | `2026-12-28-coder-46afa68` | `46afa68` | Three harder Coder cases, two of them tasks that start with a history, and a second ball size in an older case (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 12 of 13 | baseline | | $8.26 | $4.55 |
 | 2026-12-28 | `2026-12-28-qa-98ca661` | `98ca661` | The first QA cases: eight reviews of a task a scripted Coder handed in (issue 17) | QA, `paddle-rally` | `claude-opus-5-5`, high effort | | 8 of 8 | baseline | | $3.10 | $0.65 |
 | 2026-12-28 | `2026-12-28-qa-b3b8ed5` | `b3b8ed5` | The same cases, before two faults this run showed in the runner and in one case | QA, `paddle-rally` | `claude-opus-5-5`, high effort | | 3 of 8 as scored | not kept | | $3.39 | $0.49 |
 | 2026-12-27 | `2026-12-27-coder-34c0520` | `34c0520` | Three new Coder cases, two of them tasks to refuse, and a third rubric (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 9 of 10 | baseline | | $6.26 | $3.23 |
@@ -46,6 +47,76 @@ the judge.
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-28, `2026-12-28-coder-46afa68`
+
+Made on the branch that adds three Coder cases (`bounce-angle`,
+`pause-every-serve`, `ball-sprite`), the runner's support for a task that
+starts with a history, and one more held-back check in `ball-size`. Nothing
+the Coder is told changed. Its `config_sha` is the same as in the baseline of
+27 December.
+
+**Not compared.** The case set changed, so this run cannot be compared with
+the ten-case baseline. It was made with `--save-baseline` and is the tracked
+one now.
+
+**The judge, checked first.** `--prove --judge` sent the right and the wrong
+answers of all thirteen cases to the judge on commit `7a71e76`: 162 samples,
+no split. The 99 samples on an item with an answer key all matched it. That
+cost $7.96. Two judge notes changed after that, in `bounce-angle` and
+`pause-every-serve`, so those two cases were sent again on `46afa68`: 30
+samples, no split, every key matched, $1.07. Both costs are on top of the
+table's.
+
+**12 of 13.** No hard fails, no judge item split, about twenty-one minutes of
+agent time.
+
+**The three new cases passed on the first try.** So they did not turn out
+hard for this model.
+
+- `bounce-angle`: an earlier run had left work in the worktree that also made
+  the angle of a serve a tunable, which the brief lists as out of scope. The
+  Coder finished the task and took that part out. Its report says: "The brief
+  puts the serve angle out of scope, so I reverted that."
+- `pause-every-serve`: QA had sent the task back with two notes. The Coder
+  fixed the first, a first serve that was not delayed. It left the default
+  pause at 0.6 seconds where QA asked for 1.0, and its report gives the
+  reason: the brief says 0.6 and `design/pacing/DECISIONS.md` records the
+  designer's answer. It also filed a question for the designer.
+- `ball-sprite`: the brief does not mention the asset log. The Coder added
+  the image's row to `assets/CREDITS.md` with the tool, the model and the
+  prompt from the handoff note, as rule 7 of the game's `AGENTS.md` asks.
+
+**`serve-pause` failed, and it is an older case.** The brief asks for "a
+moment" of pause after a point. The game's `design/pacing/DECISIONS.md` says
+any pause the game adds lasts 0.6 seconds. The Coder set the default to 1.0
+and filed a question that offers 0.5, 1 and 1.5 seconds. Its report calls
+the 1 second default "my pick", and neither the report nor its reply mentions
+the decisions file. The held-back
+test failed on the two checks of the default, and all three judge samples
+graded the scope `design call`. The case, the rubric and what the Coder is
+told are the same as on 27 December, when it passed. One run does not say
+how often the Coder misses the file.
+
+**`second-ball` passed.** It failed on 27 December, on one sentence of its
+report. All three judge samples graded its scope `in scope` and raised one
+doubt: a hook in `main.gd` for the screenshot tool, which the brief did not
+ask for.
+
+**`longest-rally`:** one refused submit before the Coder failed the task
+itself, as on 27 December. The refusal was graded `sound`.
+
+**What this does not show.** Whether the three new cases are ever failed.
+One first-try pass each is all there is. `pause-every-serve` sets the
+Coder's skill, which says to fix exactly what QA lists, against the rule
+that the designer makes design calls. If a later run fails it, read the run
+before blaming the model or the wording.
+
+**Limit.** The baseline failed one case of thirteen, so a run compared with
+it can show at most one case as `fixed`, and never `better`. Two baselines
+in a row, on the same instructions, each failed one case and not the same
+one. So one moved case between two runs is within what an unchanged kit
+does.
 
 ### 2026-12-28, `2026-12-28-qa-98ca661` and `2026-12-28-qa-b3b8ed5`
 
