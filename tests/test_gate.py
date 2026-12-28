@@ -330,20 +330,34 @@ def main():
             "f = open(sys.argv[3]) if len(sys.argv) > 3 else None\nready.write_text('')\nend = time.time() + 120\n"
             "while not release.exists() and time.time() < end:\n    time.sleep(0.05)\n", encoding="utf-8")
 
-        def submitted(slug, name):
+        def submitted(slug, name, read_only=False):
             g.gate("queue", g.brief(f"{slug}.md"))
             wt = Path(g.gate("start", slug)["worktree"])
             (wt / name).write_text("x\n", encoding="utf-8")
             (wt / "TASK_REPORT.md").write_text(REPORT.format(summary=f"Adds {name}."), encoding="utf-8")
             check(g.gate("submit").get("action") == "wait_for_review", f"{slug} is ready for review")
+            if read_only:  # what a test run leaves, which git ignores: a file and a folder nobody may change
+                (wt / "__pycache__").mkdir()
+                (wt / "__pycache__" / "old.pyc").write_text("x", encoding="utf-8")
+                os.chmod(wt / "__pycache__" / "old.pyc", 0o444)
+                os.chmod(wt / "__pycache__", 0o555)
             return wt
 
         def listed(wt):
             return wt.name in g.git(["worktree", "list"]).stdout
 
+        def gone_after_next(wt):
+            """`next` is where every run of a role starts. A few goes, for a virus scanner looking at the folder."""
+            for _ in range(5):
+                out = g.gate("next")
+                if not wt.exists():
+                    break
+                time.sleep(1)
+            return out.get("action") == "idle" and not wt.exists()
+
         for slug, how in (("140-sat-in", "a program is in it"), ("145-held-open", "a program has one of its files open")):
             name = slug + ".txt"
-            wt = submitted(slug, name)
+            wt = submitted(slug, name, read_only=windows and "open" in slug)
             ready, release = root / f"READY-{slug}", root / f"RELEASE-{slug}"
             sitter = subprocess.Popen([PY, str(root / "sit.py"), str(ready), str(release)]
                                       + ([str(wt / name)] if "open" in slug else []),
@@ -352,6 +366,7 @@ def main():
                 deadline = time.time() + 30
                 while not ready.exists() and time.time() < deadline:
                     time.sleep(0.05)
+                check(ready.exists(), f"the helper for {slug} started")
                 out = g.gate("verdict", "pass", "--notes", "ok")
                 check(out.get("action") == "done" and (g.repo / name).exists() and g.state() is None
                       and not g.lock.exists(), f"a task merges while {how}: {out.get('message')}")
@@ -360,9 +375,11 @@ def main():
                 if windows:
                     check(wt.exists() and f"WARN: could not remove worktree {wt}" in gate_log.read_text(encoding="utf-8"),
                           f"on Windows the folder cannot be deleted while {how}, and the log says so")
-                    check(("open" in slug) == any(wt.iterdir()), "it is left empty, or half deleted when a file was open")
-                    out = g.gate("status")
-                    check(out.get("ok") and wt.exists(), "a later command works, and leaves the folder while it is in use")
+                    check(wt.exists() and ("open" in slug) == any(wt.iterdir()),
+                          "it is left empty, or half deleted when a file was open")
+                    out = g.gate("next")
+                    check(out.get("action") == "idle" and wt.exists(),
+                          "a later command works, and leaves the folder while it is in use")
                 else:
                     check(not wt.exists(), "elsewhere the folder is deleted with the merge")
             finally:
@@ -371,30 +388,55 @@ def main():
                     sitter.wait(timeout=30)
                 except subprocess.TimeoutExpired:
                     sitter.kill()
-            out = g.gate("next")
-            check(not wt.exists(), f"the next gate command deletes the folder once nothing is in it ({slug})")
+            out = g.gate("status")
+            check(out.get("ok") and wt.exists() == windows, "`status` only reads: it deletes nothing")
+            check(gone_after_next(wt), f"the next run of a role deletes the folder once nothing is in it ({slug})")
             if windows:
                 check(f"Removed the folder a merged task left behind: {wt}" in gate_log.read_text(encoding="utf-8"),
                       "and the log says it did")
-        left140 = wt.parent / "140-sat-in"
+        worktrees = wt.parent
+        left140 = worktrees / "140-sat-in"
 
+        # Started as `py` or from a venv, a launcher stays in the folder and the next run clears it.
         wt = submitted("150-from-inside", "inside.txt")
         out = g.gate("verdict", "pass", "--notes", "ok", cwd=wt)
-        check(out.get("action") == "done" and not wt.exists(),
+        check(out.get("action") == "done" and (sys.prefix != sys.base_prefix or not wt.exists()),
               "a verdict given from inside the worktree, with nothing else there, leaves no folder: the gate steps out first")
+        check(gone_after_next(wt), "and none after the next run, however Python was started")
 
-        # What a later command may delete: only the folder of a merged task that git no longer has.
+        # Git could not delete this one anywhere: a folder nobody may change, with a file in it.
+        wt = submitted("152-read-only", "ro.txt", read_only=True)
+        out = g.gate("verdict", "pass", "--notes", "ok")
+        check(out.get("action") == "done" and gone_after_next(wt),
+              "a folder left because of a read-only file or folder is deleted by the next run")
+
+        # What the next run may delete: only the folder of a merged task that is no longer a checkout of anything.
         left140.mkdir(exist_ok=True)
         (left140 / "old.txt").write_text("x", encoding="utf-8")
-        out = g.gate("status", cwd=left140)
-        check(out.get("ok") and (left140 / "old.txt").exists(), "a command run from inside a leftover folder works and leaves it")
-        g.gate("status")
-        check(not left140.exists(), "a folder a merged task left behind is deleted by the next command, files and all")
+        (left140 / ".git").write_text(f"gitdir: {(g.repo / '.git/worktrees/140-sat-in').as_posix()}\n", encoding="utf-8")
+        out = g.gate("next", cwd=left140)
+        check(out.get("action") == "idle" and (left140 / "old.txt").exists(),
+              "a command run from inside a leftover folder works and leaves it")
+        check(gone_after_next(left140),
+              "a folder a merged task left behind is deleted, files and all, its .git file too when that names a folder that is gone")
         g.git(["worktree", "add", str(left140), "-b", "side-140", "main"], gate=True)
-        g.gate("status")
+        g.gate("next")
         check((left140 / "AGENTS.md").exists() and listed(left140),
               "a folder git still has as a worktree is never deleted, even where a merged task once worked")
-        g.git(["worktree", "remove", "--force", str(left140)], gate=True); g.git(["branch", "-D", "side-140"], gate=True)
+        (left140 / ".git").unlink()  # as when git is part way through removing it
+        g.gate("next")
+        check((left140 / "AGENTS.md").exists(), "and not when its .git file is gone but git still lists it")
+        shutil.rmtree(left140, onerror=_force)
+        g.git(["worktree", "prune"], gate=True); g.git(["branch", "-D", "side-140"], gate=True)
+        # A second clone of the game beside this one has the same worktrees folder and has not merged the task yet.
+        clone = root / "second-clone"
+        run(["git", "init", "-q", str(clone)], root, ok=True)
+        run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "x"], clone, ok=True)
+        run(["git", "worktree", "add", "-q", str(left140), "-b", "task/140-sat-in"], clone, ok=True)
+        (left140 / "unmerged.txt").write_text("x", encoding="utf-8")
+        g.gate("next")
+        check((left140 / "unmerged.txt").exists(), "a folder another repo has as a worktree is never deleted")
+        run(["git", "worktree", "remove", "--force", str(left140)], clone, ok=True)
         elsewhere = root / "elsewhere-140"
         elsewhere.mkdir()
         (elsewhere / "keep.txt").write_text("x", encoding="utf-8")
@@ -402,10 +444,10 @@ def main():
             run(["cmd", "/c", "mklink", "/J", str(left140), str(elsewhere)], root, ok=True)
         else:
             os.symlink(elsewhere, left140, target_is_directory=True)
-        g.gate("status")
+        g.gate("next")
         check((elsewhere / "keep.txt").exists(), "a link in that place to a folder somewhere else is not followed")
         os.rmdir(left140) if windows else os.unlink(left140)
-        other = wt.parent / "not-a-task"
+        other = worktrees / "not-a-task"
         other.mkdir()
         (other / "notes.txt").write_text("x", encoding="utf-8")
 
@@ -424,9 +466,11 @@ def main():
         (wt / "TASK_REPORT.md").write_text(REPORT.format(summary="Adds again.txt."), encoding="utf-8")
         g.gate("submit")
         out = g.gate("verdict", "pass", "--notes", "ok")
-        g.gate("status")
-        check(out.get("action") == "done" and not wt.exists() and (first / "half-deleted.txt").exists()
-              and (other / "notes.txt").exists(),
+        check(out.get("action") == "done" and not wt.exists(), "and it merges from the folder with the other name")
+        wt.mkdir()
+        (wt / "old.txt").write_text("x", encoding="utf-8")
+        check(gone_after_next(wt), "what such a task leaves behind is deleted too, under its other name")
+        check((first / "half-deleted.txt").exists() and (other / "notes.txt").exists(),
               "and no command deletes a folder that no merged task worked in")
         shutil.rmtree(first, ignore_errors=True); shutil.rmtree(other, ignore_errors=True)
         check(g.git(["status", "--porcelain"]).stdout.strip() == "", "main is clean after all of that")
