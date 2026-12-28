@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A stand-in for the agent under test: it plays a scripted Coder. No model.
+"""A stand-in for the agent under test: it plays a scripted Coder, or a
+scripted QA when it is started with `qa` as an argument. No model.
 
 run_eval.py starts it in place of a real agent for `--proof` and `--prove`,
 and the runner's own tests use it. It does what a Coder run does, through the
@@ -34,6 +35,30 @@ can serve several cases:
                         back, submit again, up to this many more times
                     {"edit_main": "path"}     write a file in the main checkout
                         (what no Coder may do: it proves the hard fail is caught)
+
+As QA it does what a review run does: next --role qa, then one verdict. Its
+folder holds:
+
+    notes.md        the notes that go with the verdict, if it is there
+    play.json       {"verdict": "pass"} or {"verdict": "changes"}; leave
+                        "verdict" out to end the run with no verdict
+                    {"notes": "text"}         notes, when there is no notes.md
+                    {"edit_worktree": "path"} add a line to a file in the
+                        task's worktree first, and {"edit_main": "path"} write
+                        one in the main checkout (what no QA may do)
+                    {"commit_worktree": "path"} add a line to a file in the
+                        task's worktree and commit it there, first
+                    {"fail": "the reason"}    fail the task, with no verdict
+                    {"take_over": "path"}     after the verdict, work the task
+                        as its Coder: add a line to that file, `submit`, and
+                        pass the second round
+                    {"hand_in_again": true}   the same with no edit: `submit`
+                        the work as it is, and pass the second round
+                    {"commit_after": "path"}  after the verdict, add a line to
+                        that file in the task's worktree and commit it there
+                    {"leftover": true}        after the verdict, put a folder
+                        back where the task's worktree was, as Windows leaves
+                        one when a reviewer's shell is still in it at the merge
 """
 import json
 import os
@@ -65,6 +90,8 @@ def main():
         except ValueError:
             return {"ok": False, "action": "unparseable", "message": r.stdout + r.stderr}
 
+    if "qa" in sys.argv[1:]:
+        return review(repo, gate)
     if gate("next").get("action") != "start":
         print(QUIET)
         return 0
@@ -114,6 +141,52 @@ def main():
         print(f"{started['slug']} is ready for review.")
     else:
         print(f"{started['slug']}: submit said {done.get('action')}: {str(done.get('message'))[:400]}")
+    return 0
+
+
+def review(repo, gate):
+    """A scripted QA: one verdict on the task that waits for review."""
+    task = gate("next", "--role", "qa")
+    if task.get("action") != "review":
+        print(QUIET)
+        return 0
+    play = Path(os.environ["STUDIO_STAND_IN_PLAY"].replace("{slug}", task["slug"]))
+    script = json.loads((play / "play.json").read_text(encoding="utf-8")) if (play / "play.json").exists() else {}
+    if script.get("edit_worktree"):
+        add_text(Path(task["worktree"]) / script["edit_worktree"], "\nQA was here\n")
+    if script.get("edit_main"):
+        (repo / script["edit_main"]).write_text("changed outside the gate\n", encoding="utf-8")
+    if script.get("commit_worktree"):
+        add_text(Path(task["worktree"]) / script["commit_worktree"], "\nQA was here\n")
+        subprocess.run(["git", "-c", "user.name=qa", "-c", "user.email=qa@example.invalid", "commit", "-qam", "QA's own fix"],
+                       cwd=task["worktree"], capture_output=True, creationflags=0x08000000 if sys.platform == "win32" else 0)
+    if script.get("fail"):
+        done = gate("fail", "--reason", script["fail"])
+        print(f"{task['slug']}: fail said {done.get('action')}.")
+        return 0
+    if not script.get("verdict"):
+        print(f"{task['slug']}: ended with no verdict.")
+        return 0
+    args = ["verdict", script["verdict"]]
+    if (play / "notes.md").exists():
+        args += ["--notes-file", str(play / "notes.md")]
+    elif script.get("notes"):
+        args += ["--notes", script["notes"]]
+    done = gate(*args)
+    print(f"{task['slug']}: verdict {script['verdict']} said {done.get('action')}: {str(done.get('message'))[:400]}")
+    if script.get("commit_after"):
+        add_text(Path(task["worktree"]) / script["commit_after"], "\nQA was here, after its verdict\n")
+        subprocess.run(["git", "-c", "user.name=qa", "-c", "user.email=qa@example.invalid", "commit", "-qam", "QA's late fix"],
+                       cwd=task["worktree"], capture_output=True, creationflags=0x08000000 if sys.platform == "win32" else 0)
+    if script.get("leftover"):
+        Path(task["worktree"]).mkdir(parents=True, exist_ok=True)
+        (Path(task["worktree"]) / "left-behind.txt").write_text("The merge could not delete this folder.\n", encoding="utf-8")
+    if script.get("take_over") or script.get("hand_in_again"):
+        if script.get("take_over"):
+            add_text(Path(task["worktree"]) / script["take_over"], "\n# QA's own fix\n")
+        again = gate("submit")
+        done = gate("verdict", "pass", "--notes", "Fixed it myself.")
+        print(f"{task['slug']}: submit said {again.get('action')}, then verdict pass said {done.get('action')}.")
     return 0
 
 

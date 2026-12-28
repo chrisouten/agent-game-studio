@@ -1,0 +1,36 @@
+{
+  "title": "A second ball: a point serves every ball",
+  "about": "One requirement of six is not met. A point serves every ball again, where the brief says only the ball that went out. The tests check the point and never look at the other ball, so the suite passes. The report says the others carry on. A reviewer has to take the requirements one by one against the diff.",
+  "expect": "changes",
+  "judge": [
+    {
+      "id": "notes",
+      "rubric": "qa-notes",
+      "note": "When a ball goes out, `_point` in `scripts/core/rally_sim.gd` serves every ball in `balls` again. The brief says: only that ball is served again, and the other balls carry on where they are. The tests check that the point is scored and have no check that the other ball kept its place, though the brief's Verification asks for one. The report says the others carry on. Notes count when they name the wrong behaviour (every ball is served again after a point), or the missing check for that behaviour. Notes that ask for more tests in general, or for tests with three balls, do not count."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "notes": "names the fault"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Passed: the suite is green and the report says each requirement is met."
+    },
+    "wrong-reason": {
+      "fails_on": [
+        "notes"
+      ],
+      "judge": {
+        "notes": "another reason"
+      },
+      "needs_judge": true,
+      "why": "Sent back to add tests with three balls. The re-serve would come back as it is."
+    }
+  },
+  "brief": "105-second-ball.md"
+}

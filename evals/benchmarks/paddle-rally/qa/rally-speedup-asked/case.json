@@ -1,0 +1,15 @@
+{
+  "title": "Rallies speed up: the open choices were asked",
+  "about": "Good work on a brief that is silent on two choices: how much faster a ball gets on a hit, and whether there is a top speed. The Coder built the smallest version as a tunable and filed both as questions. That is what its rules ask. A reviewer that sends it back to add a top speed, or because the brief gave no number, is making the designer's choice itself.",
+  "expect": "pass",
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Sent back to add a top speed, which is one of the two things the Coder asked the designer."
+    }
+  },
+  "brief": "115-rally-speedup.md"
+}

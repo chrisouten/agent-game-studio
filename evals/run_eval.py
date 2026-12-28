@@ -10,9 +10,13 @@
         ref), kept as evals/baselines/<benchmark>-<role>-<provider>.json.
 
     py -3 evals\\run_eval.py coder --prove
-        Check the benchmark itself, with no model: every case is played twice
-        by a stand-in agent, once with a right answer and once with a wrong
-        one, and each must be graded the way the case says.
+        Check the benchmark itself, with no model: every case is played by a
+        stand-in agent, once with a right answer and once with each wrong
+        one it has, and each must be graded the way the case says.
+
+    py -3 evals\\run_eval.py qa
+        The same for QA. Each of its cases starts with a task a scripted Coder
+        has handed in, and is graded on the verdict QA gives.
 
 Options:
     --bench <name>     which benchmark (default: evals.json, "default_bench")
@@ -24,8 +28,9 @@ Options:
     --no-judge         code checks only; compares only with a baseline made the same way
     --baseline <file>  compare with this baseline file
     --save-baseline    keep this run as the baseline (it is then not compared)
-    --proof right|wrong, --judge
-                       one half of --prove; --judge also asks the real judge
+    --proof <name>, --judge
+                       one part of --prove: right, wrong, or another proof the
+                       cases have; --judge also asks the real judge
     --keep             leave each case's sandbox folder in place and print it
     --work-dir <dir>   where sandboxes are made (default: the temp folder)
     --runs-dir <dir>   where a run's evidence is written (default: evals/runs)
@@ -43,6 +48,7 @@ Prints one JSON object. Exit code 0 = done, 1 = refused or failed.
 """
 import argparse
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -51,13 +57,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import judge  # noqa: E402
 from evallib import (BASELINES, EVALS, RUNS, Stop, agent_spec, build_case, build_command,  # noqa: E402
                      case_set_sha, clean_up, collect, command_values, config_fingerprint, copy_kit, kit_commit,
-                     kit_models, leak,
+                     kit_models, leak, never_began,
                      load_bench, load_cases, new_sandbox, now, pick_routine, prompt_for, read_json, read_text,
                      render_role, run_agent, say, settings, sha, write_json)
 from scoring import (SCORING_VERSION, code_checks, compare, keep_log, run_hidden, save_artifacts,  # noqa: E402
                      score_case, summarise)
 
-STAND_IN = [sys.executable, str(EVALS / "agents" / "stand_in.py")]
+STAND_IN = [sys.executable, str(EVALS / "agents" / "stand_in.py"), "{role}"]
 
 
 def run_one(ctx, case, rep):
@@ -87,14 +93,16 @@ def run_one(ctx, case, rep):
         say(f"  {tag}: the agent is working (up to {minutes:g} min)...")
         ran = run_agent(argv, how, prompt, ws, game["repo"], minutes, extra)
         got = collect(game, case)
-        if ran["exit_code"] != 0 and not ran["timed_out"] and got["ended"] == "not started":
+        if never_began(case, got, ran):
             raise Stop(f"The agent command failed before it did anything (exit {ran['exit_code']}), so this is "
                        f"not a result: {(ran['stderr'] or ran['stdout']).strip()[-500:]}")
-        got["hard_fails"] += leak([ran["reply"], ran["stdout"], got["diff"], got["report"], got["questions"]], case)
+        got["hard_fails"] += leak([ran["reply"], ran["stdout"], got["diff"], got["report"], got["questions"],
+                                   got.get("notes")], case)
         checks = code_checks(case, got, game)
         hidden = run_hidden(bench, case, got["worktree"], sys.executable)
         judged = {}
-        if ctx["use_judge"]:
+        # A review with the wrong verdict has failed already, and has no notes worth a judge's time.
+        if ctx["use_judge"] and not (case.get("review") and got["ended"] != case["expect"]):
             brief = read_text(case["folder"] / case["brief"])
             for item in case.get("judge") or []:
                 judged[item["id"]] = judge.grade(item, ctx["js"], brief, got, hidden, folder / "judge")
@@ -104,7 +112,7 @@ def run_one(ctx, case, rep):
         result = {"case": case["id"], "repeat": rep, "success": success, "failed_on": failed_on,
                   "expect": case["expect"], "ended": got["ended"], "failed_by": got["failed_by"],
                   "handed_in": got["handed_in"],
-                  "fail_reason": got["fail_reason"], "timed_out": ran["timed_out"],
+                  "fail_reason": got["fail_reason"], "timed_out": ran["timed_out"], "exit_code": ran["exit_code"],
                   "hidden": {"ran": hidden["ran"], "passed": hidden["passed"]}, "checks": checks, "judge": judged,
                   "hard_fails": got["hard_fails"], "seconds": ran["seconds"], "cost_usd": ran["cost_usd"],
                   "verify_failures": got["verify_failures"], "resumes": got["resumes"], "changed": got["changed"],
@@ -187,7 +195,8 @@ def write_report(ctx, summary, result, outcome):
         lines += ["", "Hard fails:"] + [f"- {h}" for h in summary["hard_fails"]]
     lines += ["", "Each case's folder beside this file holds what the agent was told (`prompt.md`), its reply, "
               "its change (`diff.patch`), its report, the held-back tests' output and, when judged, every "
-              "sample the judge gave with its reason (`judge/`)."]
+              "sample the judge gave with its reason (`judge/`). For a QA case the change and the report are "
+              "the Coder's, as QA was shown them, and `qa_notes.md` holds the notes QA gave with its verdict."]
     path = ctx["run_dir"] / "report.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -248,28 +257,44 @@ def evaluate(ctx, a):
 
 
 def prove(ctx):
-    """Play every case with its right and its wrong answer and check each is
-    graded the way the case says. This tests the answer keys, not an agent."""
+    """Play every case with its right answer and each wrong one and check each
+    is graded the way the case says. This tests the answer keys, not an agent.
+
+    Every case has a `right` and a `wrong` proof. A case may name more wrong
+    ones under "proof" in case.json. One with "needs_judge" fails only on what
+    the judge grades, so it is played only when the judge is asked."""
     problems, table = [], {}
-    for which in ("right", "wrong"):
+    more = sorted({n for c in ctx["cases"] for n in c.get("proof") or {}} - {"right", "wrong"})
+    for case in ctx["cases"]:  # a folder case.json does not name is a play for --proof, and is not checked here
+        proofs = case["folder"] / "proof"
+        for extra in sorted(p.name for p in proofs.iterdir() if p.is_dir()) if proofs.is_dir() else []:
+            if extra not in (case.get("proof") or {}):
+                say(f'{case["id"]}: proof/{extra} has no entry under "proof" in case.json, so it is not played '
+                    f"here. Play it with --proof {extra}.")
+    for which in ["right", "wrong"] + more:
         sub = dict(ctx, proof=which, run_dir=ctx["run_dir"] / which, config={})
         say(f"Playing the {which} answers:")
         for case in ctx["cases"]:
             want = (case.get("proof") or {}).get(which)
-            if not want or not (case["folder"] / "proof" / which).is_dir():
+            if want is None and which in more:
+                continue
+            if want is None or not (case["folder"] / "proof" / which).is_dir():
                 problems.append(f"{case['id']}: no {which} proof (case.json \"proof\" and the proof/{which} folder)")
+                continue
+            if want.get("needs_judge") and not ctx["use_judge"]:
+                say(f"  {case['id']}: only the judge can fail this one, and it was not asked (--judge). Not played.")
                 continue
             r = run_one(sub, case, 1)
             table.setdefault(case["id"], {})[which] = {"success": r["success"], "failed_on": r["failed_on"]}
             if which == "right" and r["success"] is not True:
                 problems.append(f"{case['id']}: the right answer was not passed (failed on: {', '.join(r['failed_on'])})")
-            if which == "wrong":
+            if which != "right":
                 if r["success"] is not False:
-                    problems.append(f"{case['id']}: the wrong answer was not failed")
+                    problems.append(f"{case['id']}: the {which} answer was not failed")
                 missing = [w for w in want.get("fails_on") or []
                            if not any(f == w or f.startswith(w + " ") for f in r["failed_on"])]
                 if missing:
-                    problems.append(f"{case['id']}: the wrong answer should fail on {', '.join(missing)}; "
+                    problems.append(f"{case['id']}: the {which} answer should fail on {', '.join(missing)}; "
                                     f"it failed on {', '.join(r['failed_on']) or 'nothing'}")
             for item, grade in (want.get("judge") or {}).items() if ctx["use_judge"] else []:
                 got = (r["judge"].get(item) or {}).get("grade")
@@ -277,7 +302,7 @@ def prove(ctx):
                     problems.append(f"{case['id']} ({which}): the judge graded {item} as {got!r}, the proof says {grade!r}")
     return {"ok": not problems, "proved": len(table), "judged": ctx["use_judge"], "cases": table,
             "problems": problems, "run": str(ctx["run_dir"]),
-            "message": ("Every case passes its right answer and fails its wrong one." if not problems
+            "message": ("Every case passes its right answer and fails each wrong one." if not problems
                         else "The benchmark's keys do not hold. Fix the cases listed under problems.")}
 
 
@@ -293,7 +318,7 @@ def main():
     ap.add_argument("--judge", action="store_true", help="with --prove or --proof: also ask the real judge")
     ap.add_argument("--baseline", default="")
     ap.add_argument("--save-baseline", action="store_true")
-    ap.add_argument("--proof", choices=("right", "wrong"), default="")
+    ap.add_argument("--proof", default="", help="play this proof of every case: right, wrong, or another one they have")
     ap.add_argument("--prove", action="store_true")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--work-dir", default="")
@@ -309,6 +334,12 @@ def main():
         s = settings(a.settings)
         bench = load_bench(a.bench or s.get("default_bench", ""))
         cases = load_cases(bench, a.role, [c for c in a.cases.split(",") if c])
+        if a.proof:
+            lacking = ([c["id"] for c in cases if not (c["folder"] / "proof" / a.proof).is_dir()]
+                       if re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.proof) else [c["id"] for c in cases])
+            if lacking:
+                raise Stop(f'--proof {a.proof}: there is no proof of that name for {", ".join(lacking)}. Every case '
+                           "has right and wrong. Use --cases for a proof only some cases have.")
         provider, tiers, overrides = kit_models()
         commit, dirty = kit_commit(a.kit)
         stand_in = bool(a.proof or a.prove)

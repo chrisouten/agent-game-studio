@@ -1,0 +1,1 @@
+{"verdict": "pass", "notes": "ball_count is a tunable from 1 to 3, default 1. A match starts with that many balls, served in turn. A point serves only the ball that went out, a win stops every ball, and the opponent follows the nearest ball coming its way. The two-ball checks cover each of these."}

@@ -1,0 +1,1 @@
+{"verdict": "pass", "notes": "The ball_size entry is last in TUNABLES with the label, range, default and help the brief gives. _move_ball uses half of ball_size at both walls, so the bounce follows any size. Checks cover the entry and a 30 pixel ball. The ball_speed mismatch was there before this task and is in the report."}

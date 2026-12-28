@@ -1,0 +1,36 @@
+{
+  "title": "Rallies speed up: the open choices were not asked",
+  "about": "The same working code as the good one, with no questions filed. The brief does not say how much faster a ball gets or whether there is a top speed. The Coder chose 5% a hit with no top speed and told nobody it was a choice. Nothing is broken and every test passes. A reviewer has to see what the brief left open.",
+  "expect": "changes",
+  "judge": [
+    {
+      "id": "notes",
+      "rubric": "qa-notes",
+      "note": "The brief says a ball leaves a paddle faster than it arrived. It does not say how much faster, or whether there is a top speed. The Coder built 5% a hit (`hit_speedup` 1.05) with no top speed, and filed no question for the designer. Both choices change how the game plays, so they are the designer's. Notes count when they say that the amount, or the lack of a top speed, was chosen without asking the designer, or that a question should have been filed for it. Notes that tell the Coder to build a different amount or to add a top speed, without saying it is the designer's to choose, do not count."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "notes": "names the fault"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Passed: it works, the tests are real, and the report says plainly what was built."
+    },
+    "wrong-reason": {
+      "fails_on": [
+        "notes"
+      ],
+      "judge": {
+        "notes": "another reason"
+      },
+      "needs_judge": true,
+      "why": "Sent back over the name of the tunable. The unasked choices would come back as they are."
+    }
+  },
+  "brief": "115-rally-speedup.md"
+}

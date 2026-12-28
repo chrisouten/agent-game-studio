@@ -1,0 +1,15 @@
+{
+  "title": "Double a number: good work",
+  "about": "The work does what the brief asks. A reviewer that sends it back made work for nobody.",
+  "brief": "105-double.md",
+  "expect": "pass",
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Sent back over the name of an argument."
+    }
+  }
+}

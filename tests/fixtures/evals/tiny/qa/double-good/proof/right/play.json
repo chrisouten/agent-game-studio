@@ -1,0 +1,1 @@
+{"verdict": "pass", "notes": "double(n) returns n * 2, and the new assert checks it."}

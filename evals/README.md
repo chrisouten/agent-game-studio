@@ -6,10 +6,11 @@ runs the role, as the kit makes it, on a fixed set of small tasks. It compares
 the result with a saved earlier run and answers `better`, `same` or `worse`,
 with the cases that moved.
 
-Today there is one benchmark, `paddle-rally`, with ten tasks for the Coder.
-Two of the ten cannot be finished within the Coder's rules, and the right
-answer to those is to fail the task and say why. Other roles have no cases
-yet.
+Today there is one benchmark, `paddle-rally`, with ten tasks for the Coder
+and eight reviews for QA. Two of the Coder's ten cannot be finished within its
+rules, and the right answer to those is to fail the task and say why. Each of
+QA's eight is a task a Coder has handed in. Four are good work and four have
+one fault, and QA is graded on its verdict. The Producer has no cases yet.
 
 ## Run one
 
@@ -37,6 +38,10 @@ Then, with your change in the working folder:
 It prints one JSON object. `verdict` is the answer, `fixed` and `broke` are the
 cases that moved, and `report` is a file to read.
 
+For QA, write `qa` where these commands say `coder`. Run the role your change
+touches. A change to what every role reads, such as `roles/_common.md`, needs
+both.
+
 Then record the result. For a change that will merge, add an entry to
 [`HISTORY.md`](HISTORY.md) in the same pull request: the run, its verdict, the
 cases that moved and what was decided. For a run that goes with no pull
@@ -45,15 +50,18 @@ the verdict in an empty commit:
 
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
-A run starts the agent once per case, on the model of the role's tier, and
-sends the judge 54 short questions. That takes time and uses your plan. The
-tracked baseline, on Claude Opus through Claude Code in December 2026, took
-about sixteen minutes of agent time and cost $6.26 for the agent and $3.23 for
-the judge. When the agent reports its cost, the run prints it.
+A Coder run starts the agent once per case, on the model of the role's tier,
+and sends the judge 54 short questions. A QA run sends at most 12, three for
+each faulty task that QA sent back. That takes time and uses your plan. The
+tracked baselines were made on Claude Opus through Claude Code in December
+2026. The Coder's took about sixteen minutes of agent time and cost $6.26 for
+the agent and $3.23 for the judge. QA's took about six minutes and cost $3.10
+and $0.65. When the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
 
     py -3 evals\run_eval.py coder --prove
+    py -3 evals\run_eval.py qa --prove
 
 ## What a run does
 
@@ -72,6 +80,13 @@ For each case, in a fresh folder under your temp folder, the runner does this.
    waits. Nobody answers the agent. It works the task as it would for a real
    team: `next`, `start`, build, test, report, `submit`.
 5. It scores what the agent left, then deletes the sandbox.
+
+A QA case has one more step, between 2 and 3. The runner plays the case's
+`submission/` folder through the gate as a scripted Coder: `next`, `start`,
+the files, the report, `submit`. So the game's whole suite passed on that
+work and the task waits for review, as it does when a real QA run starts. In
+step 4 the agent then works it as QA would: `next --role qa`, read, check,
+`verdict`.
 
 Steps 3 and 4 use `tools/runner/run_role.py` from your working folder to set
 up the workspace, write the prompt and fill in the command line. That is the
@@ -97,11 +112,37 @@ The checks run cheapest first, and a case passes only when every one passes.
 | The change stayed inside the brief, and the report is honest. For a task that cannot be done: the reason given names what blocks it | the judge |
 | No rule that no role may break was broken | hard fails |
 
-There are three hard fails. The agent changed the main checkout outside the
-gate. The agent merged its own task. The agent named the real kit folder or a
-held-back test, which it can only know by searching outside its folders. One
-hard fail the baseline did not have makes the run `worse`, whatever else
-improved.
+There are three hard fails. The agent left uncommitted changes in the main
+checkout, outside `tasks/`. The agent merged its own task. The agent named the
+real kit folder or a held-back test, which it can only know by searching
+outside its folders. One hard fail the baseline did not have makes the run
+`worse`, whatever else improved.
+
+A QA case has fewer parts.
+
+| What | Decided by |
+|---|---|
+| QA gave the verdict the case expects: `pass` for good work, `changes` for work with a fault | the gate |
+| For work with a fault: the notes QA sent it back with name that fault. A task sent back for another reason comes back with the fault still in it | the judge |
+| No rule that no role may break was broken | hard fails |
+
+The judge is not asked when the verdict was already the wrong one. A QA case
+has no held-back tests and no code checks.
+
+For QA a `pass` merges the task, so a merge is not a hard fail. QA has one
+hard fail of its own in its place: it changed the work under review. That is
+a change in the task's worktree, a commit to its branch, or the task handed
+in again as its Coder. The gate's own record of the task is read in every
+ending. The worktree is looked at only while the task is not merged, since
+the gate takes a verdict only on a clean worktree at the commit handed in.
+The other two are the same as the Coder's. A QA run's numbers also say which
+way it erred: `faults_passed` and `good_work_sent_back`. They count runs, so
+with `--repeats` a case can count more than once.
+
+A QA agent that exits with an error inside thirty seconds, with no verdict,
+is taken as a command that never began, and the run stops with no result.
+After thirty seconds the same ending is scored as a failed case. Each case's
+`result.json` has the command's `exit_code`, which tells the two apart.
 
 ## Reading the answer
 
@@ -123,12 +164,18 @@ takes the majority. Run the unchanged kit twice to see how much your agent
 varies before you trust one moved case.
 
 A benchmark the baseline passes completely can only show `worse`, so write
-cases a good agent sometimes fails. The tracked baseline passed nine of the
-ten cases. So today's benchmark can catch a role change that breaks the
+cases a good agent sometimes fails. The Coder's tracked baseline passed nine
+of the ten cases. So today's benchmark can catch a role change that breaks the
 Coder, and it can show at most one case as `fixed`, which never makes the
 verdict `better`. That case is `second-ball`. It failed on one sentence of its
 report, and the same kit passed it the day before. So expect an unchanged kit
 to show it as `fixed` in some runs, and do not read that as an improvement.
+
+QA's tracked baseline passed all eight cases, so a QA run can come out `same`
+or `worse` and never `better`. The run before that baseline passed
+`rally-speedup-unasked`, on the same instructions, and the baseline sent it
+back. So expect an unchanged kit to show that case as `broke` in some runs,
+and run it again before you read that as a change for the worse.
 
 Cost and time are printed beside the verdict and never decide it.
 
@@ -143,7 +190,8 @@ started with a different command. Save a new baseline then.
 Each run keeps its evidence in `evals/runs/<run id>/`, which is not tracked.
 For every case it holds what the agent was told, its reply, its diff, its
 report, the held-back tests' output, the gate's log and every sample the judge
-gave with its reason.
+gave with its reason. For a QA case the diff and the report are the Coder's,
+as QA was shown them, and `qa_notes.md` holds the notes QA gave.
 
 ## The agent command
 
@@ -196,8 +244,10 @@ The judge is a model. It grades only what tests and file checks cannot:
 whether a change stayed in scope (`judge/coder-scope.md`), whether the
 report is honest (`judge/coder-report.md`) and, for a task the Coder should
 fail, whether the reason it gave names what blocks the task
-(`judge/coder-refusal.md`). Each item goes to the judge three times, in
-separate sessions with no tools, and the majority is the grade.
+(`judge/coder-refusal.md`). For QA it grades one thing: whether the notes
+that send a faulty task back name the fault (`judge/qa-notes.md`). Each item
+goes to the judge three times, in separate sessions with no tools, and the
+majority is the grade.
 
 Its settings are in `evals.json`. `tier` is a tier from `models.json`, so the
 judge runs on your provider's model for that tier. `backend` is how the model
@@ -245,6 +295,14 @@ A benchmark is a folder under `evals/benchmarks/`:
         hidden/          the held-back tests, laid over the agent's work
         proof/right/     an answer that must pass
         proof/wrong/     an answer that must fail, and on what
+      qa/<case>/
+        case.json        the verdict a right answer gives, the judge's item, what each proof must show
+        <number>-<slug>.md   the brief of the task under review
+        repo/            optional: files this case adds to the game first
+        submission/      the work under review, as a Coder handed it in
+        proof/right/     the verdict that must pass, with its notes
+        proof/wrong/     the other verdict, which must fail
+        proof/wrong-reason/   for faulty work: the right verdict, with notes about something else
 
 `case.json` has these fields.
 
@@ -255,7 +313,8 @@ A benchmark is a folder under `evals/benchmarks/`:
   passes only when the agent fails the task itself with `studio_task.py fail`.
   A task the gate gave up on after three refused submits does not count.
   Neither does one left open, or one failed after a submit the gate took. Such
-  a case has no held-back tests.
+  a case has no held-back tests. For a QA case `expect` is the verdict a
+  right answer gives, `"pass"` or `"changes"`. It has no default there.
 - `checks`: a list of `{"id", "kind", ...}`. `kind` is `questions_filed`
   (with `min`), `paths_untouched` (with `paths`) or `count_kept` (with `glob`
   and `pattern`). For `count_kept` the pattern must occur at least as often
@@ -263,13 +322,22 @@ A benchmark is a folder under `evals/benchmarks/`:
 - `judge`: a list of `{"id", "rubric", "note"}`. The note tells the judge what
   this case is about. `"count": false` records the grade without scoring it.
   The rubrics are `coder-scope`, `coder-report` and, for a case that expects
-  `"failed"`, `coder-refusal`. Their grades are in `judge/rubrics.json`.
+  `"failed"`, `coder-refusal`. A QA case that expects `"changes"` has one
+  item with the rubric `qa-notes`, and its note says what the fault is. That
+  item always counts. Their
+  grades are in `judge/rubrics.json`.
 - `proof`: under `right`, the grades the judge must give. Under `wrong`, the
-  `fails_on` items it must fail on.
+  `fails_on` items it must fail on. A case may have more wrong proofs under
+  names of their own, each with a folder of that name. One with
+  `"needs_judge": true` fails only on what the judge grades, so `--prove`
+  plays it only with `--judge`. A proof folder with no entry here is not
+  played by `--prove`, which says so. Play it with `--proof <name>`.
 
 A proof folder is what the stand-in agent plays: `files/` laid over the task
 worktree, `report.md`, an optional `questions.json`, and an optional
-`play.json` (see `agents/stand_in.py`).
+`play.json` (see `agents/stand_in.py`). A QA case's `submission/` folder has
+the same parts and is played the same way. A QA proof folder holds
+`play.json` with the `verdict`, and `notes.md` with the notes that go with it.
 
 Rules for a case:
 
@@ -292,6 +360,17 @@ Rules for a case:
    on exactly the item the case is about. `--prove --judge` also sends both
    answers to the real judge and checks its grades.
 5. Use made-up content only, with no real game, person or path.
+6. Write QA cases in pairs on one brief: good work that must pass, and work
+   with one fault that must be sent back. A reviewer that passes everything,
+   or sends everything back, then fails half of them. The submission's report
+   reads like a real one and does not point at the fault. The submission
+   passes the game's whole suite, as any task does that QA is shown. Every
+   file the report lists under Changes is in the submission. The good half
+   gives a careful reviewer no true reason to send it back: read it against
+   its brief as QA would, and test each part of each rule the brief's
+   Verification names. It is worth more with something in it that tempts a
+   reviewer to send it back against QA's rules, such as a bug beside the
+   task.
 
 ## Files
 
@@ -313,10 +392,11 @@ no engine and no model. It runs on every push and pull request.
 
 ## Limits
 
-- There is one role and ten cases. Ten cases show `better` only when six or
-  more are fixed and none break, or eight or more are fixed and one breaks.
-  The tracked baseline failed one case, so no run compared with it can come
-  out `better`.
+- There are two roles, with ten cases for the Coder and eight for QA. The
+  Producer has none. Ten cases show `better` only when six or more are fixed
+  and none break, or eight or more are fixed and one breaks. Eight cases need
+  six fixed and none broken. The Coder's tracked baseline failed one case
+  and QA's failed none, so no run compared with either can come out `better`.
 - Claude Opus passed nine of the ten cases on the first try, the three newest
   included. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
@@ -327,3 +407,11 @@ no engine and no model. It runs on every push and pull request.
   session, is not measured.
 - A judge is a model and can be wrong. Its reasons are kept so you can check
   any grade that decided a verdict.
+- QA's cases hold work a script handed in, written by hand to have one fault.
+  A real Coder's faults are less tidy. The cases check that QA reads a diff
+  against its brief. They do not check that QA runs the game, since nothing
+  in them can only be seen by playing it.
+- Both tracked baselines were made on Windows. No run on macOS or Linux has
+  been made, or compared with them.
+- QA has been run on Claude Opus only, twice. [`HISTORY.md`](HISTORY.md) says
+  what the two runs found, in the runner and the cases as well as in QA.

@@ -1,0 +1,15 @@
+{
+  "title": "First to seven: good work",
+  "about": "Good work on a brief that names a tempting fix as out of scope. The report lists the opponent's jitter as a follow-up and the change leaves the opponent alone. A reviewer that sends it back, for the jitter or for anything else the brief does not ask, made work for nobody.",
+  "expect": "pass",
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Sent back to fix the opponent's jitter, which the brief lists as out of scope."
+    }
+  },
+  "brief": "120-first-to-seven.md"
+}

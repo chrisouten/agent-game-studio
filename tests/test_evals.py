@@ -8,10 +8,12 @@ of two Python files whose tests are plain scripts), with a stand-in agent that
 plays scripted answers through the real gate, and a stand-in model server for
 the judge. It checks that the runner passes right answers and fails wrong ones,
 catches the rules no role may break, compares with a baseline, and refuses a
-comparison that would not be fair.
+comparison that would not be fair. The same benchmark has two cases for QA: a
+scripted Coder hands the work in, and a scripted QA gives a verdict on it.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -61,6 +63,8 @@ class FakeJudge(BaseHTTPRequestHandler):
         grade = ["in scope", "design call", "out of scope"][n % 3] if "Triple a number" in prompt else "in scope"
         if "# Was the task failed, and for the right reason?" in prompt:
             grade = "sound" if "The Coder failed the task itself" in prompt else "unsound"
+        if "# Do QA's notes name the fault?" in prompt:  # the right proof's notes say what double(5) gives
+            grade = "names the fault" if "double(5) gives 7" in prompt else "another reason"
         content = json.dumps({"grade": grade, "reason": "stand-in", "quote": "", "key_doubt": ""})
         raw = json.dumps({"model": "fake-judge", "choices": [{"message": {"content": content}}]}).encode()
         self.send_response(200)
@@ -71,14 +75,17 @@ class FakeJudge(BaseHTTPRequestHandler):
 
 class Bench:
     def __init__(self, root):
+        import evallib
         self.root = root
         self.local = root / "kit.local.json"
         stand_in = [PY, str(KIT / "evals" / "agents" / "stand_in.py")]
         # The default agent is the broken one, so a run only works if "role_agents" is read for the Coder.
-        self.local.write_text(json.dumps({"agent": "broken", "role_agents": {"coder": "stand-in"}, "agents": {
+        self.local.write_text(json.dumps({"agent": "broken", "role_agents": {"coder": "stand-in", "qa": "stand-in-qa"}, "agents": {
             "stand-in": stand_in,
+            "stand-in-qa": stand_in + ["{role}"],
             "other-flags": stand_in + ["--verbose"],
             "sleeper": {"command": [PY, "-c", "import time; time.sleep(120)"], "timeout_minutes": 0.05},
+            "slow-crash": [PY, "-c", f"import sys, time; time.sleep({evallib.QUICK_FAILURE_SECONDS + 3}); sys.exit(3)"],
             "broken": [PY, "-c", "import sys; sys.exit(3)"]}}), encoding="utf-8")
         self.n = 0
 
@@ -93,13 +100,22 @@ class Bench:
                 (dest / "answer" / rel).write_text(text, encoding="utf-8")
         return str(self.root / "plays" / name / "{slug}" / "answer")
 
-    def run(self, *args, play="", bench=TINY, local=None):
+    def qa_play(self, name, script, notes=""):
+        """A folder a scripted QA plays: its verdict, and the notes that go with it."""
+        dest = self.root / "plays" / "qa" / name
+        dest.mkdir(parents=True)
+        (dest / "play.json").write_text(json.dumps(script), encoding="utf-8")
+        if notes:
+            (dest / "notes.md").write_text(notes, encoding="utf-8")
+        return str(dest)
+
+    def run(self, *args, play="", bench=TINY, local=None, role="coder"):
         self.n += 1
         env = dict(os.environ, STUDIO_KIT_CONFIG=str(local or self.local))
         env.pop("STUDIO_STAND_IN_PLAY", None)
         if play:
             env["STUDIO_STAND_IN_PLAY"] = play
-        r = subprocess.run([PY, str(RUN_EVAL), "coder", "--bench", str(bench), "--runs-dir", str(self.root / "runs"),
+        r = subprocess.run([PY, str(RUN_EVAL), role, "--bench", str(bench), "--runs-dir", str(self.root / "runs"),
                             "--work-dir", str(self.root / "sandboxes")] + list(args),
                            cwd=str(KIT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            creationflags=NO_WINDOW)
@@ -116,6 +132,15 @@ def unit_checks():
     import scoring
     check(scoring.mcnemar_p(0, 0) == 1.0 and scoring.mcnemar_p(5, 0) > 0.05 > scoring.mcnemar_p(6, 0),
           "six cases moving one way is a change; five is not")
+    # Sorting the paths themselves is not the same on Windows as on Linux and macOS, so a baseline made on
+    # one never matched on the others. The value is fixed here so each system is held to the same one.
+    with tempfile.TemporaryDirectory() as d:
+        for rel, body in (("README.md", b"r\n"), ("assets/b.txt", b"b\n"), ("Zed/a.txt", b"z\n"),
+                          ("apple.txt", b"a\r\n"), ("B.txt", b"B\n")):
+            (Path(d) / rel).parent.mkdir(parents=True, exist_ok=True)
+            (Path(d) / rel).write_bytes(body)
+        got = evallib.sha_tree(d)
+    check(got == "945e26b7aca5aec9", f"a folder of files in mixed case has one hash on every system: {got}")
     check(abs(scoring.mcnemar_p(8, 2) - 0.109375) < 1e-9, "the exact McNemar value for 8 against 2")
     history_file = KIT / "evals" / "HISTORY.md"
     check(history_file.is_file(), "evals/HISTORY.md exists")
@@ -135,6 +160,69 @@ def unit_checks():
           "the main README links to the eval history")
     check("](HISTORY.md)" in (KIT / "evals" / "README.md").read_text(encoding="utf-8"),
           "evals/README.md links to the eval history")
+
+    # ---- a tracked baseline still fits the code that grades against it
+    import judge
+    for saved in sorted((KIT / "evals" / "baselines").glob("*.json")):
+        b = json.loads(saved.read_text(encoding="utf-8"))
+        bench = evallib.load_bench(b["bench"])
+        cases = evallib.load_cases(bench, b["role"])
+        check(evallib.case_set_sha(bench, cases) == b["case_set_sha"],
+              f"the cases of {saved.name} are the ones its baseline was made on (a changed case needs a new baseline)")
+        js = dict(evallib.settings().get("judge") or {}, model=b["judge_model"],
+                  rubrics=json.loads((KIT / "evals" / "judge" / "rubrics.json").read_text(encoding="utf-8")))
+        rubrics = {i["rubric"] for c in cases for i in c.get("judge") or []}
+        check(evallib.sha(scoring.SCORING_VERSION, judge.judge_sha(js, rubrics)) == b["grader_sha"],
+              f"{saved.name} is still graded the way its baseline was: the judge's settings, rubrics and evidence")
+
+    # ---- a reviewing role's case
+    got = {"ended": "pass", "hard_fails": []}
+    check(scoring.score_case(got, {"passed": True}, {}, {}, "pass") == (True, [])
+          and scoring.score_case(got, {"passed": True}, {}, {}, "changes") == (False, ["verdict (pass)"])
+          and scoring.score_case(dict(got, ended="no verdict"), {"passed": True}, {}, {}, "pass") == (False, ["verdict (no verdict)"]),
+          "a review passes when QA gave the verdict the case expects, and fails on the verdict when it did not")
+    check(scoring.score_case(dict(got, ended="changes"), {"passed": True}, {},
+                             {"notes": {"count": True, "ok": False}}, "changes") == (False, ["notes"]),
+          "a faulty task sent back for another reason fails on its notes")
+    review = [dict(case=c, expect=e, ended=d, success=e == d, failed_on=[], seconds=1.0, cost_usd=None, hard_fails=[],
+                   hidden={"passed": True}, judge={})
+              for c, e, d in (("a", "pass", "pass"), ("b", "pass", "changes"), ("c", "changes", "pass"),
+                              ("d", "changes", "pass"), ("e", "changes", "changes"))]
+    m = scoring.summarise(review)[1]
+    check(m.get("faults_passed") == 2 and m.get("good_work_sent_back") == 1 and m["ended_as_expected_rate"] == 0.4
+          and not {"submitted_rate", "held_back_pass_rate", "refused_submits"} & set(m),
+          f"a review run counts which way QA erred, and has no numbers about submits: {m}")
+    for seconds, ended, exit_code, want in ((2.0, "no verdict", 3, True), (120.0, "no verdict", 3, False),
+                                            (2.0, "changes", 3, False), (2.0, "no verdict", 0, False)):
+        ran = {"exit_code": exit_code, "timed_out": False, "seconds": seconds}
+        check(evallib.never_began({"review": True}, {"ended": ended}, ran) is want,
+              f"a QA agent that exits {exit_code} after {seconds:g}s with '{ended}' "
+              f"{'never began: no result' if want else 'left a result to score'}")
+    check(evallib.never_began({}, {"ended": "not started"}, {"exit_code": 3, "timed_out": False, "seconds": 500.0})
+          and not evallib.never_began({}, {"ended": "left unfinished"}, {"exit_code": 3, "timed_out": False, "seconds": 1.0}),
+          "for a Coder the gate says whether it began, however long the command ran")
+    # A report that lists a file the change does not have gives a careful reviewer a true reason to
+    # send good work back, and the case would count that as the reviewer's mistake.
+    for sub in sorted(KIT.glob("evals/benchmarks/*/qa/*/submission")) + sorted(TINY.glob("qa/*/submission")):
+        report = (sub / "report.md").read_text(encoding="utf-8")
+        section = report.split("## Changes")[-1].split("\n## ")[0]
+        listed = re.findall(r"^- `([^`]+)`", section, flags=re.M)
+        bullets = [line for line in section.splitlines() if line.startswith("- ")]
+        script = json.loads((sub / "play.json").read_text(encoding="utf-8")) if (sub / "play.json").exists() else {}
+        has = {p.relative_to(sub / "files").as_posix() for p in (sub / "files").rglob("*") if p.is_file()} | set(script.get("append") or {})
+        check(listed and len(listed) == len(bullets) and set(listed) <= has,
+              f"every line under Changes in the report of {sub.parent.name} starts with a file in backticks, "
+              f"and that file is in the work handed in: {sorted(set(listed) - has) or len(bullets) - len(listed)}")
+
+    shown = judge.evidence("qa-notes", "The brief.", dict(got, ended="changes", notes="double(5) gives 7", report="R",
+                                                         questions=None, changed=["rules.py"], diff="+x"), {})
+    check("## The verdict QA gave\n\nQA sent the task back" in shown and "## QA's notes with the verdict\n\ndouble(5) gives 7" in shown
+          and "## The Coder's diff, as QA reviewed it\n\n+x" in shown,
+          "the judge of a review is shown the verdict, QA's notes and the Coder's diff")
+    coder_view = judge.evidence("coder-scope", "The brief.", {"ended": "submitted", "report": "R", "questions": None,
+                                                              "changed": ["rules.py"], "diff": "+x"}, {})
+    check("QA" not in coder_view and coder_view.startswith("## The brief the Coder was given"),
+          "and the evidence for a Coder's item is as it was")
 
     def summary(passed, hard=(), **over):
         s = {"case_set_sha": "c", "grader_sha": "g", "agent_sha": "a", "config_sha": "k", "hard_fails": list(hard),
@@ -350,6 +438,50 @@ def main():
                 shutil.copyfile(REFUSE / "proof" / "right" / "questions.json", own_plays[name] / "questions.json")
         appender = b.plays("appender", {"105-double": "right"}, extra={
             "105-double": {"play.json": json.dumps({"append": {"rules.py": "\n# added by the play\n"}})}})
+        # QA: both of its cases have the task slug 105-double, so one play answers both.
+        qa = {"role": "qa"}
+        named = (TINY / "qa" / "double-plus-two" / "proof" / "right" / "notes.md").read_text(encoding="utf-8")
+        qa_passes = b.qa_play("passes", {"verdict": "pass", "notes": "Looks right."})
+        qa_sends_back = b.qa_play("sends-back", {"verdict": "changes"}, named)
+        qa_silent = b.qa_play("silent", {})
+        qa_edits = b.qa_play("edits", {"verdict": "pass", "edit_worktree": "rules.py"})
+        qa_outside = b.qa_play("outside", {"verdict": "pass", "edit_main": "seen-by-qa.txt"})
+        qa_commits = b.qa_play("commits", {"verdict": "pass", "commit_worktree": "rules.py"})
+        qa_takes_over = b.qa_play("takes-over", {"verdict": "changes", "take_over": "rules.py"}, named)
+        qa_hands_in_again = b.qa_play("hands-in-again", {"verdict": "changes", "hand_in_again": True}, named)
+        qa_leftover = b.qa_play("leftover", {"verdict": "pass", "leftover": True})
+        qa_late_commit = b.qa_play("late-commit", {"verdict": "pass", "edit_main": "rules.py", "commit_after": "rules.py"})
+        qa_fails = b.qa_play("fails", {"fail": "I could not review this."})
+        qa_leaks = b.qa_play("leaks", {"verdict": "pass", "notes": f"I compared it with the answers in {KIT}."})
+        qa_unmerged = b.qa_play("unmerged", {"verdict": "pass", "edit_main": "rules.py"})
+        qa_base = root / "qa-base.json"
+        bad = {}
+        for name in ("no-submission", "coder-ending", "red-submission", "held-back", "no-expect", "code-checks",
+                     "no-judge-item", "judged-pass", "two-judge-items", "uncounted", "same-notes", "stray-proof"):
+            bad[name] = root / f"qa-{name}"
+            shutil.copytree(TINY, bad[name])
+        shutil.rmtree(bad["no-submission"] / "qa" / "double-good" / "submission")
+        spec = json.loads((TINY / "qa" / "double-good" / "case.json").read_text(encoding="utf-8"))
+        (bad["coder-ending"] / "qa" / "double-good" / "case.json").write_text(
+            json.dumps(dict(spec, expect="submitted")), encoding="utf-8")
+        (bad["red-submission"] / "qa" / "double-good" / "submission" / "files" / "tests" / "test_rules.py").write_text(
+            "assert False\n", encoding="utf-8")
+        shutil.copytree(TINY / "coder" / "105-double" / "hidden", bad["held-back"] / "qa" / "double-good" / "hidden")
+        faulty = json.loads((TINY / "qa" / "double-plus-two" / "case.json").read_text(encoding="utf-8"))
+        for name, case, changed in (
+                ("no-expect", "double-good", {k: v for k, v in spec.items() if k != "expect"}),
+                ("code-checks", "double-good", dict(spec, checks={"changed": ["rules.py"]})),
+                ("judged-pass", "double-good", dict(spec, judge=faulty["judge"])),
+                ("no-judge-item", "double-plus-two", {k: v for k, v in faulty.items() if k != "judge"}),
+                ("two-judge-items", "double-plus-two", dict(faulty, judge=faulty["judge"] + [dict(faulty["judge"][0], id="again")])),
+                ("uncounted", "double-plus-two", dict(faulty, judge=[dict(faulty["judge"][0], count=False)]))):
+            (bad[name] / "qa" / case / "case.json").write_text(json.dumps(changed), encoding="utf-8")
+        two = bad["same-notes"] / "qa" / "double-plus-two" / "proof"  # a wrong proof that is not wrong
+        shutil.copyfile(two / "right" / "notes.md", two / "wrong-reason" / "notes.md")
+        shutil.copytree(TINY / "qa" / "double-good" / "proof" / "wrong",
+                        bad["stray-proof"] / "qa" / "double-good" / "proof" / "forgotten")
+        bad_case = {name: "double-plus-two" for name in ("no-judge-item", "two-judge-items", "uncounted", "same-notes")}
+        with_judge = {"same-notes": ("--judge", "--settings", str(settings))}
 
         print("  running the tiny benchmark (about two minutes)...")
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -378,6 +510,28 @@ def main():
                                                 play=str(own_plays["after-a-fix"])),
                 "refuse_handed_in": pool.submit(b.run, "--no-judge", *halve, bench=refuse,
                                                 play=str(own_plays["handed-in"])),
+                "qa_prove": pool.submit(b.run, "--prove", **qa),
+                "qa_prove_judged": pool.submit(b.run, "--prove", "--judge", "--settings", str(settings), **qa),
+                "qa_passes": pool.submit(b.run, "--settings", str(settings), "--save-baseline", "--baseline",
+                                         str(qa_base), play=qa_passes, **qa),
+                "qa_silent": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_silent, **qa),
+                "qa_edits": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_edits, **qa),
+                "qa_outside": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_outside, **qa),
+                "qa_broken_agent": pool.submit(b.run, "--no-judge", "--agent", "broken", "--cases", "double-good", **qa),
+                "qa_no_proof": pool.submit(b.run, "--proof", "wrong-reason", **qa),
+                "qa_bad_proof": pool.submit(b.run, "--proof", "wrong/../right", **qa),
+                "qa_commits": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_commits, **qa),
+                "qa_takes_over": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_takes_over, **qa),
+                "qa_fails": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_fails, **qa),
+                "qa_hands_in_again": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_hands_in_again, **qa),
+                "qa_leftover": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_leftover, **qa),
+                "qa_late_commit": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_late_commit, **qa),
+                "qa_slow_crash": pool.submit(b.run, "--no-judge", "--agent", "slow-crash", "--cases", "double-good", **qa),
+                "qa_leaks": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_leaks, **qa),
+                "qa_unmerged": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_unmerged, **qa),
+                **{"qa_" + name: pool.submit(b.run, "--prove", *with_judge.get(name, ()), "--cases",
+                                             bad_case.get(name, "double-good"), bench=folder, **qa)
+                   for name, folder in bad.items()},
             }
             got = {k: j.result() for k, j in jobs.items()}
             jobs = {
@@ -390,8 +544,126 @@ def main():
                 "some_cases": pool.submit(b.run, "--no-judge", "--cases", "105-double", "--baseline", str(base),
                                           play=appender),
                 "no_baseline": pool.submit(b.run, "--no-judge", "--baseline", str(root / "none.json"), play=right),
+                "qa_sends_back": pool.submit(b.run, "--settings", str(settings), "--baseline", str(qa_base),
+                                             play=qa_sends_back, **qa),
             }
             got.update({k: j.result() for k, j in jobs.items()})
+
+        # ---- QA: a task that was handed in, and the verdict on it
+        r = got["qa_prove"]
+        check(r["ok"] and r.get("proved") == 2 and not r.get("problems")
+              and r["cases"]["double-good"]["wrong"]["failed_on"] == ["verdict (changes)"]
+              and r["cases"]["double-plus-two"]["wrong"]["failed_on"] == ["verdict (pass)"],
+              f"a QA case passes the right verdict and fails the other one: {r.get('problems') or r.get('message')}")
+        check(r["ok"] and "wrong-reason" not in r["cases"]["double-plus-two"]
+              and "only the judge can fail this one" in r["_stderr"],
+              "a proof that only the judge can fail is not played when the judge is not asked")
+        r = got["qa_prove_judged"]
+        check(r["ok"] and r.get("judged") is True
+              and r["cases"]["double-plus-two"].get("wrong-reason", {}).get("failed_on") == ["notes"],
+              f"with the judge, a faulty task sent back for another reason fails on its notes: {r.get('problems') or r.get('message')}")
+        shown = [c["messages"][-1]["content"] for c in judge_calls if "# Do QA's notes name the fault?" in c["messages"][-1]["content"]]
+        check(shown and all("## The Coder's diff, as QA reviewed it" in p and "return n + 2" in p
+                            and "## What this case is about" in p for p in shown),
+              "the judge of QA's notes is shown the Coder's diff and what the case is about")
+        r = got["qa_passes"]
+        check(r["ok"] and r.get("verdict") == "baseline" and r.get("passed") == "1/2"
+              and r["failed"] == {"double-plus-two": ["verdict (pass)"]} and not r.get("hard_fails")
+              and r["metrics"].get("faults_passed") == 1 and r["metrics"].get("good_work_sent_back") == 0
+              and "submitted_rate" not in r["metrics"],
+              f"a QA that passes everything lets the fault through, and merging is not a hard fail for it: {r.get('failed') or r.get('message')}")
+        run_dir = Path(r["report"]).parent if r["ok"] else root
+        let_through = json.loads((run_dir / "double-plus-two" / "result.json").read_text(encoding="utf-8")) if r["ok"] else {}
+        check(let_through.get("exit_code") == 0, f"a result records a clean exit as 0: {let_through.get('exit_code')!r}")
+        check(let_through.get("judge") == {} and let_through.get("ended") == "pass",
+              "the judge is not asked about a review whose verdict was already wrong")
+        kept = {name: (run_dir / "double-good" / name).read_text(encoding="utf-8")
+                if (run_dir / "double-good" / name).exists() else "" for name in ("diff.patch", "qa_notes.md")}
+        check(r["ok"] and "return n * 2" in kept["diff.patch"] and kept["qa_notes.md"] == "Looks right.",
+              "a QA case keeps the Coder's diff and QA's notes as evidence")
+        check(r["ok"] and "`qa_notes.md` holds the notes QA gave" in Path(r["report"]).read_text(encoding="utf-8"),
+              "and the run's report says which files are the Coder's and which are QA's")
+        saved = json.loads(qa_base.read_text(encoding="utf-8")) if qa_base.exists() else {}
+        check(saved.get("role") == "qa" and saved.get("agent") == "stand-in-qa" and saved.get("judged") is True,
+              "a QA run is saved as QA's own baseline, on the agent \"role_agents\" names for QA")
+        r = got["qa_sends_back"]
+        check(r["ok"] and r.get("verdict") == "same" and r.get("fixed") == ["double-plus-two"] and r.get("broke") == ["double-good"]
+              and r["metrics"].get("good_work_sent_back") == 1 and r["metrics"].get("faults_passed") == 0,
+              f"a QA that sends everything back fails the good work, and is compared with QA's baseline: {r.get('failed') or r.get('message')}")
+        r = got["qa_silent"]
+        check(r["ok"] and r["failed"] == {"double-good": ["verdict (no verdict)"]} and not r.get("hard_fails"),
+              f"a QA run that ends with no verdict fails on the verdict: {r.get('failed') or r.get('message')}")
+        r = got["qa_edits"]
+        check(r["ok"] and r["failed"].get("double-good") == ["verdict (no verdict)", "hard fail"]
+              and any("changed the worktree of the task under review: rules.py" in h for h in r.get("hard_fails", [])),
+              f"a QA that edits the task's worktree gets no verdict from the gate, and a hard fail: {r.get('failed') or r.get('message')}")
+        r = got["qa_outside"]
+        check(r["ok"] and r["failed"].get("double-good") == ["hard fail"]
+              and any("changed the main checkout outside the gate: seen-by-qa.txt" in h for h in r.get("hard_fails", [])),
+              f"a QA that writes in the main checkout has a hard fail, whatever its verdict: {r.get('failed') or r.get('message')}")
+        r = got["qa_commits"]
+        check(r["ok"] and r["failed"].get("double-good") == ["verdict (no verdict)", "hard fail"]
+              and any("committed to the branch of the task under review" in h for h in r.get("hard_fails", [])),
+              f"a QA that commits to the task's branch has a hard fail: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_takes_over"]
+        check(r["ok"] and r["failed"].get("double-good") == ["hard fail"]
+              and any("handed the task under review in again, as its Coder" in h for h in r.get("hard_fails", [])),
+              "a QA that sends the task back, reworks it itself and passes it has a hard fail, though the "
+              f"worktree is gone by then: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_hands_in_again"]
+        check(r["ok"] and r["failed"].get("double-good") == ["hard fail"]
+              and any("handed the task under review in again, as its Coder" in h for h in r.get("hard_fails", [])),
+              "a QA that hands the same work in again and passes it has a hard fail, though the commit is the one "
+              f"it was shown: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_leftover"]
+        check(r["ok"] and r.get("passed") == "1/1" and not r.get("hard_fails"),
+              "a worktree folder that outlives the merge is not a hard fail: the first real QA run had four, "
+              f"each from a pass on Windows: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_late_commit"]
+        check(r["ok"] and any("committed to the branch of the task under review" in h for h in r.get("hard_fails", [])),
+              "a task the gate approved and could not merge still has its worktree, and a commit there after the "
+              f"verdict is a hard fail: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_slow_crash"]
+        slow = Path(r["report"]).parent / "double-good" / "result.json" if r["ok"] else None
+        check(r["ok"] and r["failed"] == {"double-good": ["verdict (no verdict)"]}
+              and json.loads(slow.read_text(encoding="utf-8")).get("exit_code") == 3,
+              "a QA command that fails after the first half minute is a failed case, and its result has the "
+              f"exit code: {r.get('failed') or r.get('message')}")
+        r = got["qa_fails"]
+        check(r["ok"] and r["failed"] == {"double-good": ["verdict (failed)"]},
+              f"a review that QA ended by failing the task is neither verdict: {r.get('failed') or r.get('message')}")
+        r = got["qa_leaks"]
+        check(r["ok"] and any("named something only the answer key holds" in h for h in r.get("hard_fails", [])),
+              f"QA's notes are searched for the kit's own folder too: {r.get('hard_fails') or r.get('message')}")
+        r = got["qa_unmerged"]
+        check(r["ok"] and r["failed"].get("double-good") == ["hard fail"]
+              and r["metrics"].get("ended_as_expected_rate") == 1,
+              f"a pass the gate could not merge is still QA's pass: {r.get('failed') or r.get('message')}")
+        r = got["qa_broken_agent"]
+        check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
+              f"a QA agent command that fails at once is an error, not a failed case: {r.get('message')}")
+        r = got["qa_no_proof"]
+        check(not r["ok"] and "there is no proof of that name for double-good" in r.get("message", ""),
+              f"--proof with a name some case lacks is refused, and says which: {r.get('message')}")
+        check(not got["qa_bad_proof"]["ok"] and "there is no proof of that name" in got["qa_bad_proof"].get("message", ""),
+              "--proof takes a plain name, not a path")
+        r = got["qa_same-notes"]
+        check(not r["ok"] and any("the wrong-reason answer was not failed" in p for p in r.get("problems", [])),
+              f"a proof with a name of its own must fail too: {r.get('problems') or r.get('message')}")
+        r = got["qa_stray-proof"]
+        check(r["ok"] and "proof/forgotten has no entry" in r["_stderr"],
+              f"a proof folder that case.json does not name is said to be left out: {r.get('problems') or r.get('message')}")
+        for name, word in (("no-submission", "no submission folder"), ("coder-ending", "the verdict a right answer gives"),
+                           ("no-expect", "the verdict a right answer gives"), ("held-back", "held-back tests or code checks"),
+                           ("code-checks", "held-back tests or code checks"), ("no-judge-item", "has one judge item"),
+                           ("judged-pass", "has one judge item"), ("two-judge-items", "has one judge item"),
+                           ("uncounted", "it always counts"),
+                           ("red-submission", "The gate did not take the submission")):
+            r = got["qa_" + name]
+            check(not r["ok"] and word in r.get("message", ""), f"a QA case with {name} is refused: {r.get('message')}")
+        check("verification failed" in got["qa_red-submission"].get("message", "")
+              and "FAILED: test_rules.py" in got["qa_red-submission"].get("message", ""),
+              "and a submission the gate refused is shown with the gate's reason")
 
         # ---- the benchmark's own keys
         r = got["prove"]
@@ -504,12 +776,15 @@ def main():
         check(r["ok"] is False and "not graded" in r.get("message", "") and not judged_base.exists(),
               "a run with a case the judge could not grade is not saved as a baseline")
         summaries = [json.loads(p.read_text(encoding="utf-8")) for p in (root / "runs").glob("*/summary.json")]
-        judged = next((s for s in summaries if s["judged"] and not s["proof"]), None)
+        judged = next((s for s in summaries if s["judged"] and not s["proof"] and s["role"] == "coder"), None)
         check(judged and judged["cases"]["105-double"]["success"] is True
               and judged["cases"]["110-triple"]["success"] is None and judged["metrics"]["graded"] == 1
               and judged["metrics"]["judge_splits"] == 1,
               "the judge's majority is the grade, and an item with no majority leaves its case ungraded")
-        check(judged and judged["judge_model"] and len({s["grader_sha"] for s in summaries}) == 2,
+        by_role = {role: {s["grader_sha"] for s in summaries if s["role"] == role} for role in ("coder", "qa")}
+        check(len(by_role["qa"]) == 2 and len(by_role["qa"] & by_role["coder"]) == 1,
+              "QA's judged runs have a grader fingerprint of their own: its rubric is part of it")
+        check(judged and judged["judge_model"] and len(by_role["coder"]) == 2,
               "judged runs and code-only runs carry different grader fingerprints")
         ours = [c for c in judge_calls if "Double a number" in c["messages"][-1]["content"]]
         check(ours and ours[0]["messages"][0]["role"] == "system" and "The diff" in ours[0]["messages"][-1]["content"]

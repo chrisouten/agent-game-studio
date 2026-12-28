@@ -1,0 +1,1 @@
+`rules.double` returns `n + 2`, not the number doubled: double(5) gives 7, and the brief asks for 10. The assert in `tests/test_rules.py` uses 2, where both give 4. Multiply by 2, and add an assert with another number.

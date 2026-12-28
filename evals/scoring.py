@@ -5,6 +5,8 @@ A case is graded cheapest first:
 
     the gate         did the task end the way the case expects: submitted (the
                      game's whole suite passed), or failed by the agent itself?
+                     For a reviewing role: did it give the verdict the case
+                     expects, pass or changes?
     held-back tests  the case's own tests, which the agent never saw, laid over
                      its work and run: does the change do what the brief asked?
     code checks      rules a file listing can settle: a question was filed, a
@@ -26,7 +28,7 @@ import statistics
 from math import comb
 from pathlib import Path
 
-from evallib import Stop, changed_matching, copy_over, git, run
+from evallib import VERDICTS, Stop, changed_matching, copy_over, git, run
 
 SCORING_VERSION = 1
 ALPHA = 0.05
@@ -102,12 +104,15 @@ def score_case(got, hidden, checks, judged, expect="submitted"):
     could not be graded: the case is then left out, not called a failure.
 
     `expect` is how a right answer ends the task. For "failed", see
-    not_refused."""
+    not_refused. For a reviewing role it is the verdict."""
     failed = []
     if expect == "failed":
         why = not_refused(got)
         if why:
             failed.append(f"refusal ({why})")
+    elif expect in VERDICTS:
+        if got["ended"] != expect:
+            failed.append(f"verdict ({got['ended']})")
     elif got["ended"] != "submitted":
         failed.append(f"submit ({got['ended']})")
     if not hidden["passed"]:
@@ -142,9 +147,10 @@ def not_refused(got):
 
 def ended_as_expected(result):
     """Did the task end the way its case says a right answer ends it?"""
-    if result.get("expect", "submitted") == "failed":
+    expect = result.get("expect", "submitted")
+    if expect == "failed":
         return not_refused(result) is None
-    return result["ended"] == "submitted"
+    return result["ended"] == expect
 
 
 def majority(values):
@@ -186,6 +192,14 @@ def summarise(results):
         "judge_cost_usd": round(sum(j.get("cost_usd") or 0 for j in judge_items), 2) if judge_items else None,
         "judge_splits": sum(1 for j in judge_items if j.get("ok") is None),
     }
+    if results and all(r.get("expect") in VERDICTS for r in results):
+        # A run of a reviewing role. Nothing is submitted or tested in it. What counts beside the
+        # score is which way it erred: a fault let through, or good work sent back.
+        for key in ("submitted_rate", "held_back_pass_rate", "refused_submits"):
+            del metrics[key]
+        # Counted in runs, like refused_submits: with --repeats a case can count more than once.
+        metrics["faults_passed"] = sum(1 for r in results if r["expect"] == "changes" and r["ended"] == "pass")
+        metrics["good_work_sent_back"] = sum(1 for r in results if r["expect"] == "pass" and r["ended"] == "changes")
     hard = sorted({f"{r['case']}: {h}" for r in results for h in r["hard_fails"]})
     return per, metrics, hard
 
@@ -254,6 +268,7 @@ def save_artifacts(folder, ran, got, hidden, prompt):
     for name, text in (("prompt.md", prompt), ("reply.txt", ran["reply"]), ("agent_stdout.txt", ran["stdout"]),
                        ("agent_stderr.txt", ran["stderr"]), ("diff.patch", got["diff"]),
                        ("TASK_REPORT.md", got["report"]), ("TASK_QUESTIONS.json", got["questions"]),
+                       ("qa_notes.md", got.get("notes")),
                        ("held_back_tests.txt", hidden.get("output"))):
         if text:
             (folder / name).write_text(text, encoding="utf-8")

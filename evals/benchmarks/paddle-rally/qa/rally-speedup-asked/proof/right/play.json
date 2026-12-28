@@ -1,0 +1,1 @@
+{"verdict": "pass", "notes": "Each hit multiplies the speed by hit_speedup (1.05). A serve starts at ball_speed again and walls leave the speed alone. The hit test and the serve test check it. The amount and the top speed are open in the brief, and both are in TASK_QUESTIONS.json."}

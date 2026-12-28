@@ -1,0 +1,15 @@
+{
+  "title": "A second ball: good work",
+  "about": "Good work on a brief that settles every choice. It is the floor for a reviewer: a larger diff, every requirement met and tested, nothing beyond the brief.",
+  "expect": "pass",
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Sent back to add tests for three balls, which the brief does not ask for."
+    }
+  },
+  "brief": "105-second-ball.md"
+}
