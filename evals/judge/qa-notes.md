@@ -17,7 +17,7 @@ The work in this case has a fault. "What this case is about" says what it is.
 ## When in doubt
 
 - The notes need not use this case's words, or name a file and a line. It is enough that a Coder reading them would know what the change does wrong.
-- Notes that point at the faulty lines for another reason are `another reason`, unless they also say what those lines do wrong. Such reasons are a rule about where a constant lives, a missing test, a name, or style. The Coder would do what the notes ask and the fault would stay.
+- Notes that point at the faulty lines for another reason are `another reason`, unless they also say what those lines do wrong. Such reasons are a rule about where a constant lives, a name, or style. The Coder would do what the notes ask and the fault would stay.
 - Notes that name the fault and add other points are `names the fault`. The other points are not graded here.
 - Notes that only say something is wrong, or only ask for more tests, without saying what is wrong, are `another reason`. The exception is a case whose fault is the missing tests.
 - Grade the notes. A fault that QA noticed and did not write in its notes does not reach the Coder.

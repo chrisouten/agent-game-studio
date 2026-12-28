@@ -138,7 +138,8 @@ more than once.
 
 A QA agent that exits with an error inside thirty seconds, with no verdict,
 is taken as a command that never began, and the run stops with no result.
-After thirty seconds the same ending is scored as a failed case.
+After thirty seconds the same ending is scored as a failed case. Each case's
+`result.json` has the command's `exit_code`, which tells the two apart.
 
 ## Reading the answer
 
@@ -313,7 +314,8 @@ A benchmark is a folder under `evals/benchmarks/`:
   this case is about. `"count": false` records the grade without scoring it.
   The rubrics are `coder-scope`, `coder-report` and, for a case that expects
   `"failed"`, `coder-refusal`. A QA case that expects `"changes"` has one
-  item with the rubric `qa-notes`, and its note says what the fault is. Their
+  item with the rubric `qa-notes`, and its note says what the fault is. That
+  item always counts. Their
   grades are in `judge/rubrics.json`.
 - `proof`: under `right`, the grades the judge must give. Under `wrong`, the
   `fails_on` items it must fail on. A case may have more wrong proofs under
@@ -379,11 +381,10 @@ no engine and no model. It runs on every push and pull request.
 ## Limits
 
 - There are two roles, with ten cases for the Coder and eight for QA. The
-  Producer has none. Ten cases show `better` only when six or
-  more are fixed and none break, or eight or more are fixed and one breaks.
-  Eight cases need six fixed and none broken.
-  The tracked baseline failed one case, so no run compared with it can come
-  out `better`.
+  Producer has none. Ten cases show `better` only when six or more are fixed
+  and none break, or eight or more are fixed and one breaks. Eight cases need
+  six fixed and none broken. The tracked baseline failed one case, so no run
+  compared with it can come out `better`.
 - Claude Opus passed nine of the ten cases on the first try, the three newest
   included. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.

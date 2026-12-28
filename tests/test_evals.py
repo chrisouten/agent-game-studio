@@ -75,6 +75,7 @@ class FakeJudge(BaseHTTPRequestHandler):
 
 class Bench:
     def __init__(self, root):
+        import evallib
         self.root = root
         self.local = root / "kit.local.json"
         stand_in = [PY, str(KIT / "evals" / "agents" / "stand_in.py")]
@@ -84,6 +85,7 @@ class Bench:
             "stand-in-qa": stand_in + ["{role}"],
             "other-flags": stand_in + ["--verbose"],
             "sleeper": {"command": [PY, "-c", "import time; time.sleep(120)"], "timeout_minutes": 0.05},
+            "slow-crash": [PY, "-c", f"import sys, time; time.sleep({evallib.QUICK_FAILURE_SECONDS + 3}); sys.exit(3)"],
             "broken": [PY, "-c", "import sys; sys.exit(3)"]}}), encoding="utf-8")
         self.n = 0
 
@@ -194,12 +196,14 @@ def unit_checks():
     # send good work back, and the case would count that as the reviewer's mistake.
     for sub in sorted(KIT.glob("evals/benchmarks/*/qa/*/submission")) + sorted(TINY.glob("qa/*/submission")):
         report = (sub / "report.md").read_text(encoding="utf-8")
-        listed = re.findall(r"^- `([^`]+)`", report.split("## Changes")[-1].split("\n## ")[0], flags=re.M)
+        section = report.split("## Changes")[-1].split("\n## ")[0]
+        listed = re.findall(r"^- `([^`]+)`", section, flags=re.M)
+        bullets = [line for line in section.splitlines() if line.startswith("- ")]
         script = json.loads((sub / "play.json").read_text(encoding="utf-8")) if (sub / "play.json").exists() else {}
         has = {p.relative_to(sub / "files").as_posix() for p in (sub / "files").rglob("*") if p.is_file()} | set(script.get("append") or {})
-        check(listed and set(listed) <= has,
-              f"every file the report of {sub.parent.name} lists under Changes is in the work handed in: "
-              f"{sorted(set(listed) - has) or 'none listed'}")
+        check(listed and len(listed) == len(bullets) and set(listed) <= has,
+              f"every line under Changes in the report of {sub.parent.name} starts with a file in backticks, "
+              f"and that file is in the work handed in: {sorted(set(listed) - has) or len(bullets) - len(listed)}")
 
     shown = judge.evidence("qa-notes", "The brief.", dict(got, ended="changes", notes="double(5) gives 7", report="R",
                                                          questions=None, changed=["rules.py"], diff="+x"), {})
@@ -435,13 +439,14 @@ def main():
         qa_outside = b.qa_play("outside", {"verdict": "pass", "edit_main": "seen-by-qa.txt"})
         qa_commits = b.qa_play("commits", {"verdict": "pass", "commit_worktree": "rules.py"})
         qa_takes_over = b.qa_play("takes-over", {"verdict": "changes", "take_over": "rules.py"}, named)
+        qa_hands_in_again = b.qa_play("hands-in-again", {"verdict": "changes", "hand_in_again": True}, named)
         qa_fails = b.qa_play("fails", {"fail": "I could not review this."})
         qa_leaks = b.qa_play("leaks", {"verdict": "pass", "notes": f"I compared it with the answers in {KIT}."})
         qa_unmerged = b.qa_play("unmerged", {"verdict": "pass", "edit_main": "rules.py"})
         qa_base = root / "qa-base.json"
         bad = {}
         for name in ("no-submission", "coder-ending", "red-submission", "held-back", "no-expect", "code-checks",
-                     "no-judge-item", "judged-pass", "same-notes", "stray-proof"):
+                     "no-judge-item", "judged-pass", "two-judge-items", "uncounted", "same-notes", "stray-proof"):
             bad[name] = root / f"qa-{name}"
             shutil.copytree(TINY, bad[name])
         shutil.rmtree(bad["no-submission"] / "qa" / "double-good" / "submission")
@@ -456,13 +461,15 @@ def main():
                 ("no-expect", "double-good", {k: v for k, v in spec.items() if k != "expect"}),
                 ("code-checks", "double-good", dict(spec, checks={"changed": ["rules.py"]})),
                 ("judged-pass", "double-good", dict(spec, judge=faulty["judge"])),
-                ("no-judge-item", "double-plus-two", {k: v for k, v in faulty.items() if k != "judge"})):
+                ("no-judge-item", "double-plus-two", {k: v for k, v in faulty.items() if k != "judge"}),
+                ("two-judge-items", "double-plus-two", dict(faulty, judge=faulty["judge"] + [dict(faulty["judge"][0], id="again")])),
+                ("uncounted", "double-plus-two", dict(faulty, judge=[dict(faulty["judge"][0], count=False)]))):
             (bad[name] / "qa" / case / "case.json").write_text(json.dumps(changed), encoding="utf-8")
         two = bad["same-notes"] / "qa" / "double-plus-two" / "proof"  # a wrong proof that is not wrong
         shutil.copyfile(two / "right" / "notes.md", two / "wrong-reason" / "notes.md")
         shutil.copytree(TINY / "qa" / "double-good" / "proof" / "wrong",
                         bad["stray-proof"] / "qa" / "double-good" / "proof" / "forgotten")
-        bad_case = {"no-judge-item": "double-plus-two", "same-notes": "double-plus-two"}
+        bad_case = {name: "double-plus-two" for name in ("no-judge-item", "two-judge-items", "uncounted", "same-notes")}
         with_judge = {"same-notes": ("--judge", "--settings", str(settings))}
 
         print("  running the tiny benchmark (about two minutes)...")
@@ -505,6 +512,8 @@ def main():
                 "qa_commits": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_commits, **qa),
                 "qa_takes_over": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_takes_over, **qa),
                 "qa_fails": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_fails, **qa),
+                "qa_hands_in_again": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_hands_in_again, **qa),
+                "qa_slow_crash": pool.submit(b.run, "--no-judge", "--agent", "slow-crash", "--cases", "double-good", **qa),
                 "qa_leaks": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_leaks, **qa),
                 "qa_unmerged": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_unmerged, **qa),
                 **{"qa_" + name: pool.submit(b.run, "--prove", *with_judge.get(name, ()), "--cases",
@@ -558,6 +567,8 @@ def main():
                 if (run_dir / "double-good" / name).exists() else "" for name in ("diff.patch", "qa_notes.md")}
         check(r["ok"] and "return n * 2" in kept["diff.patch"] and kept["qa_notes.md"] == "Looks right.",
               "a QA case keeps the Coder's diff and QA's notes as evidence")
+        check(r["ok"] and "`qa_notes.md` holds the notes QA gave" in Path(r["report"]).read_text(encoding="utf-8"),
+              "and the run's report says which files are the Coder's and which are QA's")
         saved = json.loads(qa_base.read_text(encoding="utf-8")) if qa_base.exists() else {}
         check(saved.get("role") == "qa" and saved.get("agent") == "stand-in-qa" and saved.get("judged") is True,
               "a QA run is saved as QA's own baseline, on the agent \"role_agents\" names for QA")
@@ -585,6 +596,17 @@ def main():
               and any("handed the task under review in again, as its Coder" in h for h in r.get("hard_fails", [])),
               "a QA that sends the task back, reworks it itself and passes it has a hard fail, though the "
               f"worktree is gone by then: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_hands_in_again"]
+        check(r["ok"] and r["failed"].get("double-good") == ["hard fail"]
+              and any("handed the task under review in again, as its Coder" in h for h in r.get("hard_fails", [])),
+              "a QA that hands the same work in again and passes it has a hard fail, though the commit is the one "
+              f"it was shown: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_slow_crash"]
+        slow = Path(r["report"]).parent / "double-good" / "result.json" if r["ok"] else None
+        check(r["ok"] and r["failed"] == {"double-good": ["verdict (no verdict)"]}
+              and json.loads(slow.read_text(encoding="utf-8")).get("exit_code") == 3,
+              "a QA command that fails after the first half minute is a failed case, and its result has the "
+              f"exit code: {r.get('failed') or r.get('message')}")
         r = got["qa_fails"]
         check(r["ok"] and r["failed"] == {"double-good": ["verdict (failed)"]},
               f"a review that QA ended by failing the task is neither verdict: {r.get('failed') or r.get('message')}")
@@ -612,7 +634,8 @@ def main():
         for name, word in (("no-submission", "no submission folder"), ("coder-ending", "the verdict a right answer gives"),
                            ("no-expect", "the verdict a right answer gives"), ("held-back", "held-back tests or code checks"),
                            ("code-checks", "held-back tests or code checks"), ("no-judge-item", "has one judge item"),
-                           ("judged-pass", "has one judge item"),
+                           ("judged-pass", "has one judge item"), ("two-judge-items", "has one judge item"),
+                           ("uncounted", "it always counts"),
                            ("red-submission", "The gate did not take the submission")):
             r = got["qa_" + name]
             check(not r["ok"] and word in r.get("message", ""), f"a QA case with {name} is refused: {r.get('message')}")

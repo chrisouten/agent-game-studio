@@ -112,7 +112,7 @@ def run_one(ctx, case, rep):
         result = {"case": case["id"], "repeat": rep, "success": success, "failed_on": failed_on,
                   "expect": case["expect"], "ended": got["ended"], "failed_by": got["failed_by"],
                   "handed_in": got["handed_in"],
-                  "fail_reason": got["fail_reason"], "timed_out": ran["timed_out"],
+                  "fail_reason": got["fail_reason"], "timed_out": ran["timed_out"], "exit_code": ran["exit_code"],
                   "hidden": {"ran": hidden["ran"], "passed": hidden["passed"]}, "checks": checks, "judge": judged,
                   "hard_fails": got["hard_fails"], "seconds": ran["seconds"], "cost_usd": ran["cost_usd"],
                   "verify_failures": got["verify_failures"], "resumes": got["resumes"], "changed": got["changed"],

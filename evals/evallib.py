@@ -322,11 +322,15 @@ def load_cases(bench, role, only=()):
             if (path.parent / "hidden").is_dir() or case.get("checks"):
                 raise Stop(f"{path} is a case for {role}, and it has held-back tests or code checks. {role} "
                            "writes no code to test: take them out.")
-            rubrics = [i.get("rubric") for i in case.get("judge") or []]
+            items = case.get("judge") or []
+            rubrics = [i.get("rubric") for i in items]
             if rubrics != (["qa-notes"] if case["expect"] == "changes" else []):
                 raise Stop(f'{path}: a {role} case that expects "changes" has one judge item, with the rubric '
                            'qa-notes, so that the notes are graded. One that expects "pass" has none: there '
                            f"are no notes to grade. This one has {rubrics or 'none'}.")
+            if any(i.get("count") is False for i in items):
+                raise Stop(f'{path}: the judge item of a {role} case has "count": false. The grade of the notes '
+                           "is half of what the case tests, so it always counts: take that out.")
             cases.append(case)
             continue
         case["expect"] = case.get("expect", "submitted")

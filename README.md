@@ -1023,22 +1023,21 @@ or the prompt in `tools/runner/run_role.py` before it goes out to teams:
 
 This runs the Coder, as your working folder's kit makes it, on ten small
 tasks in a made-up game. With `qa` in place of `coder` it runs QA on eight
-tasks a scripted Coder has handed in. It compares
-the result with a saved run of an earlier
-commit and answers `better`, `same` or `worse`, with the cases that moved and a
-report to read. It needs an agent command in `kit.local.json` and Godot, and
-it uses your model plan. The saved run is the tracked baseline, or one you
-make yourself with `--save-baseline`.
+tasks a scripted Coder has handed in. It compares the result with a saved run
+of an earlier commit and answers `better`, `same` or `worse`, with the cases
+that moved and a report to read. It needs an agent command in
+`kit.local.json` and Godot, and it uses your model plan. The saved run is the
+tracked baseline, or one you make yourself with `--save-baseline`.
 [`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
 how to add a case. [`evals/HISTORY.md`](evals/HISTORY.md) lists the runs made
 for past changes and what each found. Add yours to it in the same pull
 request. `AGENTS.md` says, under "Role files and skills", which change
 needs no run.
 
-The Coder and QA have cases, and the other roles have none. Ten cases show `better` only when six or
-more are fixed and none break, or eight or more are fixed and one breaks. The
-tracked baseline failed one case, so a run compared with it cannot come out
-`better`. Read which cases moved.
+The Coder and QA have cases, and the other roles have none. Ten cases show
+`better` only when six or more are fixed and none break, or eight or more are
+fixed and one breaks. The tracked baseline failed one case, so a run compared
+with it cannot come out `better`. Read which cases moved.
 
 ## The old name
 

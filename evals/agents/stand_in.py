@@ -52,6 +52,8 @@ folder holds:
                     {"take_over": "path"}     after the verdict, work the task
                         as its Coder: add a line to that file, `submit`, and
                         pass the second round
+                    {"hand_in_again": true}   the same with no edit: `submit`
+                        the work as it is, and pass the second round
 """
 import json
 import os
@@ -167,8 +169,9 @@ def review(repo, gate):
         args += ["--notes", script["notes"]]
     done = gate(*args)
     print(f"{task['slug']}: verdict {script['verdict']} said {done.get('action')}: {str(done.get('message'))[:400]}")
-    if script.get("take_over"):
-        add_text(Path(task["worktree"]) / script["take_over"], "\n# QA's own fix\n")
+    if script.get("take_over") or script.get("hand_in_again"):
+        if script.get("take_over"):
+            add_text(Path(task["worktree"]) / script["take_over"], "\n# QA's own fix\n")
         again = gate("submit")
         done = gate("verdict", "pass", "--notes", "Fixed it myself.")
         print(f"{task['slug']}: submit said {again.get('action')}, then verdict pass said {done.get('action')}.")
