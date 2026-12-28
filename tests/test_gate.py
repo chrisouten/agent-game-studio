@@ -350,6 +350,13 @@ def main():
         shutil.rmtree(wt, ignore_errors=True)
         out = g.gate("lock-run", "--", PY, "-c", "import sys; sys.exit(0)")
         check(out.get("exit_code") == 0 and not g.lock.exists(), "lock-run runs and releases")
+        named = ("import os, re, sys; sys.exit(0 if re.fullmatch('%s-[0-9]{8}T[0-9]{6}Z', "
+                 "os.environ.get('STUDIO_LOCK_RUN', '')) else 3)")
+        out, plain = g.gate("lock-run", "--label", "playtest", "--", PY, "-c", named % "playtest"), g.gate("lock-run", "--", PY, "-c", named % "lock-run")
+        wrong = g.gate("lock-run", "--label", "playtest", "--", PY, "-c", named % "something-else")
+        check(out.get("exit_code") == 0 and plain.get("exit_code") == 0 and wrong.get("exit_code") == 3
+              and "STUDIO_LOCK_RUN" not in os.environ,
+              "lock-run gives what it runs a name for the run, from its label and the time, and only that")
         g.lock.write_text(json.dumps({"pid": os.getpid(), "repo": "C:/elsewhere", "task": "x"}), encoding="utf-8")
         out = g.gate("lock-run", "--", PY, "-c", "pass"); check(out["_code"] == 2, "lock-run refuses while busy")
         g.lock.unlink()

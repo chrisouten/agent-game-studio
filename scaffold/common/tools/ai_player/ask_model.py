@@ -34,6 +34,17 @@ Backends (the "backend" key):
                as reasoning_effort only when "send_effort" is true, because
                not every server accepts it. cost_usd is 0: these servers do
                not report a price.
+
+Every call also adds one line to the game's record of its playtest model
+calls, <the repo's .git folder>/studio/playtest-calls.jsonl. A playtest runs
+from its own checkout, and every checkout of a repo shares that one folder,
+so the record is in one place and can never be committed. A line holds the
+time, the name `studio_task.py lock-run` gave the run, the backend, the
+model, whether an answer came back, the attempts, the seconds, the cost
+where the model reported one, and the tokens where it reported those. It
+holds nothing of the prompt or the answer. The kit's inbox page and
+tools/runner/usage.py add the lines up. A line that cannot be written never
+fails a call.
 """
 import json
 import os
@@ -48,6 +59,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEFAULTS_FILE = HERE / "ai_player.json"
 BUILT_IN = {"backend": "claude-cli", "model": "sonnet", "effort": "medium", "timeout_s": 300}
+RECORD = Path("studio") / "playtest-calls.jsonl"
 
 
 def settings(req):
@@ -92,7 +104,9 @@ def call_claude_cli(req):
     except json.JSONDecodeError:
         out["error"] = "unparseable claude output: " + proc.stdout[-400:]
         return out
-    out["cost_usd"] = float(data.get("total_cost_usd") or 0.0)
+    cost = data.get("total_cost_usd")
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+        out["cost_usd"] = float(cost)  # left out when Claude Code names no cost, so the record can say "not known"
     out["usage"] = data.get("usage", {})
     models = list((data.get("modelUsage") or {}).keys())
     out["model"] = models[0] if models else ""
@@ -156,12 +170,81 @@ def call_openai_compatible(req):
 BACKENDS = {"claude-cli": call_claude_cli, "openai-compatible": call_openai_compatible}
 
 
+# ------------------------------------------------------------------ the record
+def git_folder(repo):
+    """The .git folder that every checkout of the repo shares, or None when
+    `repo` is not the top of a checkout. In a worktree .git is a file that
+    names the worktree's own folder, and "commondir" in there names the one
+    they share. tools/runner/usage.py in the kit finds it the same way."""
+    dot = Path(repo) / ".git"
+    if dot.is_dir():
+        return dot
+    try:
+        text = dot.read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return None
+    if not text.startswith("gitdir:"):
+        return None
+    own = Path(repo) / text[len("gitdir:"):].strip()  # an absolute path stands on its own here
+    try:
+        return (own / (own / "commondir").read_text(encoding="utf-8").strip()).resolve()
+    except (OSError, ValueError):
+        return own if own.is_dir() else None
+
+
+def calls_log():
+    """Where this game's record is, or None when this script is not at
+    tools/ai_player/ of a checkout, as it is not in the kit's own scaffold."""
+    folder = git_folder(HERE.parent.parent)
+    return folder / RECORD if folder else None
+
+
+def tokens(usage):
+    """(tokens in, tokens out) from one reply's usage, in the words of either
+    backend. None for a side the reply did not count."""
+    if not isinstance(usage, dict):
+        return None, None
+
+    def count(*keys):
+        found = [usage[k] for k in keys if isinstance(usage.get(k), int) and not isinstance(usage[k], bool) and usage[k] >= 0]
+        return sum(found) if found else None
+    if "prompt_tokens" in usage or "completion_tokens" in usage:
+        return count("prompt_tokens"), count("completion_tokens")
+    return count("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"), count("output_tokens")
+
+
+def _plain(text):
+    return "".join(c for c in str(text or "") if c.isprintable())[:100]
+
+
+def record(req, resp, spent, seconds):
+    """Add this call's line to the game's record. It never raises: a record
+    that cannot be written is no reason to fail a decision."""
+    try:
+        path = calls_log()
+        if path is None or not resp["attempts"]:
+            return
+        line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "run": _plain(os.environ.get("STUDIO_LOCK_RUN")), "backend": _plain(req.get("backend")),
+                "model": _plain(resp["model"] or req.get("model")), "ok": bool(resp["ok"]),
+                "attempts": resp["attempts"], "seconds": round(seconds, 1),
+                "cost_usd": None if spent["cost"] is None else round(spent["cost"], 6),
+                "tokens_in": spent["in"], "tokens_out": spent["out"]}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(line) + "\n")
+    except Exception:
+        pass
+
+
 def main():
     req_path, resp_path = sys.argv[1], sys.argv[2]
     with open(req_path, encoding="utf-8") as f:
         req = settings(json.load(f))
     resp = {"ok": False, "answer": None, "error": "", "attempts": 0,
             "duration_ms": 0, "cost_usd": 0.0, "model": "", "usage": {}}
+    started = time.time()
+    spent = {"cost": None, "in": None, "out": None}  # None until an attempt reports one
     call = BACKENDS.get(req["backend"])
     for attempt in (1, 2):
         if call is None:
@@ -178,6 +261,9 @@ def main():
         resp["cost_usd"] += float(out.get("cost_usd", 0.0))
         resp["model"] = out.get("model", resp["model"])
         resp["usage"] = out.get("usage", resp["usage"])
+        for key, said in zip(("cost", "in", "out"), (out.get("cost_usd"),) + tokens(out.get("usage"))):
+            if said is not None:
+                spent[key] = (spent[key] or 0) + said
         if "answer" in out:
             resp["ok"] = True
             resp["answer"] = out["answer"]
@@ -186,6 +272,7 @@ def main():
         resp["error"] = out.get("error", "unknown error")
     with open(resp_path, "w", encoding="utf-8") as f:
         json.dump(resp, f)
+    record(req, resp, spent, time.time() - started)
 
 
 if __name__ == "__main__":

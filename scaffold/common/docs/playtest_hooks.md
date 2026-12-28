@@ -52,6 +52,13 @@ with the OpenAI chat completions API, which covers hosted models from other
 providers and local ones. The harness passes `model` and `effort` in the
 request only when the command line overrides them.
 
+The script keeps a record of its calls, and the harness does nothing for it.
+Each call adds one line to `studio/playtest-calls.jsonl` in the repo's `.git`
+folder: the time, the model, the seconds, and the cost and tokens where the
+model reports them. Nothing of the prompt or the answer is in it. The
+designer's inbox page adds the lines up per game. It tells one playtest from
+the next by the name `studio_task.py lock-run` gives a run.
+
 Per decision the game supplies:
 
 - a **prompt** built from what the player can see
