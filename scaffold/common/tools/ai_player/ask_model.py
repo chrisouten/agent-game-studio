@@ -47,6 +47,7 @@ own word for it, cut to its last part in case that is a file's path. The
 kit's inbox page and tools/runner/usage.py add the lines up. A line that
 cannot be written never fails a call.
 """
+import errno
 import json
 import os
 import shutil
@@ -57,10 +58,14 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-if os.name == "nt":
+try:  # for the turns writers of the record take. A Python with neither writes without taking one.
     import msvcrt
-else:
-    import fcntl
+except ImportError:
+    msvcrt = None
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
 
 HERE = Path(__file__).resolve().parent
 DEFAULTS_FILE = HERE / "ai_player.json"
@@ -112,8 +117,8 @@ def call_claude_cli(req):
         return out
     cost = data.get("total_cost_usd")
     if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
-        # Left out when Claude Code names no cost, so the record can say "not known". A cost of 0 is no cost
-        # either: a call is never free, so 0 means Claude Code had no price for the model.
+        # Left out when Claude Code names no cost, so the record can say "not known". A cost of 0 is read as
+        # no cost too, because no call is free. Nobody has seen Claude Code report a 0.
         out["cost_usd"] = float(cost)
     out["usage"] = data.get("usage", {})
     models = list((data.get("modelUsage") or {}).keys())
@@ -234,21 +239,25 @@ def _plain(text, last_part=False):
 def _append(path, text):
     """Add one line to the record. Two calls can write at the same moment,
     and on Windows one append can then land on top of another. So the
-    writers take turns on a lock file beside the record. One that gets no
-    turn within a second writes anyway: a line that may be lost is better
-    than a decision that waits."""
+    writers take turns on a lock file beside the record. A turn takes about
+    a thousandth of a second. One that gets none within a quarter of a
+    second writes anyway, and so does one on a drive that has no locks: a
+    line that may be lost is better than a decision that waits."""
     lock = None
     try:
-        lock = os.open(str(path) + ".lock", os.O_RDWR | os.O_CREAT, 0o644)
-        for _ in range(100):
+        if msvcrt or fcntl:
+            lock = os.open(str(path) + ".lock", os.O_RDWR | os.O_CREAT, 0o644)
+        for _ in range(25 if lock is not None else 0):
             try:
-                if os.name == "nt":
+                if msvcrt:
                     os.lseek(lock, 0, os.SEEK_SET)
                     msvcrt.locking(lock, msvcrt.LK_NBLCK, 1)
                 else:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
-            except OSError:
+            except OSError as e:
+                if e.errno not in (errno.EACCES, errno.EAGAIN):  # not "another writer has it": waiting will not help
+                    break
                 time.sleep(0.01)
     except OSError:
         pass

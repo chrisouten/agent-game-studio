@@ -925,8 +925,14 @@ def main():
         # The second checkout a playtest runs from names the same record, through its .git file.
         side = root / "side-checkout"
         made_side = run(["git", "worktree", "add", "--detach", str(side)], repo)
+        for name, text in (("dot-git-none", "not a git file"), ("dot-git-sep", "gitdir: ../sep-store\n")):
+            (root / name).mkdir()
+            (root / "sep-store").mkdir(exist_ok=True)
+            (root / name / ".git").write_text(text, encoding="utf-8")
         check(made_side.returncode == 0 and (side / ".git").is_file() and usage.git_folder(side) == (repo / ".git").resolve()
               and len(usage.read_calls(side)) == 1 and usage.git_folder(root) is None
+              and usage.git_folder(root / "dot-git-none") is None
+              and (usage.git_folder(root / "dot-git-sep") or root).resolve() == (root / "sep-store").resolve()
               and usage.git_folder(repo / "tools") is None,
               f"a second checkout of the game leads to the same record, and a folder that is no checkout to none: {made_side.stderr}")
         run(["git", "worktree", "remove", "--force", str(side)], repo)
@@ -976,15 +982,19 @@ def main():
         # The page's own script, run by Node with no browser (tests/inbox_page.js): what the Queue tab shows for
         # those rows, and after the page checks again. GitHub's machines have Node. A computer without it skips this.
         node = shutil.which("node")
-        if node or os.environ.get("GITHUB_ACTIONS"):
+        if not node and os.environ.get("GITHUB_ACTIONS"):
+            check(False, "this GitHub machine has no Node, so the inbox page's own script was not run: add a step that installs it")
+        elif node:
             quiet = {"ok": True, "task": None, "queue": [], "failed": [], "done": 0, "recent": [], "lock": None,
                      "stop_file": False, "backlog": []}
             later = {"rows": [{"label": "Last 24 hours", "value": "cost not known", "detail": "<b>3 model calls</b>"}], "note": "A note."}
             for name, first in (("first.json", page["playtests"]), ("later.json", later)):
                 (root / name).write_text(json.dumps({"games": [
                     {"id": "A", "name": "Game A", "repo": "a", "sets": [], "work": quiet, "runs": None, "playtests": first},
-                    {"id": "B", "name": "Game B", "repo": "b", "sets": [], "work": quiet, "runs": None, "playtests": None}]}), encoding="utf-8")
-            shown = run([node or "node", KIT / "tests" / "inbox_page.js", KIT / "inbox" / "index.html", root / "first.json", root / "later.json"], KIT)
+                    {"id": "B", "name": "Game B", "repo": "b", "sets": [], "work": quiet, "playtests": None, "runs": {
+                        "schedule": "quiet", "roles": {"coder": {"cap": 3, "days": [{"runs": 2}, {"runs": 4}], "last_24h": {
+                            "runs": 2, "quiet": 1, "timed_out": 0, "by_hand": 0, "minutes": 7}}}}}]}), encoding="utf-8")
+            shown = run([node, KIT / "tests" / "inbox_page.js", KIT / "inbox" / "index.html", root / "first.json", root / "later.json"], KIT)
             try:
                 seen = [{g["game"]: {s["title"]: s for s in g["sets"]} for g in tab} for tab in json.loads(shown.stdout)]
             except Exception:
@@ -994,6 +1004,10 @@ def main():
                   and box.get("lines") == [usage.PLAYTEST_NOTE] and "AI playtests" not in seen[0].get("Game B", {"AI playtests": 1})
                   and "Queued (0)" in seen[0].get("Game B", {}),
                   f"the page's script draws a game's playtest rows and note on the Queue tab, and no box for a game with none: {box or shown.stderr[-300:]}")
+            ran = seen[0].get("Game B", {}).get("Runs in the last 24 hours", {})
+            check(ran.get("rows") == [["coder", "2 of 3 runs", "1 found nothing to do · 7 min · 6 in 7 days"]]
+                  and (ran.get("lines") or [""])[0].startswith("Schedule: quiet.") and "Runs in the last 24 hours" not in seen[0].get("Game A", {}),
+                  f"it draws a game's runs per role too, with the cap and the schedule: {ran}")
             check(box_later.get("rows") == [["Last 24 hours", "cost not known", "<b>3 model calls</b>"]] and box_later.get("lines") == ["A note."],
                   f"when the page checks again it shows the new numbers, as plain text: {box_later or shown.stderr[-300:]}")
         else:

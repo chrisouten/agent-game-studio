@@ -755,10 +755,10 @@ How to read it:
 - **A call that died reports neither.** A cost that leaves such calls out is
   shown as "or more", with how many calls it leaves out. Tokens that leave
   calls out say how many too.
-- **A cost of 0 counts as no cost.** No call is free, so 0 from Claude Code
-  means it had no price for the model.
-- **The minutes are the calls' own time added up.** A playtest took longer
-  than that. `usage.py` prints each playtest's first and last call.
+- **A cost of 0 counts as no cost.** The kit reads a 0 as "not known",
+  because no call is free. Nobody has seen Claude Code report one.
+- **The minutes are the calls' own time added up.** That is not how long
+  the playtest took. `usage.py` prints each playtest's first and last call.
 - **A call is one run of `ask_model.py`.** One that had to ask the model
   twice is still one call, with the cost and tokens of both tries.
 - **Calls are grouped into playtests by the name `studio_task.py lock-run`
@@ -773,12 +773,12 @@ on this computer. Delete the file to start the count again.
 Two names in a line come from outside the kit: the model's name as its
 server gave it, and the label you gave `lock-run`. A local model server may
 name a model by its file's path, so only the last part of the name is kept.
-Both show on the inbox page and in what `usage.py` prints. Look at that
-output before you paste it anywhere public.
+The model's name shows on the inbox page, and `usage.py` prints both. Look
+at that output before you paste it anywhere public.
 
 The page reads back as far as the week needs. A record with more than
-about 250,000 calls in one week is read in part, and its numbers are then
-shown as "or more".
+about 250,000 calls in one week is read in part. Its rows then say that
+older calls were not read, and a cost is shown as "or more".
 
 A game made before this record existed has an older `ask_model.py` and an
 older gate. For the record, copy the kit's

@@ -264,11 +264,13 @@ def playtest_summary(repo, now=None, tail_bytes=TAIL_BYTES, max_bytes=MAX_CALL_B
         if c["run"]:
             by_run.setdefault(c["run"], []).append(c)
     stamp = lambda at: datetime.fromtimestamp(at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    runs = sorted(by_run.items(), key=lambda kv: kv[1][0]["at"], reverse=True)
+    # The oldest playtest read is the one whose first calls may lie before where the read began.
     return {"last_24h": tally([c for c in week if c["at"] >= now - DAY], not whole and read_from >= now - DAY),
             "last_7_days": tally(week, not whole),
             "playtests": [dict(run=run, first_call=stamp(cs[0]["at"]), last_call=stamp(cs[-1]["at"]),
-                               **tally(cs, not whole and cs[0]["at"] == read_from))
-                          for run, cs in sorted(by_run.items(), key=lambda kv: kv[1][0]["at"], reverse=True)]}
+                               **tally(cs, not whole and run == runs[-1][0]))
+                          for run, cs in runs]}
 
 
 def _count(n, word):
@@ -277,7 +279,7 @@ def _count(n, word):
 
 def _short(n):
     """412345 as 412k, 1234567 as 1.2M."""
-    return f"{n:,}" if n < 10_000 else f"{round(n / 1000):,}k" if n < 999_500 else f"{n / 1e6:.1f}M"
+    return f"{n:,}" if n < 10_000 else f"{round(n / 1000):,}k" if n < 999_500 else f"{n / 1e6:,.1f}M"
 
 
 def money(cost):
@@ -291,7 +293,7 @@ def playtest_row(t):
     A number that leaves calls out is marked: the cost as "or more", and the
     row says how many calls reported no cost, or no tokens."""
     if not t["calls"]:
-        return ("none read" if t["cut_short"] else "none"), ""
+        return "none", ""
     if t["cost_usd"] is None:
         cost = "cost not known"
     else:

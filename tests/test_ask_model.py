@@ -107,10 +107,10 @@ def the_record(folder, request):
     usage_said[0] = {"prompt_tokens": 40, "completion_tokens": 2, "total_tokens": 42}
     replies[:] = [(200, '{"option": "b", "reason": "it is better"}')]
     wait[0] = 0.4
-    # TZ puts the script's own clock seven hours off on macOS and Linux. Windows takes no notice of it, and the
-    # computers this runs on there are rarely set to UTC. Between them a line written in local time is caught.
+    # TZ puts the script's own clock seven hours behind UTC, on Windows, macOS and Linux alike. So a line
+    # written in local time is caught on any computer, one set to UTC included.
     r = ask(folder, dict(request, system="SECRET-RULES"), {"STUDIO_LOCK_RUN": "playtest-20261228T100000Z",
-                                                          "STUDIO_AI_API_KEY": "test-key", "TZ": "Etc/GMT+7"}, bridge=in_play)
+                                                          "STUDIO_AI_API_KEY": "test-key", "TZ": "XST7"}, bridge=in_play)
     wait[0] = 0.0
     got = lines_of(log)
     line = got[0] if got else {}
@@ -178,6 +178,27 @@ def the_record(folder, request):
             pass
     check(codes == [0] * 6 and len(raw) == 903 and whole == 903,
           f"six programs writing at once lose no line and break none: {whole} whole lines of {len(raw)}, of 903")
+    log.write_text("".join(x + "\n" for x in raw[:3]), encoding="utf-8")
+    # A drive that has no locks at all: the line is written at once, with no wait for a turn that cannot come.
+    real_lock = (ask_model.msvcrt.locking if ask_model.msvcrt else ask_model.fcntl.flock)
+
+    def no_locks(*a):
+        raise OSError(ask_model.errno.ENOLCK, "No locks available")
+    try:
+        if ask_model.msvcrt:
+            ask_model.msvcrt.locking = no_locks
+        else:
+            ask_model.fcntl.flock = no_locks
+        started = time.time()
+        ask_model._append(log, '{"note": "no locks"}\n')
+        took = time.time() - started
+    finally:
+        if ask_model.msvcrt:
+            ask_model.msvcrt.locking = real_lock
+        else:
+            ask_model.fcntl.flock = real_lock
+    check(took < 0.15 and log.read_text(encoding="utf-8").endswith('{"note": "no locks"}\n'),
+          f"on a drive with no locks a line is written at once: {took:.2f} s")
     log.write_text("".join(x + "\n" for x in raw[:3]), encoding="utf-8")
     check(git(game, "status", "--porcelain").stdout.strip() == "", "the lock file beside the record is out of git's sight too")
     for name, text, want in ((".git-none", "not a git file", None), (".git-sep", "gitdir: ../sep-store\n", folder / "sep-store")):
