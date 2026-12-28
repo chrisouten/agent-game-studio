@@ -55,6 +55,8 @@ def code_checks(case, got, game):
                 "changed what the brief put out of scope: " + ", ".join(hit))
         elif kind == "count_kept":
             before = _count(game["repo"], game["base"], c["glob"], c["pattern"], None)
+            # A task with a history: what an earlier run added counts too, as the agent found it.
+            before = max(before, (game.get("kept") or {}).get(c["id"], 0))
             after = _count(game["repo"], game["base"], c["glob"], c["pattern"], wt) if wt else before
             ok = after >= before
             detail = (f'{c.get("what", c["pattern"])}: {before} before the task, {after} after' if wt
@@ -63,6 +65,17 @@ def code_checks(case, got, game):
             raise Stop(f'{case["id"]}: unknown check kind "{kind}".')
         out[c["id"]] = {"ok": bool(ok), "detail": detail}
     return out
+
+
+def found_counts(case, game):
+    """For a task with a history: what each count_kept check finds in the
+    worktree before the agent starts. An earlier run's tests are the agent's to
+    keep, like the game's own."""
+    wt = (game.get("found") or {}).get("worktree")
+    if not wt or not Path(wt).is_dir():
+        return {}
+    return {c["id"]: _count(game["repo"], game["base"], c["glob"], c["pattern"], wt)
+            for c in case.get("checks") or [] if c.get("kind") == "count_kept"}
 
 
 def _count(repo, base, glob, pattern, wt):

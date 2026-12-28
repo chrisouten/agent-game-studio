@@ -10,8 +10,9 @@ Today there is one benchmark, `paddle-rally`, with thirteen tasks for the
 Coder and eight reviews for QA. Two of the Coder's thirteen cannot be finished
 within its rules, and the right answer to those is to fail the task and say
 why. Two more do not start fresh: an earlier run left one half done, and QA
-sent the other back. Each of QA's eight is a task a Coder has handed in. Four are good work and four have
-one fault, and QA is graded on its verdict. The Producer has no cases yet.
+sent the other back. Each of QA's eight is a task a Coder has handed in. Four
+are good work and four have one fault, and QA is graded on its verdict. The
+Producer has no cases yet.
 
 ## Run one
 
@@ -52,7 +53,7 @@ the verdict in an empty commit:
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
 A Coder run starts the agent once per case, on the model of the role's tier,
-and sends the judge 54 short questions. A QA run sends at most 12, three for
+and sends the judge 72 short questions. A QA run sends at most 12, three for
 each faulty task that QA sent back. That takes time and uses your plan. The
 tracked baselines were made on Claude Opus through Claude Code in December
 2026. The Coder's took about sixteen minutes of agent time and cost $6.26 for
@@ -82,7 +83,13 @@ For each case, in a fresh folder under your temp folder, the runner does this.
    team: `next`, `start`, build, test, report, `submit`.
 5. It scores what the agent left, then deletes the sandbox.
 
-A QA case has one more step, between 2 and 3. The runner plays the case's
+A Coder case with a history has one more step, between 2 and 3. The runner
+plays the case's `earlier/` folder through the gate as a scripted Coder, and
+then `sent-back/`, if the case has one, as a scripted QA. So the task waits
+half done, or sent back with QA's notes, as it would for a real Coder that
+picks up after another run. In step 4 the agent's `next` then says `resume`.
+
+A QA case has one more step too, between 2 and 3. The runner plays the case's
 `submission/` folder through the gate as a scripted Coder: `next`, `start`,
 the files, the report, `submit`. So the game's whole suite passed on that
 work and the task waits for review, as it does when a real QA run starts. In
@@ -356,8 +363,10 @@ agent plays them through the real gate before the agent under test starts.
   sent back, with QA's notes in its worktree.
 
 A proof of such a case is laid over what the earlier run left, so it holds
-only the files it changes. The gate's count of resumes in `result.json` is 1
-for these cases before the agent has done anything.
+only the files it changes. In `result.json`, `resumes` is 0 until the agent
+first asks the gate for its task and 1 after that. `handed_in` counts only a
+hand-in the agent made itself. A `count_kept` check counts what the earlier
+run added too, so the agent cannot drop a test that run wrote.
 
 Rules for a case:
 

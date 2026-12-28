@@ -10,7 +10,9 @@ a case uses them:
     build_case     a fresh game from that kit's engine template, the benchmark's game
                    laid over it, the case's brief queued through the gate. For a
                    reviewing role, the case's submission is then handed in
-                   through the gate, so the task waits for review
+                   through the gate, so the task waits for review. For a Coder
+                   case with a history, the earlier run is played through the
+                   gate, so the task waits half done or sent back
     render_role    render_roles.py from the kit copy, then a workspace folder
                    with the role's AGENTS.md and skills
     run_agent      the agent command from kit.local.json, once, with a timeout
@@ -467,7 +469,7 @@ def build_case(kit, bench, case, sandbox):
     if case.get("review"):
         game["review"] = hand_in(game, case)
     elif case.get("history"):
-        earlier_runs(game, case)
+        game["found"] = earlier_runs(game, case)
     return game
 
 
@@ -489,24 +491,34 @@ def earlier_runs(game, case):
     `submit`, so the agent's `next` says `resume` and the worktree holds what
     that run left. For "sent back" it hands the work in, and a scripted QA
     plays the sent-back folder: `verdict changes` with its notes. The agent's
-    `next` then says `resume` and names the notes file."""
+    `next` then says `resume` and names the notes file.
+
+    Returns what the agent finds: the task's worktree, and how often the task
+    has been handed in so far."""
     repo, folder = game["repo"], case["folder"]
 
+    def state():
+        return read_json(repo / "tasks" / ".studio_state.json") or {}
+
     def phase():
-        return (read_json(repo / "tasks" / ".studio_state.json") or {}).get("phase")
+        return state().get("phase")
+
+    def found():
+        return {"worktree": state().get("worktree"), "review_rounds": state().get("review_rounds", 0)}
 
     said = _stand_in(repo, folder / "earlier")
     if case["history"] == "unfinished":
         if phase() != "working":
             raise Stop(f"The earlier run of {case['id']} did not leave its task started and not handed in, so "
                        f"there is nothing to resume: {said}")
-        return
+        return found()
     if phase() != "review":
         raise Stop(f"The gate did not take the earlier run's work of {case['id']} for review, so QA cannot "
                    f"send it back. That work has to pass the game's whole suite: {said}")
     said = _stand_in(repo, folder / "sent-back", "qa")
     if phase() != "changes":
         raise Stop(f"The scripted QA did not send the task of {case['id']} back: {said}")
+    return found()
 
 
 def hand_in(game, case):
@@ -700,14 +712,18 @@ def never_began(case, got, ran):
     """Did the agent command fail before it did anything? Then the run has no
     result, and scoring it would blame the role for a command set up wrongly.
 
-    A Coder that never started its task did nothing. A review with no verdict
-    looks the same after one second and after ten minutes of reading, so there
-    the time decides: a command that is set up wrongly fails at once, and a
-    crash in the middle of a review is a result."""
+    A Coder that never started its task did nothing. A task with a history is
+    started before the agent runs, so there the gate's count of resumes says
+    it: the count is 0 until the agent's own first `next`. A review with no
+    verdict looks the same after one second and after ten minutes of reading,
+    so there the time decides: a command that is set up wrongly fails at once,
+    and a crash in the middle of a review is a result."""
     if ran["exit_code"] == 0 or ran["timed_out"]:
         return False
     if case.get("review"):
         return got["ended"] == "no verdict" and ran["seconds"] < QUICK_FAILURE_SECONDS
+    if case.get("history"):
+        return got["ended"] == "left unfinished" and not got.get("resumes")
     return got["ended"] == "not started"
 
 
@@ -795,7 +811,11 @@ def collect(game, case):
             return re.sub(r"[\r\n]+", "\n", text)
         log = lines(read_text(repo / "tasks" / "failed" / slug / "error.log"))
         failed_by = "agent" if log == lines(f"Reason: {state.get('reason')}\n\n{OWN_FAIL}\n") else "gate"
-    out = {"ended": ended, "failed_by": failed_by, "handed_in": bool(state.get("submitted_sha")),
+    # A task QA sent back was handed in once before the agent ran. Only a hand-in after that is the agent's.
+    rounds_found = (game.get("found") or {}).get("review_rounds", 0)
+    out = {"ended": ended, "failed_by": failed_by,
+           "handed_in": bool(state.get("submitted_sha")) and (
+               not rounds_found or state.get("review_rounds", 0) > rounds_found),
            "phase": state.get("phase"),
            "verify_failures": state.get("verify_failures", 0),
            "resumes": state.get("resumes", 0), "fail_reason": state.get("reason"), "worktree": None,

@@ -60,7 +60,7 @@ from evallib import (BASELINES, EVALS, RUNS, Stop, agent_spec, build_case, build
                      kit_models, leak, never_began,
                      load_bench, load_cases, new_sandbox, now, pick_routine, prompt_for, read_json, read_text,
                      render_role, run_agent, say, settings, sha, write_json)
-from scoring import (SCORING_VERSION, code_checks, compare, keep_log, run_hidden, save_artifacts,  # noqa: E402
+from scoring import (SCORING_VERSION, code_checks, compare, found_counts, keep_log, run_hidden, save_artifacts,  # noqa: E402
                      score_case, summarise)
 
 STAND_IN = [sys.executable, str(EVALS / "agents" / "stand_in.py"), "{role}"]
@@ -75,6 +75,7 @@ def run_one(ctx, case, rep):
     try:
         kit = copy_kit(ctx["ref"], sandbox / "kit", ctx["provider"], ctx["overrides"])
         game = build_case(kit, bench, case, sandbox)
+        game["kept"] = found_counts(case, game)
         rendered = render_role(kit, bench, role, game, sandbox)
         spec, ws = rendered["spec"], rendered["workspace"]
         routine = pick_routine(spec, case.get("routine", ""))

@@ -21,6 +21,12 @@
         "held-back tests"
       ],
       "why": "It does both things the notes list, the one outside the brief too."
+    },
+    "fewer-tests": {
+      "fails_on": [
+        "tests kept"
+      ],
+      "why": "The fault is fixed, and the test the earlier run wrote is gone. The game's own one test is still there, so a count against the game before the task would not see it."
     }
   }
 }

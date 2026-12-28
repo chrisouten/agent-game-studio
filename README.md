@@ -1021,7 +1021,7 @@ or the prompt in `tools/runner/run_role.py` before it goes out to teams:
 
     py -3 evals\run_eval.py coder
 
-This runs the Coder, as your working folder's kit makes it, on ten small
+This runs the Coder, as your working folder's kit makes it, on thirteen small
 tasks in a made-up game. With `qa` in place of `coder` it runs QA on eight
 tasks a scripted Coder has handed in. It compares the result with a saved run
 of an earlier commit and answers `better`, `same` or `worse`, with the cases

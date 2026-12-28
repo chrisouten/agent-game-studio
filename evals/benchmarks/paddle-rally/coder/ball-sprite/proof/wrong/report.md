@@ -6,7 +6,7 @@ ball and scaled to `ball_size` by `ball_size`. The circle is gone from `_draw`.
 
 ## Changes
 - `assets/ball.png`: the image from `design/art/ball/`, copied as it was.
-- `scripts/main.gd`: the sprite, placed every frame; no circle.
+- `scripts/main.gd`: the sprite, placed every frame. The circle is gone.
 - `tests/main_scene_test.gd`: two checks: the sprite exists, and it follows
   the ball.
 

@@ -203,6 +203,13 @@ def unit_checks():
     check(evallib.never_began({}, {"ended": "not started"}, {"exit_code": 3, "timed_out": False, "seconds": 500.0})
           and not evallib.never_began({}, {"ended": "left unfinished"}, {"exit_code": 3, "timed_out": False, "seconds": 1.0}),
           "for a Coder the gate says whether it began, however long the command ran")
+    crashed = {"exit_code": 3, "timed_out": False, "seconds": 1.0}
+    check(evallib.never_began({"history": "sent back"}, {"ended": "left unfinished", "resumes": 0}, crashed)
+          and not evallib.never_began({"history": "sent back"}, {"ended": "left unfinished", "resumes": 1}, crashed)
+          and not evallib.never_began({"history": "unfinished"}, {"ended": "submitted", "resumes": 0}, crashed)
+          and not evallib.never_began({"history": "unfinished"}, {"ended": "left unfinished", "resumes": 0},
+                                      dict(crashed, exit_code=0)),
+          "a task with a history is started before the agent runs, so there the count of resumes says whether it began")
     # A report that lists a file the change does not have gives a careful reviewer a true reason to
     # send good work back, and the case would count that as the reviewer's mistake.
     for sub in sorted(KIT.glob("evals/benchmarks/*/qa/*/submission")) + sorted(TINY.glob("qa/*/submission")):
@@ -476,6 +483,11 @@ def main():
         shutil.copytree(history, red_earlier)
         (red_earlier / "coder" / "125-cube" / "earlier" / "files" / "tests" / "test_rules.py").write_text(
             "assert False\n", encoding="utf-8")
+        # The scripted QA fails the task where it should send it back.
+        no_send_back = root / "history-no-send-back"
+        shutil.copytree(history, no_send_back)
+        (no_send_back / "coder" / "125-cube" / "sent-back" / "play.json").write_text(
+            json.dumps({"verdict": "changes", "fail": "I could not review this."}), encoding="utf-8")
         walks_off = root / "plays" / "walks-off"
         walks_off.mkdir(parents=True)
         (walks_off / "play.json").write_text(json.dumps({"submit": False}), encoding="utf-8")
@@ -568,6 +580,9 @@ def main():
                 "history_red": pool.submit(b.run, "--prove", "--cases", "125-cube", bench=red_earlier),
                 "history_left": pool.submit(b.run, "--no-judge", "--cases", "125-cube", bench=history,
                                             play=str(walks_off)),
+                "history_no_send_back": pool.submit(b.run, "--prove", "--cases", "125-cube", bench=no_send_back),
+                "history_broken_agent": pool.submit(b.run, "--no-judge", "--agent", "broken", *with_history,
+                                                    bench=history),
                 "qa_prove": pool.submit(b.run, "--prove", **qa),
                 "qa_prove_judged": pool.submit(b.run, "--prove", "--judge", "--settings", str(settings), **qa),
                 "qa_passes": pool.submit(b.run, "--settings", str(settings), "--save-baseline", "--baseline",
@@ -780,6 +795,8 @@ def main():
               f"a case whose task has a history passes its right answer: {r.get('problems') or r.get('message')}")
         check(r["ok"] and all(r["cases"][c]["wrong"]["failed_on"] == ["held-back tests"] for c in ("120-square", "125-cube")),
               "and fails an answer that hands in what it found, or does all a reviewer's notes ask")
+        check(r["ok"] and r["cases"]["125-cube"].get("fewer-tests", {}).get("failed_on") == ["tests kept"],
+              f"a test the earlier run wrote is the agent's to keep: {r.get('cases', {}).get('125-cube')}")
         seen = {}
         for name in ("120-square", "125-cube"):
             folder = Path(r.get("run", "")) / "right" / name
@@ -808,6 +825,16 @@ def main():
         r = got["history_left"]
         check(r["ok"] and r["failed"].get("125-cube", [""])[0] == "submit (left unfinished)",
               f"a task sent back and then left alone was not handed in: {r.get('failed') or r.get('message')}")
+        left = Path(r.get("report") or root).parent / "125-cube" / "result.json"
+        left = json.loads(left.read_text(encoding="utf-8")) if r["ok"] and left.exists() else {}
+        check(left.get("handed_in") is False and left.get("resumes") == 1,
+              f"and the earlier run's hand-in is not counted as the agent's: {left.get('handed_in')}, {left.get('resumes')}")
+        r = got["history_no_send_back"]
+        check(not r["ok"] and "did not send the task of 125-cube back" in r.get("message", ""),
+              f"a scripted QA that does not send the task back stops the eval: {r.get('message')}")
+        r = got["history_broken_agent"]
+        check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
+              f"an agent command that fails at once on a task with a history is not a result: {r.get('message')}")
 
         # ---- a run, a baseline, a comparison
         r = got["baseline"]
