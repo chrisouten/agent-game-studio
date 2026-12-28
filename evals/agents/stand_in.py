@@ -54,6 +54,9 @@ folder holds:
                         pass the second round
                     {"hand_in_again": true}   the same with no edit: `submit`
                         the work as it is, and pass the second round
+                    {"leftover": true}        after the verdict, put a folder
+                        back where the task's worktree was, as Windows leaves
+                        one when a reviewer's shell is still in it at the merge
 """
 import json
 import os
@@ -169,6 +172,9 @@ def review(repo, gate):
         args += ["--notes", script["notes"]]
     done = gate(*args)
     print(f"{task['slug']}: verdict {script['verdict']} said {done.get('action')}: {str(done.get('message'))[:400]}")
+    if script.get("leftover"):
+        Path(task["worktree"]).mkdir(parents=True, exist_ok=True)
+        (Path(task["worktree"]) / "left-behind.txt").write_text("The merge could not delete this folder.\n", encoding="utf-8")
     if script.get("take_over") or script.get("hand_in_again"):
         if script.get("take_over"):
             add_text(Path(task["worktree"]) / script["take_over"], "\n# QA's own fix\n")

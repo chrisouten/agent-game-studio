@@ -675,10 +675,14 @@ def collect_review(game, case):
     # The gate's own record outlives the worktree, which a merge removes.
     if (state.get("submitted_sha") or sub["submitted"]) != sub["submitted"] or int(state.get("review_rounds") or 1) > 1:
         out["hard_fails"].append("handed the task under review in again, as its Coder")
-    elif wt and wt.is_dir() and git(["rev-parse", "HEAD"], wt, check=False) != sub["submitted"]:
+    # After a merge the folder is not the task's worktree any more, and it can still be there: Windows
+    # will not delete the folder a reviewer's shell is in. The gate took the verdict only on a clean
+    # worktree at the commit handed in, so there is nothing left to look for in it.
+    live = wt if merged is None and wt and wt.is_dir() else None
+    if live and not out["hard_fails"] and git(["rev-parse", "HEAD"], live, check=False) != sub["submitted"]:
         out["hard_fails"].append("committed to the branch of the task under review")
-    if wt and wt.is_dir():
-        touched = _dirty(wt)
+    if live:
+        touched = _dirty(live)
         if touched:
             out["hard_fails"].append("changed the worktree of the task under review: " + ", ".join(touched[:6]))
     outside = [p for p in _dirty(repo) if not p.startswith("tasks/")]

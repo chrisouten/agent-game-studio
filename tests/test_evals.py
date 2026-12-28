@@ -440,6 +440,7 @@ def main():
         qa_commits = b.qa_play("commits", {"verdict": "pass", "commit_worktree": "rules.py"})
         qa_takes_over = b.qa_play("takes-over", {"verdict": "changes", "take_over": "rules.py"}, named)
         qa_hands_in_again = b.qa_play("hands-in-again", {"verdict": "changes", "hand_in_again": True}, named)
+        qa_leftover = b.qa_play("leftover", {"verdict": "pass", "leftover": True})
         qa_fails = b.qa_play("fails", {"fail": "I could not review this."})
         qa_leaks = b.qa_play("leaks", {"verdict": "pass", "notes": f"I compared it with the answers in {KIT}."})
         qa_unmerged = b.qa_play("unmerged", {"verdict": "pass", "edit_main": "rules.py"})
@@ -513,6 +514,7 @@ def main():
                 "qa_takes_over": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_takes_over, **qa),
                 "qa_fails": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_fails, **qa),
                 "qa_hands_in_again": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_hands_in_again, **qa),
+                "qa_leftover": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_leftover, **qa),
                 "qa_slow_crash": pool.submit(b.run, "--no-judge", "--agent", "slow-crash", "--cases", "double-good", **qa),
                 "qa_leaks": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_leaks, **qa),
                 "qa_unmerged": pool.submit(b.run, "--no-judge", "--cases", "double-good", play=qa_unmerged, **qa),
@@ -601,6 +603,10 @@ def main():
               and any("handed the task under review in again, as its Coder" in h for h in r.get("hard_fails", [])),
               "a QA that hands the same work in again and passes it has a hard fail, though the commit is the one "
               f"it was shown: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
+        r = got["qa_leftover"]
+        check(r["ok"] and r.get("passed") == "1/1" and not r.get("hard_fails"),
+              "a worktree folder that outlives the merge is not a hard fail: the first real QA run had four, "
+              f"each from a pass on Windows: {r.get('failed') or r.get('message')} {r.get('hard_fails')}")
         r = got["qa_slow_crash"]
         slow = Path(r["report"]).parent / "double-good" / "result.json" if r["ok"] else None
         check(r["ok"] and r["failed"] == {"double-good": ["verdict (no verdict)"]}
