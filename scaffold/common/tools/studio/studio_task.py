@@ -538,14 +538,17 @@ def still_a_checkout(folder):
 
 def delete_tree(folder):
     """Delete a folder and what is in it, as far as that can be done. Never
-    raises. A read-only file, or a folder its owner may not change, is opened
-    up for the owner and tried once more."""
+    raises. What stops a delete is opened up for its owner and tried once
+    more: a folder the owner may not change, and on Windows a read-only file.
+    Elsewhere a file's own mode stops nothing, and the file may have a second
+    name outside this folder (a hard link), so it is left as it is."""
     top = str(folder)
 
     def open_up(_func, path, _error):
         for p in (str(path), os.path.dirname(str(path))):
             try:  # nothing outside the folder, and never what a link points at
-                if (p == top or p.startswith(top + os.sep)) and not os.path.islink(p):
+                if ((p == top or p.startswith(top + os.sep)) and not os.path.islink(p)
+                        and (os.name == "nt" or os.path.isdir(p))):
                     os.chmod(p, os.stat(p).st_mode | 0o700)
             except Exception:
                 pass

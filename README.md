@@ -304,7 +304,8 @@ What it enforces, in code:
   folder this way only when `tasks/completed/` records it as the worktree of
   a merged task, and never one that is still a worktree or a clone of any
   repo. A failed task's folder that could not be deleted is not cleared.
-  When that task starts again, its worktree gets another name.
+  When that task starts again and the old folder still has files in it, its
+  worktree gets another name.
 - **A merge conflict or a dirty main checkout stops the merge** and leaves
   nothing half-done. A conflict goes back to the Coder. A dirty checkout
   keeps the approval until `finish` is run again.

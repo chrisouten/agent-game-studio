@@ -401,18 +401,38 @@ def main():
         wt = submitted("150-from-inside", "inside.txt")
         out = g.gate("verdict", "pass", "--notes", "ok", cwd=wt)
         check(out.get("action") == "done" and (sys.prefix != sys.base_prefix or not wt.exists()),
-              "a verdict given from inside the worktree, with nothing else there, leaves no folder: the gate steps out first")
+              "a verdict given from inside the worktree, with nothing else there, leaves no folder: the gate steps out first "
+              "(not looked at from a venv, where a launcher stays in the folder)")
         check(gone_after_next(wt), "and none after the next run, however Python was started")
 
         # Git could not delete this one anywhere: a folder nobody may change, with a file in it.
         wt = submitted("152-read-only", "ro.txt", read_only=True)
+        outside = root / "outside-152.txt"
+        outside.write_text("x", encoding="utf-8")
+        os.chmod(outside, 0o400)
+        if not windows:  # a second name for a file that is not the task's, as a package cache makes them
+            os.chmod(wt / "__pycache__", 0o755)
+            os.link(outside, wt / "__pycache__" / "linked.pyc")
+            os.chmod(wt / "__pycache__", 0o555)
         out = g.gate("verdict", "pass", "--notes", "ok")
-        check(out.get("action") == "done" and gone_after_next(wt),
-              "a folder left because of a read-only file or folder is deleted by the next run")
+        was_left = wt.exists()  # not for an administrator, whom no mode stops
+        status = g.gate("status")
+        check(out.get("action") == "done" and status.get("ok") and wt.exists() == was_left,
+              "a task merges with a read-only folder in its worktree, and `status` deletes nothing")
+        g.gate("next")
+        check(not wt.exists(), "a folder left because of a read-only file or folder is deleted by the next run, in one go")
+        check(outside.exists() and (windows or outside.stat().st_mode & 0o777 == 0o400),
+              "and a file outside it that has a second name inside is left as it was")
+        if wt.exists():  # so that the throwaway folder can still be deleted at the end
+            os.chmod(wt / "__pycache__", 0o700)
+        os.chmod(outside, 0o600)
 
         # What the next run may delete: only the folder of a merged task that is no longer a checkout of anything.
         left140.mkdir(exist_ok=True)
         (left140 / "old.txt").write_text("x", encoding="utf-8")
+        (left140 / ".git").write_text("not what git writes\n", encoding="utf-8")
+        g.gate("next")
+        check((left140 / "old.txt").exists(), "a folder whose .git cannot be read as git writes it is left alone")
         (left140 / ".git").write_text(f"gitdir: {(g.repo / '.git/worktrees/140-sat-in').as_posix()}\n", encoding="utf-8")
         out = g.gate("next", cwd=left140)
         check(out.get("action") == "idle" and (left140 / "old.txt").exists(),
@@ -426,7 +446,7 @@ def main():
         (left140 / ".git").unlink()  # as when git is part way through removing it
         g.gate("next")
         check((left140 / "AGENTS.md").exists(), "and not when its .git file is gone but git still lists it")
-        shutil.rmtree(left140, onerror=_force)
+        shutil.rmtree(left140, ignore_errors=True)
         g.git(["worktree", "prune"], gate=True); g.git(["branch", "-D", "side-140"], gate=True)
         # A second clone of the game beside this one has the same worktrees folder and has not merged the task yet.
         clone = root / "second-clone"
@@ -453,7 +473,11 @@ def main():
 
         # A failed task's folder that could not be deleted is still there when the task starts again.
         g.gate("queue", g.brief("155-again.md"))
+        left150 = worktrees / "150-from-inside"
+        left150.mkdir(exist_ok=True)
+        (left150 / "old.txt").write_text("x", encoding="utf-8")
         first = Path(g.gate("start", "155-again")["worktree"])
+        check(not left150.exists(), "`start` deletes what a merged task left behind too, and so does every command that takes a turn")
         g.gate("fail", "--reason", "Only here so that it can be started again.")
         g.gate("retry", "155-again")
         first.mkdir(exist_ok=True)
