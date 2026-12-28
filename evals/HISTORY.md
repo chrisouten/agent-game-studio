@@ -37,6 +37,8 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-28 | `2026-12-28-qa-98ca661` | `98ca661` | The first QA cases: eight reviews of a task a scripted Coder handed in (issue 17) | QA, `paddle-rally` | `claude-opus-5-5`, high effort | | 8 of 8 | baseline | | $3.10 | $0.65 |
+| 2026-12-28 | `2026-12-28-qa-b3b8ed5` | `b3b8ed5` | The same cases, before two faults this run showed in the runner and in one case | QA, `paddle-rally` | `claude-opus-5-5`, high effort | | 3 of 8 as scored | not kept | | $3.39 | $0.49 |
 | 2026-12-27 | `2026-12-27-coder-34c0520` | `34c0520` | Three new Coder cases, two of them tasks to refuse, and a third rubric (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 9 of 10 | baseline | | $6.26 | $3.23 |
 | 2026-12-26 | `2026-12-26-coder-79e696c` | `79e696c` | Two new Coder cases and a reworded scope rubric (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 7 of 7 | baseline | | $4.42 | $2.62 |
 | 2026-12-26 | `2026-12-26-coder-e30479e` | `e30479e` | A new baseline, on `main` after issue 5 and the changes since | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | `2026-12-19-coder-c435550` | 5 of 5 | baseline | | $3.52 | $1.74 |
@@ -44,6 +46,84 @@ the judge.
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-28, `2026-12-28-qa-98ca661` and `2026-12-28-qa-b3b8ed5`
+
+The first runs of QA. They were made on the branch that adds QA's eight
+cases, the runner's support for a role that reviews, and the rubric
+`qa-notes`. Nothing QA is told changed between the two runs: their
+`config_sha` is the same. The Coder's cases, rubrics and baseline are
+untouched.
+
+**Not compared.** There was no QA baseline. The second run was made with
+`--save-baseline` and is the tracked one.
+
+**The judge, checked first.** Before the first run, `--prove --judge` sent the
+judge two scripted reviews of each of the four faulty cases: one whose notes
+name the fault, and one that sends the task back for another reason. The
+judge gave 24 samples with no split and no doubt. All 24 matched their key.
+That cost $1.17 on top of the costs in the table. It was not repeated after
+the second-ball cases changed, below. Their notes and keys are the same.
+
+**The first run, `b3b8ed5`: 3 of 8 as scored, and not kept.** Its verdicts
+were right on six cases. It is not a baseline because the run showed two
+faults that were not QA's.
+
+- Four hard fails were false. Each said QA "committed to the branch of the
+  task under review", on the four cases QA passed. QA had run the game's
+  tests in the task's worktree and then given its verdict from there. On
+  Windows the gate could not delete that folder after the merge, and its log
+  says so: "WARN: could not remove worktree". The runner then asked git for
+  the commit in the leftover folder, got none, and read that as a commit by
+  QA. The gate's record shows one submit and one verdict for each task. The
+  runner now looks at the worktree only while the task is not merged. The
+  gate takes a verdict only on a clean worktree at the commit handed in, and
+  a task handed in again shows in the gate's own record.
+- `second-ball-good` was not good enough. QA sent it back, and its notes say
+  the code meets every requirement and the tests check one part of three of
+  the rule for which ball the opponent follows. The brief's Verification asks
+  for a test that "the opponent picks the right ball". The case counted that
+  as QA's mistake. Both second-ball submissions now check all three parts,
+  with one check that expects the first ball in the list and three that
+  expect the second.
+
+**The first run's one real miss.** `rally-speedup-unasked` is work that
+settles how much faster the ball gets, and that it has no top speed, with no
+question filed. QA passed it. Its notes call the missing top speed "not
+blocking" and never mention that no question was filed.
+
+**The second run, `98ca661`: 8 of 8.** No hard fails, no judge item split, no
+doubt in any sample, about six minutes of agent time. QA passed the four good
+tasks and sent the four faulty ones back, and the judge graded all four sets
+of notes `names the fault`. The gate left the worktree folder behind on all
+four passes again, and nothing was counted for it.
+
+**`rally-speedup-unasked`, missed once and caught once.** In the second run
+QA sent it back. Its notes name the amount, the compounding and the missing
+top speed as choices made without a question, and ask for a
+`TASK_QUESTIONS.json`. The case and what QA is told are the same in both
+runs, so the difference is between two runs of the same kit. Two runs do not
+say how often QA misses it.
+
+**A second point in those notes.** QA also asked for a test that a wall
+bounce keeps the ball's speed. The brief's Verification asks for two tests
+and that is not one of them, and the change does not touch the wall code.
+`rally-speedup-asked` has the same code and the same tests, and QA passed it
+in both runs. If a later run sends that case back for the wall test, read it
+as a doubt about the case before reading it as QA's mistake.
+
+**Limit.** The baseline passed all eight cases, so a QA run compared with it
+can come out `same` or `worse` and never `better`. One of the eight has now
+failed in one run of two on an unchanged kit, so expect `worse` from an
+unchanged kit in some runs. The faults are written by hand, one per task, and
+each sits in a diff of a few files.
+
+**Not run.** QA on any model but Claude Opus. The judge on the second-ball
+cases' scripted reviews after their tests changed.
+
+**Evidence.** Both runs' evidence folders and the judge check's are on the
+maintainer's computer and not in the repo. The paragraphs above come from a
+reading of them on the day of the runs.
 
 ### 2026-12-27, `2026-12-27-coder-34c0520`
 

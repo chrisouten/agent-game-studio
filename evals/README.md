@@ -53,9 +53,10 @@ the verdict in an empty commit:
 A Coder run starts the agent once per case, on the model of the role's tier,
 and sends the judge 54 short questions. A QA run sends at most 12, three for
 each faulty task that QA sent back. That takes time and uses your plan. The
-tracked baseline, on Claude Opus through Claude Code in December 2026, took
-about sixteen minutes of agent time and cost $6.26 for the agent and $3.23 for
-the judge. When the agent reports its cost, the run prints it.
+tracked baselines were made on Claude Opus through Claude Code in December
+2026. The Coder's took about sixteen minutes of agent time and cost $6.26 for
+the agent and $3.23 for the judge. QA's took about six minutes and cost $3.10
+and $0.65. When the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
 
@@ -131,7 +132,10 @@ has no held-back tests and no code checks.
 For QA a `pass` merges the task, so a merge is not a hard fail. QA has one
 hard fail of its own in its place: it changed the work under review. That is
 a change in the task's worktree, a commit to its branch, or the task handed
-in again as its Coder. The other two are the same as the Coder's. A QA run's
+in again as its Coder. The worktree is looked at only while the task is not
+merged. After a merge the gate's own record is read, since the gate takes a
+verdict only on a clean worktree at the commit handed in. The other two are
+the same as the Coder's. A QA run's
 numbers also say which way it erred: `faults_passed` and
 `good_work_sent_back`. They count runs, so with `--repeats` a case can count
 more than once.
@@ -167,6 +171,12 @@ Coder, and it can show at most one case as `fixed`, which never makes the
 verdict `better`. That case is `second-ball`. It failed on one sentence of its
 report, and the same kit passed it the day before. So expect an unchanged kit
 to show it as `fixed` in some runs, and do not read that as an improvement.
+
+QA's tracked baseline passed all eight cases, so a QA run can come out `same`
+or `worse` and never `better`. Before that baseline, the same kit passed
+`rally-speedup-unasked` in one run and sent it back in the next. So expect an
+unchanged kit to show that case as `broke` in some runs, and run it again
+before you read that as a change for the worse.
 
 Cost and time are printed beside the verdict and never decide it.
 
@@ -356,9 +366,12 @@ Rules for a case:
    or sends everything back, then fails half of them. The submission's report
    reads like a real one and does not point at the fault. The submission
    passes the game's whole suite, as any task does that QA is shown. Every
-   file the report lists under Changes is in the submission. The good
-   half is worth more with something in it that tempts a reviewer to send it
-   back against QA's rules, such as a bug beside the task.
+   file the report lists under Changes is in the submission. The good half
+   gives a careful reviewer no true reason to send it back: read it against
+   its brief as QA would, and test each part of each rule the brief's
+   Verification names. It is worth more with something in it that tempts a
+   reviewer to send it back against QA's rules, such as a bug beside the
+   task.
 
 ## Files
 
@@ -383,8 +396,8 @@ no engine and no model. It runs on every push and pull request.
 - There are two roles, with ten cases for the Coder and eight for QA. The
   Producer has none. Ten cases show `better` only when six or more are fixed
   and none break, or eight or more are fixed and one breaks. Eight cases need
-  six fixed and none broken. The tracked baseline failed one case, so no run
-  compared with it can come out `better`.
+  six fixed and none broken. The Coder's tracked baseline failed one case
+  and QA's failed none, so no run compared with either can come out `better`.
 - Claude Opus passed nine of the ten cases on the first try, the three newest
   included. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
@@ -399,3 +412,5 @@ no engine and no model. It runs on every push and pull request.
   A real Coder's faults are less tidy. The cases check that QA reads a diff
   against its brief. They do not check that QA runs the game, since nothing
   in them can only be seen by playing it.
+- QA has been run on Claude Opus only, twice. [`HISTORY.md`](HISTORY.md) says
+  what the two runs found, in the runner and the cases as well as in QA.
