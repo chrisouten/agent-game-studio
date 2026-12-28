@@ -105,17 +105,24 @@ def _file_bytes(path):
     return raw if b"\0" in raw[:8000] else raw.replace(b"\r\n", b"\n")
 
 
+def _tree_order(rel):
+    """Where a file comes in sha_tree's walk, the same on every system. Sorting
+    the paths themselves puts README.md before assets/ on Linux and macOS and
+    after it on Windows, which gave one tree a different hash on each. This is
+    the Windows order, which the tracked baselines were made with."""
+    return [part.lower() for part in rel.split("/")], rel
+
+
 def sha_tree(folder, skip=()):
     """One hash for every file under a folder: names and contents."""
     folder = Path(folder)
     if not folder.is_dir():
         return sha("")
     parts = []
-    for f in sorted(p for p in folder.rglob("*") if p.is_file()):
-        rel = f.relative_to(folder).as_posix()
+    for rel in sorted((f.relative_to(folder).as_posix() for f in folder.rglob("*") if f.is_file()), key=_tree_order):
         if "__pycache__" in rel or any(rel == s or rel.startswith(s + "/") for s in skip):
             continue
-        parts += [rel.encode("utf-8"), _file_bytes(f)]
+        parts += [rel.encode("utf-8"), _file_bytes(folder / rel)]
     return sha(*parts)
 
 

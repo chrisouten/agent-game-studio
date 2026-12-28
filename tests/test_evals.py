@@ -132,6 +132,15 @@ def unit_checks():
     import scoring
     check(scoring.mcnemar_p(0, 0) == 1.0 and scoring.mcnemar_p(5, 0) > 0.05 > scoring.mcnemar_p(6, 0),
           "six cases moving one way is a change; five is not")
+    # Sorting the paths themselves is not the same on Windows as on Linux and macOS, so a baseline made on
+    # one never matched on the others. The value is fixed here so each system is held to the same one.
+    with tempfile.TemporaryDirectory() as d:
+        for rel, body in (("README.md", b"r\n"), ("assets/b.txt", b"b\n"), ("Zed/a.txt", b"z\n"),
+                          ("apple.txt", b"a\r\n"), ("B.txt", b"B\n")):
+            (Path(d) / rel).parent.mkdir(parents=True, exist_ok=True)
+            (Path(d) / rel).write_bytes(body)
+        got = evallib.sha_tree(d)
+    check(got == "945e26b7aca5aec9", f"a folder of files in mixed case has one hash on every system: {got}")
     check(abs(scoring.mcnemar_p(8, 2) - 0.109375) < 1e-9, "the exact McNemar value for 8 against 2")
     history_file = KIT / "evals" / "HISTORY.md"
     check(history_file.is_file(), "evals/HISTORY.md exists")
