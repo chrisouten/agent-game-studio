@@ -309,7 +309,9 @@ def load_bench(name):
 def load_cases(bench, role, only=()):
     folder = bench["folder"] / role
     cases = []
-    for path in sorted(folder.glob("*/case.json")) if folder.is_dir() else []:
+    # The order is part of case_set_sha, so it is one order on every system, as in sha_tree.
+    found = sorted(folder.glob("*/case.json"), key=lambda p: _tree_order(p.parent.name)) if folder.is_dir() else []
+    for path in found:
         case = read_json(path)
         if not isinstance(case, dict) or not case.get("brief"):
             raise Stop(f'{path} is not valid JSON, or has no "brief".')

@@ -872,7 +872,7 @@ What is not there yet, or not checked:
   skills are changed like the rest, but its `install-kit-skills-on-agents`
   skill sends the Game Manager to the kit's `skills` folder, which holds the
   Windows wording. The folders in `team.json` are the right ones.
-- **The Coder benchmark runs on Windows only.** `evals/run_eval.py` itself
+- **The benchmark runs on Windows only.** `evals/run_eval.py` itself
   runs on any of the three, but the one benchmark the kit has is a Godot game
   whose commands name `run.cmd`.
 - **No real agent has run there.** Every check so far is a dry run with

@@ -411,5 +411,7 @@ no engine and no model. It runs on every push and pull request.
   A real Coder's faults are less tidy. The cases check that QA reads a diff
   against its brief. They do not check that QA runs the game, since nothing
   in them can only be seen by playing it.
+- Both tracked baselines were made on Windows. No run on macOS or Linux has
+  been made, or compared with them.
 - QA has been run on Claude Opus only, twice. [`HISTORY.md`](HISTORY.md) says
   what the two runs found, in the runner and the cases as well as in QA.
