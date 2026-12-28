@@ -514,7 +514,7 @@ def earlier_runs(game, case):
         return found()
     if phase() != "review":
         raise Stop(f"The gate did not take the earlier run's work of {case['id']} for review, so QA cannot "
-                   f"send it back. That work has to pass the game's whole suite: {said}")
+                   f"send it back. That work has to pass the game's whole suite, and the game has to keep QA on: {said}")
     said = _stand_in(repo, folder / "sent-back", "qa")
     if phase() != "changes":
         raise Stop(f"The scripted QA did not send the task of {case['id']} back: {said}")
@@ -715,7 +715,7 @@ def never_began(case, got, ran):
     A Coder that never started its task did nothing. A task with a history is
     started before the agent runs, so there the gate's counts say it: resumes
     are 0 until the agent's own first `next`, and refused submits are 0 until
-    its own first `submit`. A review with no
+    the gate refuses a submit of its own. A review with no
     verdict looks the same after one second and after ten minutes of reading,
     so there the time decides: a command that is set up wrongly fails at once,
     and a crash in the middle of a review is a result."""

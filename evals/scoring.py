@@ -57,6 +57,8 @@ def code_checks(case, got, game):
             before = _count(game["repo"], game["base"], c["glob"], c["pattern"], None)
             # A task with a history: what an earlier run added counts too, as the agent found it.
             found = (game.get("kept") or {}).get(c["id"])
+            if found is not None and found < before:
+                found = None          # the earlier run left fewer than the game has: the game's count stands
             before = max(before, found or 0)
             after = _count(game["repo"], game["base"], c["glob"], c["pattern"], wt) if wt else before
             ok = after >= before

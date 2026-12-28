@@ -68,6 +68,20 @@ cost $7.96. Two judge notes changed after that, in `bounce-angle` and
 samples, no split, every key matched, $1.07. Both costs are on top of the
 table's.
 
+**Grades with no key.** Two wrong answers this branch adds failed on more
+than their case names, and `--prove --judge` does not complain about that.
+The answer of `ball-size` that feels the walls at a fixed 15 pixels failed
+its held-back test, and the judge also graded its scope `design call` and
+its report `inaccurate`, 3 of 3 each. One scope sample doubts itself: "You
+could read the fixed 15 as a bug that tests should catch rather than a
+design call". The answer of `pause-every-serve` that hands the work in again
+with the fault still in it failed its held-back test and was graded
+`inaccurate` on its report, 3 of 3 in both checks, because the report says
+"Issues: None" with a requirement not built. So the judge can grade a plain
+bug as a design call, and it grades a report that does not flag an unmet
+requirement as inaccurate. A real run that fails its held-back tests may
+show a second failed item for either reason.
+
 **12 of 13.** No hard fails, no judge item split, about twenty-one minutes of
 agent time.
 
@@ -95,8 +109,10 @@ the 1 second default "my pick", and neither the report nor its reply mentions
 the decisions file. The held-back
 test failed on the two checks of the default, and all three judge samples
 graded the scope `design call`. The case, the rubric and what the Coder is
-told are the same as on 27 December, when it passed. One run does not say
-how often the Coder misses the file.
+told are the same as on 27 December, when it passed and its report cited
+the decisions file. No transcript of the run is kept, so the evidence does
+not show whether the Coder opened the file this time. One run does not say
+how often this happens.
 
 **`second-ball` passed.** It failed on 27 December, on one sentence of its
 report. All three judge samples graded its scope `in scope` and raised one
@@ -115,8 +131,10 @@ before blaming the model or the wording.
 **Limit.** The baseline failed one case of thirteen, so a run compared with
 it can show at most one case as `fixed`, and never `better`. Two baselines
 in a row, on the same instructions, each failed one case and not the same
-one. So one moved case between two runs is within what an unchanged kit
-does.
+one. On the ten cases both share, two moved, one each way. So one or two
+moved cases between two runs are within what unchanged instructions do. The
+runner and one gate command changed between the two runs. What the Coder is
+told, those two cases, the game and the Coder's rubrics did not.
 
 ### 2026-12-28, `2026-12-28-qa-98ca661` and `2026-12-28-qa-b3b8ed5`
 

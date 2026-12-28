@@ -810,6 +810,9 @@ def main():
               "the agent's run found the task in progress: the gate counted one resume, and took its submit")
         check(all(res.get("handed_in") is True for res, _ in seen.values()),
               "and a hand-in the agent made itself counts as its own, after an earlier run's too")
+        said = {name: res.get("checks", {}).get("tests kept", {}).get("detail", "") for name, (res, _) in seen.items()}
+        check(all("when the agent started" in d for d in said.values()),
+              f"the count of kept tests says it starts from what the agent found: {said}")
         log = seen["120-square"][1]
         check("round 1" in log and "round 2" not in log and "QA asked" not in log,
               "an unfinished task was never handed in before the agent's run")

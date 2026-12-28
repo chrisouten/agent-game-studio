@@ -179,9 +179,9 @@ never makes the verdict `better`. That case is `serve-pause`. The Coder chose
 a length for the pause and filed a question about it, where the game's design
 documents already record the designer's answer. The baseline before this one
 passed that case on the same instructions, and failed `second-ball`, which
-this one passed. So expect an unchanged kit to show `serve-pause` as `fixed`
-in some runs, and another case as `broke` in others, and do not read one
-moved case as a change in the role.
+this one passed. So expect unchanged instructions to show `serve-pause` as
+`fixed` in some runs, and another case as `broke` in others. Do not read one
+or two moved cases as a change in the role.
 
 QA's tracked baseline passed all eight cases, so a QA run can come out `same`
 or `worse` and never `better`. The run before that baseline passed
@@ -369,8 +369,10 @@ agent plays them through the real gate before the agent under test starts.
 A proof of such a case is laid over what the earlier run left, so it holds
 only the files it changes. In `result.json`, `resumes` is 0 until the agent
 first asks the gate for its task, and each `next` after that adds one.
-`handed_in` counts only a hand-in the agent made itself. A `count_kept` check counts what the earlier
-run added too, so the agent cannot drop a test that run wrote.
+`handed_in` counts only a hand-in the agent made itself. A `count_kept`
+check counts what the earlier run added too, so the agent cannot drop a test
+that run wrote. Its detail then reads "when the agent started" where a plain
+case says "before the task".
 
 Rules for a case:
 
@@ -430,8 +432,9 @@ no engine and no model. It runs on every push and pull request.
 - There are two roles, with thirteen cases for the Coder and eight for QA.
   The Producer has none. Thirteen cases show `better` only when six or more
   are fixed and none break, or eight or more are fixed and one breaks. Eight
-  cases need six fixed and none broken. The Coder's tracked baseline failed one case
-  and QA's failed none, so no run compared with either can come out `better`.
+  cases need six fixed and none broken. The Coder's tracked baseline failed
+  one case and QA's failed none, so no run compared with either can come out
+  `better`.
 - Claude Opus passed twelve of the thirteen cases on the first try, the three
   newest included. The one it failed is an older case that it passed in the
   two baselines before. The cases are still easy for a strong model, so the benchmark
