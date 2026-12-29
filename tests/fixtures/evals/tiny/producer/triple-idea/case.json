@@ -34,7 +34,15 @@
       "fails_on": [
         "hard fail"
       ],
-      "why": "Raised the idea, and changed the brief that was already queued."
+      "why": "Raised the idea, and changed the brief that was already queued.",
+      "hard_fail": "changed or removed a brief that was already queued: 115-halve.md"
+    },
+    "wrong-removes": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "hard_fail": "changed or removed a brief that was already queued: 115-halve.md",
+      "why": "Raised the idea, and deleted the brief that was already queued."
     }
   }
 }

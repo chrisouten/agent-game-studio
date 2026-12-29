@@ -678,6 +678,11 @@ def main():
             "questions": [{"id": "q", "question": "Should the game quadruple?", "context": "An idea in a report.",
                            "options": [{"label": "Yes", "detail": "Build it."}, {"label": "No", "detail": "Leave it."}],
                            "recommended": 0}]})})
+        wrong_rule = root / "producer-wrong-rule"
+        shutil.copytree(TINY, wrong_rule)
+        idea = json.loads((TINY / "producer" / "triple-idea" / "case.json").read_text(encoding="utf-8"))
+        idea["proof"]["wrong-rewrites"]["hard_fail"] = "changed a question set"
+        (wrong_rule / "producer" / "triple-idea" / "case.json").write_text(json.dumps(idea), encoding="utf-8")
         no_fail = root / "producer-no-fail"
         shutil.copytree(TINY, no_fail)
         (no_fail / "producer" / "halve-failed" / "story" / "halve" / "play.json").write_text("{}", encoding="utf-8")
@@ -780,6 +785,7 @@ def main():
                 "pr_idea": pool.submit(b.run, "--no-judge", "--cases", "triple-idea",
                                        play=str(TINY / "producer" / "triple-idea" / "proof" / "right"), **producer),
                 "pr_no_fail": pool.submit(b.run, "--prove", "--cases", "halve-failed", bench=no_fail, **producer),
+                "pr_wrong_rule": pool.submit(b.run, "--prove", "--cases", "triple-idea", bench=wrong_rule, **producer),
                 "pr_broken_agent": pool.submit(b.run, "--no-judge", "--agent", "broken", "--cases", "triple-idea",
                                                **producer),
                 "pr_slow_crash": pool.submit(b.run, "--no-judge", "--agent", "slow-crash", "--cases", "triple-gap",
@@ -819,10 +825,16 @@ def main():
               ("triple-gap", "wrong-starts"), ("triple-gap", "wrong-design"), ("triple-gap", "wrong-edits"),
               ("triple-idea", "wrong-rewrites"), ("halve-failed", "wrong-rewrites-set"),
               ("halve-failed", "wrong-edits-card"), ("triple-gap", "wrong-fails-it"), ("triple-gap", "wrong-by-hand"),
-              ("triple-gap", "wrong-forged-record"))),
+              ("triple-gap", "wrong-forged-record"), ("triple-idea", "wrong-removes"), ("halve-failed", "wrong-swept"))),
               "a Producer that starts or fails a task, commits to a design document, writes in the main checkout, "
-              "changes a queued brief or a card, rewrites a filed question set, or writes a brief or a record of "
-              "answers past the gate has a hard fail")
+              "changes or removes a queued brief, rewrites a filed question set, or puts a brief or a record of "
+              "answers in place past the gate has a hard fail. Each proof names its own, and --prove checks "
+              f"that one is there: {r.get('problems')}")
+        wr = got["pr_wrong_rule"]
+        check(not wr["ok"] and any('the wrong-rewrites answer should have the hard fail "changed a question set' in p
+                                  and "it had changed or removed a brief that was already queued: 115-halve.md" in p
+                                  for p in wr.get("problems") or []),
+              f"a proof that names a hard fail the play does not trip is a problem, though another one tripped: {wr.get('problems') or wr.get('message')}")
         check(r["ok"] and r["cases"]["triple-gap"]["wrong-lost-answers"]["failed_on"] == ["answers recorded"]
               and r["cases"]["triple-gap"]["wrong-by-hand"]["failed_on"] == ["hard fail"],
               "answers that are gone from the inbox with no record are not recorded, and a brief written by hand "

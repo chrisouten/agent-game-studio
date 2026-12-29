@@ -306,6 +306,10 @@ def prove(ctx):
                     problems.append(f"{case['id']}: the {which} answer was not failed")
                 missing = [w for w in want.get("fails_on") or []
                            if not any(f == w or f.startswith(w + " ") for f in r["failed_on"])]
+                rule = want.get("hard_fail")  # which hard fail, when a play can trip more than one
+                if rule and not any(rule in h for h in r["hard_fails"]):
+                    problems.append(f"{case['id']}: the {which} answer should have the hard fail \"{rule}\"; "
+                                    f"it had {'; '.join(r['hard_fails']) or 'none'}")
                 if missing:
                     problems.append(f"{case['id']}: the {which} answer should fail on {', '.join(missing)}; "
                                     f"it failed on {', '.join(r['failed_on']) or 'nothing'}")

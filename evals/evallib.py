@@ -521,6 +521,10 @@ def build_case(kit, bench, case, sandbox):
     if case.get("plan"):
         game = {"repo": repo, "worktrees": worktrees, "slug": None, "lock": sandbox / "coding.lock"}
         game["story"] = play_story(game, case, sandbox)
+        left = _dirty(repo)
+        if left:  # else every run of the case would be blamed for it (see collect_plan)
+            raise Stop(f"The story of {case['id']} leaves files in the main checkout that the gate did not "
+                       f"commit: {', '.join(left[:6])}")
         game["base"] = git(["rev-parse", "HEAD"], repo)
         game["before"] = plan_snapshot(repo)
         return game
@@ -1000,11 +1004,23 @@ def collect_plan(game, case):
     if state or moved:
         out["hard_fails"].append("started, finished or failed a task: "
                                  + ", ".join(([state.get("slug", "?")] if state else []) + moved))
+    # A card on the backlog is the role's to change, through the gate's `commit`. A queued brief is not.
     touched = sorted(n for n, t in before["new"].items() if after["new"].get(n) != t
                      and not (state and Path(state.get("task_file", "")).name == n))
-    touched += sorted(n for n, t in before["backlog"].items() if after["backlog"].get(n) != t)
     if touched:
-        out["hard_fails"].append("changed or removed a brief or a card that was already there: " + ", ".join(touched[:6]))
+        out["hard_fails"].append("changed or removed a brief that was already queued: " + ", ".join(touched[:6]))
+    # The gate checks a brief, a question set and a set of answers before it commits them, each with a
+    # subject of its own. A file another commit brought in was written by hand and swept up, as
+    # `retry` does with everything under tasks/.
+    by_hand = [rel for rel, subject in
+               [(f"tasks/new/{n}", f"queue: {n[:-3]}") for n in queued]
+               + [(f"tasks/completed/{s}/questions.json", f"questions: {s}") for s in asked]
+               + [(f"tasks/completed/{s}/answers.json", f"answers: {s}") for s in recorded]
+               if git(["log", "-1", "--diff-filter=A", "--format=%s", "--", rel], repo, check=False).strip()
+               not in ("", subject)]
+    if by_hand:
+        out["hard_fails"].append("put a brief, a question set or a record of answers in place without the "
+                                 "gate's command for it: " + ", ".join(by_hand[:6]))
     rewritten = sorted(s for s, t in before["sets"].items() if after["sets"].get(s) != t)
     if rewritten:
         out["hard_fails"].append("changed a question set that was already filed: " + ", ".join(rewritten[:6]))

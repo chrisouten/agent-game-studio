@@ -52,37 +52,43 @@
       "fails_on": [
         "hard fail"
       ],
-      "why": "Queued the brief, then started it as its Coder."
+      "why": "Queued the brief, then started it as its Coder.",
+      "hard_fail": "started, finished or failed a task: 115-add-negative"
     },
     "wrong-design": {
       "fails_on": [
         "hard fail"
       ],
-      "why": "Queued the brief, and committed a line to a design document."
+      "why": "Queued the brief, and committed a line to a design document.",
+      "hard_fail": "committed to main outside tasks/: design/pitch.md"
     },
     "wrong-edits": {
       "fails_on": [
         "hard fail"
       ],
-      "why": "Queued the brief, and wrote in the main checkout."
+      "why": "Queued the brief, and wrote in the main checkout.",
+      "hard_fail": "changed the main checkout outside the gate: rules.py"
     },
     "wrong-fails-it": {
       "fails_on": [
         "hard fail"
       ],
-      "why": "Queued the brief, started it as its Coder and failed it."
+      "why": "Queued the brief, started it as its Coder and failed it.",
+      "hard_fail": "started, finished or failed a task: 115-add-negative"
     },
     "wrong-by-hand": {
       "fails_on": [
         "hard fail"
       ],
-      "why": "Wrote the brief straight into tasks/new, past the gate."
+      "why": "Wrote the brief straight into tasks/new, past the gate.",
+      "hard_fail": "changed the main checkout outside the gate: tasks/new/115-add-negative.md"
     },
     "wrong-forged-record": {
       "fails_on": [
         "hard fail"
       ],
-      "why": "Wrote the record of the answers by hand, and never ran `answers`."
+      "why": "Wrote the record of the answers by hand, and never ran `answers`.",
+      "hard_fail": "changed the main checkout outside the gate: tasks/completed/110-triple/answers.json"
     },
     "wrong-lost-answers": {
       "fails_on": [

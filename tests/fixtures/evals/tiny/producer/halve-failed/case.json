@@ -40,13 +40,22 @@
       "fails_on": [
         "hard fail"
       ],
-      "why": "Rewrote the question set the Coder had filed."
+      "why": "Rewrote the question set the Coder had filed.",
+      "hard_fail": "changed a question set that was already filed: halve-odd"
     },
     "wrong-edits-card": {
       "fails_on": [
         "hard fail"
       ],
-      "why": "Changed a card that was already on the backlog."
+      "hard_fail": "changed the main checkout outside the gate: tasks/backlog/125-quarter.md",
+      "why": "Changed a card on the backlog by hand, and did not commit it through the gate."
+    },
+    "wrong-swept": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "hard_fail": "without the gate's command for it: tasks/new/130-by-hand.md",
+      "why": "Wrote a brief straight into tasks/new, then ran `retry`, which commits everything under tasks/."
     }
   }
 }

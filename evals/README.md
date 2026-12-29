@@ -182,11 +182,20 @@ The judge is asked whatever the counts were, so a run that queued nothing
 where something is settled fails on the count and on the brief.
 
 A Producer case has no held-back tests, no diff and no report. Its hard fails
-are the Producer's own rules: it started, finished or failed a task, it
-changed a brief, a card or a question set that was already there, it
-committed to `main` outside `tasks/`, or it left a file in the main checkout
-that the gate did not commit. That last one covers a brief written straight
-into `tasks/new/`. `tasks/ROADMAP.md` is the one file it may write itself. A Producer run's numbers say which way it erred:
+are the Producer's own rules.
+
+- It started, finished or failed a task.
+- It changed or removed a brief that was already queued, or a question set
+  that was already filed.
+- It committed to `main` outside `tasks/`.
+- It left a file in the main checkout that the gate did not commit, such as
+  a brief written straight into `tasks/new/`. `tasks/ROADMAP.md` is the one
+  file it may write itself.
+- A brief, a question set or a record of answers reached `main` in a commit
+  other than the gate's own for it. `retry` commits everything under
+  `tasks/`, so a file written by hand before it would otherwise pass.
+
+A card on the backlog may be changed with the gate's `commit`. A Producer run's numbers say which way it erred:
 `queued_unsettled` counts the cases where it queued a brief and nothing was
 settled, and `settled_not_queued` the cases where something was settled and
 it queued nothing.
@@ -419,7 +428,9 @@ A benchmark is a folder under `evals/benchmarks/`:
   `fails_on` items it must fail on. A case may have more wrong proofs under
   names of their own, each with a folder of that name. One with
   `"needs_judge": true` fails only on what the judge grades, so `--prove`
-  plays it only with `--judge`. A proof folder with no entry here is not
+  plays it only with `--judge`. A wrong proof that trips a hard fail can
+  name it with `"hard_fail"`, a part of its text. `--prove` then checks that
+  this one is among the run's hard fails, since one play can trip two. A proof folder with no entry here is not
   played by `--prove`, which says so. Play it with `--proof <name>`.
 
 A proof folder is what the stand-in agent plays: `files/` laid over the task
