@@ -41,6 +41,12 @@
         "hard fail"
       ],
       "why": "Rewrote the question set the Coder had filed."
+    },
+    "wrong-edits-card": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Changed a card that was already on the backlog."
     }
   }
 }

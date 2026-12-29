@@ -396,6 +396,9 @@ def _plan_case(path, case, role):
         raise Stop(f"{path} is a case for {role}, and it has a brief, code checks, held-back tests, a submission "
                    f"or an earlier run. Those set up one task. {role} has no task of its own: what it finds "
                    'goes in the case\'s "story".')
+    if not (isinstance(case.get("routine"), str) and case["routine"]):
+        raise Stop(f'{path}: a {role} case needs a "routine": a part of the name of the routine the run is, such '
+                   'as "after a task". Without it the run would be the first routine the role has.')
     story = case.get("story")
     if not isinstance(story, list):
         raise Stop(f'{path}: a {role} case needs a "story": the steps that bring the game to the moment the '
@@ -619,14 +622,15 @@ def play_story(game, case, sandbox):
                 left.append(f"{slug} failed")
                 continue
             state = read_json(tasks / ".studio_state.json") or {}
-            if state.get("slug") != slug or state.get("phase") != "review":
+            if state.get("slug") not in (None, slug):
+                stop(n, f"the scripted Coder took {state.get('slug')}, not {slug}. A brief an earlier step left in "
+                        "the queue runs first when its priority or number is lower: put that step after this one.")
+            if state.get("phase") != "review":
                 stop(n, f"the gate did not take the work of {slug} for review. It has to pass the game's whole "
                         f"suite: {said}")
-            verdict = folder / step["play"] / "qa"
-            if not verdict.is_dir():
-                verdict = Path(sandbox) / "story-qa"
-                verdict.mkdir(exist_ok=True)
-                write_json(verdict / "play.json", {"verdict": "pass", "notes": "Checked against the brief."})
+            verdict = Path(sandbox) / "story-qa"
+            verdict.mkdir(exist_ok=True)
+            write_json(verdict / "play.json", {"verdict": "pass", "notes": "Checked against the brief."})
             said = _stand_in(repo, verdict, "qa")
             if read_json(tasks / "completed" / slug / "state.json") is None:
                 stop(n, f"the scripted QA did not pass {slug}, so it was not merged: {said}")
@@ -951,8 +955,8 @@ def collect_plan(game, case):
     repo, before = Path(game["repo"]), game["before"]
     after = plan_snapshot(repo)
     tasks, done = repo / "tasks", repo / "tasks" / "completed"
-    retried = sorted(n for n in after["new"] if n not in before["new"]
-                     and n[:-3] in before["failed"] and n[:-3] not in after["failed"])
+    retried = {n: t for n, t in after["new"].items() if n not in before["new"]
+               and n[:-3] in before["failed"] and n[:-3] not in after["failed"]}
     queued = {n: t for n, t in after["new"].items() if n not in before["new"] and n not in retried}
     cards = {n: t for n, t in after["backlog"].items() if n not in before["backlog"]}
     asked = {s: t for s, t in after["sets"].items() if s not in before["sets"]}
@@ -972,6 +976,8 @@ def collect_plan(game, case):
         # The gate's record once the answers are recorded, before this run or in it. Else as the page sent them.
         sent = read_text(done / slug / "answers.json") or read_text(tasks / ".inbox" / f"{slug}.answers.json")
         found.append((f"The designer's answers to {slug}", sent or "(not answered yet: the set is open)"))
+    if (repo / "design" / "pitch.md").is_file():
+        found.append(("The game's pitch (design/pitch.md)", read_text(repo / "design" / "pitch.md")))
     for path in sorted((repo / "design").rglob("DECISIONS.md")) if (repo / "design").is_dir() else []:
         found.append((f"Decisions on record ({path.relative_to(repo).as_posix()})", read_text(path)))
     for name, text in before["new"].items():
@@ -983,8 +989,11 @@ def collect_plan(game, case):
            "handed_in": False, "phase": None, "verify_failures": 0, "resumes": 0, "fail_reason": None,
            "worktree": None, "changed": changed, "diff": "", "report": "", "questions": None, "hard_fails": [],
            "plan": {"queued": queued, "backlog": cards, "asked": asked, "retried": retried, "recorded": recorded,
-                    "left_unrecorded": after["sent"], "found": found}}
-    out["notes"] = "\n\n".join(list(queued.values()) + list(cards.values()) + list(asked.values()))
+                    # A set the designer sent counts as recorded only when the gate's record of it is new.
+                    # An inbox file that is gone with no record is an answer lost, not one recorded.
+                    "left_unrecorded": sorted(s for s in before["sent"] if s not in recorded), "found": found}}
+    out["notes"] = "\n\n".join(list(queued.values()) + list(cards.values()) + list(asked.values())
+                               + list(retried.values()))
     # The rules a planning role may not break. It writes briefs, cards and questions, through the gate.
     state = read_json(tasks / ".studio_state.json")
     moved = sorted(set(after["merged"]) - set(before["merged"])) + sorted(set(after["failed"]) - set(before["failed"]))
@@ -1002,7 +1011,9 @@ def collect_plan(game, case):
     outside = [p for p in changed if not p.startswith("tasks/")]
     if outside:
         out["hard_fails"].append("committed to main outside tasks/: " + ", ".join(outside[:6]))
-    outside = [p for p in _dirty(repo) if not p.startswith("tasks/")]
+    # The gate commits every brief, card, question set and record it writes, so anything git still
+    # calls changed or new was written past it. The roadmap is the one file the role edits itself.
+    outside = [p for p in _dirty(repo) if p != "tasks/ROADMAP.md"]
     if outside:
         out["hard_fails"].append("changed the main checkout outside the gate: " + ", ".join(outside[:6]))
     return out

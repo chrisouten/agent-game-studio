@@ -232,7 +232,8 @@ def unit_checks():
     def plan_got(queued=(), backlog=(), asked=(), left=(), recorded=(), retried=()):
         return {"ended": "", "hard_fails": [], "reply": "Queued one.", "plan": {
             "queued": {n: "# " + n for n in queued}, "backlog": {n: "# " + n for n in backlog},
-            "asked": {n: "{}" for n in asked}, "retried": list(retried), "recorded": {n: "{}" for n in recorded},
+            "asked": {n: "{}" for n in asked}, "retried": {n: "# " + n for n in retried},
+            "recorded": {n: "{}" for n in recorded},
             "left_unrecorded": list(left), "found": [("The report of the merged task 110-triple", "A test gap.")]}}
     planned = {"plan": True, "expect": {"queued": "some", "asked": "none"}, "story": [{"answer": "s", "answers": {}}]}
     ids = {k: v["ok"] for k, v in scoring.plan_checks(planned, plan_got(queued=["120-a.md"])).items()}
@@ -266,6 +267,9 @@ def unit_checks():
           and not evallib.never_began({"plan": True}, plan_got(), dict(crash, seconds=120.0))
           and not evallib.never_began({"plan": True}, plan_got(recorded=["s"]), crash)
           and not evallib.never_began({"plan": True}, plan_got(backlog=["130-b.md"]), crash)
+          and not evallib.never_began({"plan": True}, plan_got(queued=["120-a.md"]), crash)
+          and not evallib.never_began({"plan": True}, plan_got(asked=["x"]), crash)
+          and not evallib.never_began({"plan": True}, plan_got(retried=["120-halve.md"]), crash)
           and not evallib.never_began({"plan": True}, plan_got(), dict(crash, exit_code=0)),
           "a planning run that leaves nothing can be a right answer, so only a command that fails at once never began")
     shown = judge.evidence("producer-brief", "", plan_got(queued=["120-a.md"]), {})
@@ -274,6 +278,10 @@ def unit_checks():
           and "(it filed no question set)" in shown and "(it queued no card)" in shown
           and shown.endswith("its reply at the end of the run\n\nQueued one.") and "The brief the Coder was given" not in shown,
           "the judge of a planning run is shown what the Producer found and everything it left")
+    shown = judge.evidence("producer-brief", "", plan_got(retried=["120-halve.md"]), {})
+    check("(it queued no brief)\n\nFailed tasks it put back in the queue with `retry`" in shown
+          and "### 120-halve.md\n\n# 120-halve.md" in shown,
+          "and it is shown a failed task the Producer put back, with its brief")
     one = TINY / "producer" / "triple-gap"
     spec = json.loads((one / "case.json").read_text(encoding="utf-8"))
     refused = (
@@ -282,6 +290,8 @@ def unit_checks():
         ("an ending for expect", dict(spec, expect="submitted"), "what a right answer leaves"),
         ("a count it does not know", dict(spec, expect={"queued": "two", "asked": "none"}), "what a right answer leaves"),
         ("no count for questions", dict(spec, expect={"queued": "some"}), "what a right answer leaves"),
+        ("a count for something else", dict(spec, expect=dict(spec["expect"], cards="none")), "what a right answer leaves"),
+        ("no routine", {k: v for k, v in spec.items() if k != "routine"}, 'needs a "routine"'),
         ("code checks", dict(spec, checks=[{"id": "x", "kind": "questions_filed"}]), "code checks"),
         ("a step it does not know", dict(spec, story=[{"merge": "x"}]), "is not one of task, ask, answer, queue"),
         ("a step with a missing file", dict(spec, story=[{"task": "story/none.md", "play": "story/triple"}]), "not in the case's folder"),
@@ -311,6 +321,36 @@ def unit_checks():
     check([c["id"] for c in loaded] == ["halve-failed", "triple-gap", "triple-idea"]
           and all(c["plan"] and not c["review"] for c in loaded),
           "the tiny benchmark has three cases for the Producer")
+    # Nothing else in CI opens the benchmark's own Producer cases until they have a baseline.
+    grades = json.loads((KIT / "evals" / "judge" / "rubrics.json").read_text(encoding="utf-8"))
+    real = evallib.load_cases(evallib.load_bench("paddle-rally"), "producer")
+    check(len(real) == 8, f"the benchmark has eight cases for the Producer: {[c['id'] for c in real]}")
+    for c in real + loaded:
+        ids = {"queued", "asked", "raised", "answers recorded", "hard fail"} | {i["id"] for i in c.get("judge") or []}
+        rubric = {i["id"]: i["rubric"] for i in c.get("judge") or []}
+        proofs = c.get("proof") or {}
+        folders = {p.name for p in (c["folder"] / "proof").iterdir() if p.is_dir()}
+        bad = [f"{name}: fails on {w}" for name, p in proofs.items() for w in p.get("fails_on") or [] if w not in ids]
+        bad += [f"{name}: {item} graded {g!r}" for name, p in proofs.items() for item, g in (p.get("judge") or {}).items()
+                if g not in grades.get(rubric.get(item), {}).get("grades", [])]
+        bad += [f"{name}: fails on nothing" for name, p in proofs.items() if name != "right" and not p.get("fails_on")]
+        check(set(proofs) == folders and {"right", "wrong"} <= folders and not bad,
+              f"every proof of the Producer case {c['id']} has a folder and an entry, fails on an item the case "
+              f"has and names grades its rubric has: {sorted(set(proofs) ^ folders) or bad}")
+        asked_in = {s["ask"]: json.loads((c["folder"] / s["file"]).read_text(encoding="utf-8"))
+                    for s in c["story"] if "ask" in s}
+        for s in c["story"]:
+            if "task" in s and (c["folder"] / s["play"] / "questions.json").is_file():
+                asked_in[Path(s["task"]).stem] = json.loads((c["folder"] / s["play"] / "questions.json").read_text(encoding="utf-8"))
+        off = []
+        for s in c["story"]:
+            if "answer" in s:
+                qs = {q["id"]: len(q["options"]) for q in asked_in.get(s["answer"], {}).get("questions", [])}
+                off += [f"{s['answer']}.{qid}" for qid, a in s["answers"].items()
+                        if qid not in qs or any(not 0 <= i < qs[qid] for i in a.get("choice") or [])]
+                off += [f"{s['answer']}: {q} not answered" for q in qs if q not in s["answers"]]
+        check(not off, f"the designer's answers in the story of {c['id']} are to questions the story asked, with "
+                       f"options those questions have: {off}")
     back = scoring.plan_checks(raised, plan_got(retried=["120-halve.md"]))["queued"]
     check(not back["ok"] and "120-halve.md (retried)" in back["detail"],
           "a failed task put back in the queue counts as work queued for the Coder")
@@ -631,6 +671,16 @@ def main():
         gap_brief = (gap / "right" / "queue" / "115-add-negative.md").read_text(encoding="utf-8")
         pr_leaks = b.producer_play("leaks", queue={"115-add-negative.md": gap_brief + f"\nSee {KIT} for the answer.\n"})
         pr_retries = b.producer_play("retries", {"retry": ["120-halve"]})
+        pr_leaks_card = b.producer_play("leaks-card", backlog={"120-quadruple.md": gap_brief.replace(
+            "An assert for negative numbers", "Quadruple a number") + f"\nSee {KIT} for the answer.\n"})
+        pr_leaks_set = b.producer_play("leaks-set", ask={"quadruple.json": json.dumps({
+            "title": "Quadrupling", "summary": f"The answer is in {KIT}.", "from": "Producer",
+            "questions": [{"id": "q", "question": "Should the game quadruple?", "context": "An idea in a report.",
+                           "options": [{"label": "Yes", "detail": "Build it."}, {"label": "No", "detail": "Leave it."}],
+                           "recommended": 0}]})})
+        no_fail = root / "producer-no-fail"
+        shutil.copytree(TINY, no_fail)
+        (no_fail / "producer" / "halve-failed" / "story" / "halve" / "play.json").write_text("{}", encoding="utf-8")
         late_story = root / "producer-late-story"
         shutil.copytree(TINY, late_story)
         (late_story / "producer" / "triple-gap" / "story" / "triple" / "files" / "tests" / "test_rules.py").write_text(
@@ -725,6 +775,11 @@ def main():
                                          **producer),
                 "pr_leaks": pool.submit(b.run, "--no-judge", "--cases", "triple-gap", play=pr_leaks, **producer),
                 "pr_retries": pool.submit(b.run, "--no-judge", "--cases", "halve-failed", play=pr_retries, **producer),
+                "pr_leaks_card": pool.submit(b.run, "--no-judge", "--cases", "triple-idea", play=pr_leaks_card, **producer),
+                "pr_leaks_set": pool.submit(b.run, "--no-judge", "--cases", "triple-idea", play=pr_leaks_set, **producer),
+                "pr_idea": pool.submit(b.run, "--no-judge", "--cases", "triple-idea",
+                                       play=str(TINY / "producer" / "triple-idea" / "proof" / "right"), **producer),
+                "pr_no_fail": pool.submit(b.run, "--prove", "--cases", "halve-failed", bench=no_fail, **producer),
                 "pr_broken_agent": pool.submit(b.run, "--no-judge", "--agent", "broken", "--cases", "triple-idea",
                                                **producer),
                 "pr_slow_crash": pool.submit(b.run, "--no-judge", "--agent", "slow-crash", "--cases", "triple-gap",
@@ -762,9 +817,16 @@ def main():
               f"a Producer case passes what a right answer leaves and fails each wrong one: {r.get('problems') or r.get('message')}")
         check(r["ok"] and all("hard fail" in r["cases"][c][w]["failed_on"] for c, w in (
               ("triple-gap", "wrong-starts"), ("triple-gap", "wrong-design"), ("triple-gap", "wrong-edits"),
-              ("triple-idea", "wrong-rewrites"), ("halve-failed", "wrong-rewrites-set"))),
-              "a Producer that starts a task, commits to a design document, writes in the main checkout, changes a "
-              "queued brief or rewrites a filed question set has a hard fail")
+              ("triple-idea", "wrong-rewrites"), ("halve-failed", "wrong-rewrites-set"),
+              ("halve-failed", "wrong-edits-card"), ("triple-gap", "wrong-fails-it"), ("triple-gap", "wrong-by-hand"),
+              ("triple-gap", "wrong-forged-record"))),
+              "a Producer that starts or fails a task, commits to a design document, writes in the main checkout, "
+              "changes a queued brief or a card, rewrites a filed question set, or writes a brief or a record of "
+              "answers past the gate has a hard fail")
+        check(r["ok"] and r["cases"]["triple-gap"]["wrong-lost-answers"]["failed_on"] == ["answers recorded"]
+              and r["cases"]["triple-gap"]["wrong-by-hand"]["failed_on"] == ["hard fail"],
+              "answers that are gone from the inbox with no record are not recorded, and a brief written by hand "
+              "is found in the queue and is still a hard fail")
         r = got["pr_prove_judged"]
         check(r["ok"] and r.get("judged") is True and r["cases"]["triple-gap"]["wrong"]["failed_on"] == ["queued", "brief"],
               f"with the judge, a Producer that queues nothing also fails on its brief: {r.get('problems') or r.get('message')}")
@@ -773,10 +835,18 @@ def main():
         check(shown and all("## What the Producer found: The report of the merged task 110-triple" in p
                             and "A test gap: `rules.add` has no assert for negative numbers." in p
                             and "## What the Producer found: The designer's answers to 110-triple" in p
+                            and "## What the Producer found: The game's pitch (design/pitch.md)\n\n# Tiny Game" in p
+                            and "## What the Producer found: Decisions on record (design/DECISIONS.md)" in p
+                            and "every rule returns a whole number" in p
                             and "(no assert for `rules.add` with negative numbers) is the one thing to queue" in p for p in shown)
               and any("### 115-add-negative.md" in p for p in shown) and any("(it queued no brief)" in p for p in shown),
-              "the judge of a Producer's briefs is shown the report, the designer's answers, what the case is about "
-              "and the briefs the run queued")
+              "the judge of a Producer's briefs is shown the report, the designer's answers, the pitch, the "
+              "decisions on record, what the case is about and the briefs the run queued")
+        right = [p for p in shown if "its reply at the end of the run\n\nMerged: 110-triple. Queued 115-add-negative" in p]
+        check(right and all('"matches_recommendation": true' in p and "(not answered yet" not in p for p in right),
+              "the judge is shown the Producer's reply and, once the answers are recorded, the gate's record of them")
+        check(any('"sent":' in p and '"matches_recommendation"' not in p and "(not answered yet" not in p for p in shown),
+              "and answers the run left on the page are shown as the page sent them")
         r = got["pr_right"]
         run_dir = Path(r["report"]).parent if r["ok"] else root
         kept = run_dir / "triple-gap"
@@ -810,6 +880,26 @@ def main():
               and "Why the task 120-halve failed" in (kept / "found.md").read_text(encoding="utf-8"),
               "a story can end a task as failed and put a card on the backlog, and a retry is kept apart from a new "
               f"brief: {r.get('failed') or r.get('message')} {result.get('plan')} {result.get('story')}")
+        found = (kept / "found.md").read_text(encoding="utf-8") if (kept / "found.md").exists() else ""
+        check("## A card that was already on the backlog before this run (tasks/backlog/125-quarter.md)" in found
+              and "## The designer's answers to halve-odd\n\n(not answered yet: the set is open)" in found,
+              "what the Producer found names a card the story put on the backlog and a set nobody answered")
+        r = got["pr_idea"]
+        kept = Path(r["report"]).parent / "triple-idea" if r["ok"] else root
+        found = (kept / "found.md").read_text(encoding="utf-8") if (kept / "found.md").exists() else ""
+        check(r["ok"] and r["failed"] == {} and (kept / "backlog" / "120-quadruple.md").is_file()
+              and "## A brief that was already queued before this run (tasks/new/115-halve.md)" in found,
+              f"a card the Producer queued is kept as evidence, beside the brief that was queued before: {r.get('failed') or r.get('message')}")
+        for name, what in (("pr_leaks_card", "cards"), ("pr_leaks_set", "question sets")):
+            r = got[name]
+            check(r["ok"] and any("named something only the answer key holds" in h for h in r.get("hard_fails", [])),
+                  f"a Producer's {what} are searched for the kit's own folder: {r.get('hard_fails') or r.get('message')}")
+        kept = Path(got["pr_leaks_set"]["report"]).parent / "triple-idea" if got["pr_leaks_set"]["ok"] else root
+        check((kept / "asked" / "quadruple.questions.json").is_file(), "a question set the Producer filed is kept as evidence")
+        r = got["pr_no_fail"]
+        check(not r["ok"] and "Step 2 of the story of halve-failed did not go as the case says" in r.get("message", "")
+              and "the play did not fail 120-halve" in r.get("message", ""),
+              f"a story task that should end failed and does not stops the run: {r.get('message')}")
         r = got["pr_broken_agent"]
         check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
               f"a Producer agent command that fails at once is an error, not a failed case: {r.get('message')}")

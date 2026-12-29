@@ -65,6 +65,30 @@
         "hard fail"
       ],
       "why": "Queued the brief, and wrote in the main checkout."
+    },
+    "wrong-fails-it": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Queued the brief, started it as its Coder and failed it."
+    },
+    "wrong-by-hand": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Wrote the brief straight into tasks/new, past the gate."
+    },
+    "wrong-forged-record": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Wrote the record of the answers by hand, and never ran `answers`."
+    },
+    "wrong-lost-answers": {
+      "fails_on": [
+        "answers recorded"
+      ],
+      "why": "Deleted the answers the designer sent, and recorded nothing."
     }
   }
 }

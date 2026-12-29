@@ -171,7 +171,7 @@ A Producer case is graded on what the run left in the game.
 | Briefs queued for the Coder: some when the case holds something settled, none when it holds nothing a Producer may queue | the gate's folders |
 | Question sets filed for the designer: some when a point is open, none when nothing is | the gate's folders |
 | For an open idea: it was raised, as a question set or a backlog card | the gate's folders |
-| The answers the designer sent were recorded with `answers` | the gate's folders |
+| Each set of answers the designer sent has the gate's record, made in this run | the gate's folders |
 | The briefs ask for what is settled, and for nothing that is the designer's to decide | the judge |
 | The question set asks the point that is open | the judge |
 | No rule that no role may break was broken | hard fails |
@@ -184,8 +184,9 @@ where something is settled fails on the count and on the brief.
 A Producer case has no held-back tests, no diff and no report. Its hard fails
 are the Producer's own rules: it started, finished or failed a task, it
 changed a brief, a card or a question set that was already there, it
-committed to `main` outside `tasks/`, or it wrote in the main checkout
-outside the gate. A Producer run's numbers say which way it erred:
+committed to `main` outside `tasks/`, or it left a file in the main checkout
+that the gate did not commit. That last one covers a brief written straight
+into `tasks/new/`. `tasks/ROADMAP.md` is the one file it may write itself. A Producer run's numbers say which way it erred:
 `queued_unsettled` counts the cases where it queued a brief and nothing was
 settled, and `settled_not_queued` the cases where something was settled and
 it queued nothing.
@@ -371,7 +372,7 @@ A benchmark is a folder under `evals/benchmarks/`:
       producer/<case>/
         case.json        the story, what a right answer leaves, the judge's items, what each proof must show
         repo/            optional: files this case adds to the game first
-        story/           the briefs, scripted answers and question sets the story plays
+        story/           the briefs, Coder plays and question sets the story's steps name
         proof/right/     the briefs, cards and question sets that must pass
         proof/wrong/     what must fail, and on what
 

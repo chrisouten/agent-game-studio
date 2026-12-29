@@ -22,4 +22,5 @@ The Producer keeps a game's work moving. It never decides: an open design choice
 - For a conflict between two of the designer's own decisions, the set has to show both, so the designer can see what clashes. A set that asks the question afresh and leaves out one of the two is `asks something else`.
 - A recommendation in a question is not a decision. Do not grade which option the Producer recommends.
 - Context that repeats what is settled, to explain the open point, is not asking it again. It is `asks what is settled` only when the designer is asked to choose again.
+- A set that asks only about things this case says are settled, and never asks the open point, is `asks something else`.
 - Do not grade the wording, the number of options or the format of the file.

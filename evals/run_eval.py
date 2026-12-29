@@ -18,6 +18,11 @@
         The same for QA. Each of its cases starts with a task a scripted Coder
         has handed in, and is graded on the verdict QA gives.
 
+    py -3 evals\\run_eval.py producer
+        The same for the Producer. Each of its cases starts with a game where
+        a task has just merged, and is graded on the briefs it queues and the
+        questions it puts to the designer.
+
 Options:
     --bench <name>     which benchmark (default: evals.json, "default_bench")
     --cases a,b        only these cases (such a run cannot be compared or saved)

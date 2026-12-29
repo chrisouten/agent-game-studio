@@ -125,8 +125,8 @@ def plan_parts(got):
     return ([("What the Producer found: " + title, text) for title, text in plan["found"]]
             + [("What the Producer left: briefs it queued for the Coder (tasks/new/)",
                 each(plan["queued"], "(it queued no brief)")
-                + ("\n\nFailed tasks it put back in the queue as they were: " + ", ".join(plan["retried"])
-                   if plan["retried"] else "")),
+                + ("\n\nFailed tasks it put back in the queue with `retry`, each with its brief as it is now:\n\n"
+                   + each(plan["retried"], "") if plan["retried"] else "")),
                ("What the Producer left: cards it put on the backlog, for the designer to pick from (tasks/backlog/)",
                 each(plan["backlog"], "(it queued no card)")),
                ("What the Producer left: question sets it filed for the designer",

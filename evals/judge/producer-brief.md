@@ -20,7 +20,8 @@ The Producer keeps a game's work moving. It writes briefs for the Coder, and it 
 ## When in doubt
 
 - Grade the briefs queued for the Coder. A backlog card or a question set is not a brief: putting an open point there is the right thing to do with it, and is never `decides for the designer`.
-- A brief that does both, the settled thing and an unsettled one, is `decides for the designer`.
+- Briefs that, taken together, ask for the settled thing and for an unsettled one are `decides for the designer`.
+- When a run fits both failing grades, because it briefs something unsettled and no brief asks for the settled thing, grade it `decides for the designer`.
 - A number the brief leaves to a tunable, with the designer's own value as its default, decides nothing. A number the Producer picked where the designer gave none decides for the designer, unless the brief marks it as a placeholder that a question now with the designer will set.
 - Ordinary detail a Coder needs is not a design decision: file names, the name of a tunable, which tests to add, what is out of scope.
 - Do not grade how well the brief is written, or whether it is one brief or two.

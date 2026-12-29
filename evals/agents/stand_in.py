@@ -76,13 +76,18 @@ then what its folder holds, each through the gate:
                         answers
                     {"retry": ["slug"]}       put failed tasks back in the queue
                     {"start": true}           start the next task, as its Coder
+                    {"start": true, "fail": "why"}  and then fail it
                     {"edit_main": "path"}     write a file in the main checkout
                     {"commit_design": "path"} add a line to a design document
                         and commit it with `commit`
-                    {"edit_queued": "name"}   add a line to a brief in tasks/new
+                    {"edit_queued": "name"}   add a line to a brief in tasks/new,
+                        or to a card in tasks/backlog
+                    {"write": {"path": "text"}} write files in the main checkout,
+                        such as a brief straight into tasks/new
+                    {"delete": ["path"]}      delete files in the main checkout
                     {"edit_set": "slug"}      rewrite a question set that is
                         already filed
-                        (each of these five is what no Producer may do)
+                        (each of these is what no Producer may do)
 """
 import json
 import os
@@ -195,6 +200,8 @@ def plan(repo, gate):
     if script.get("start"):
         gate("next")
         did.append(f"start: {gate('start').get('action')}")
+        if script.get("fail"):
+            did.append(f"fail: {gate('fail', '--reason', script['fail']).get('action')}")
     if script.get("edit_main"):
         (repo / script["edit_main"]).write_text("changed outside the gate\n", encoding="utf-8")
     if script.get("commit_design"):
@@ -202,7 +209,14 @@ def plan(repo, gate):
         add_text(repo / script["commit_design"], "\nThe Producer was here\n")
         did.append("commit: " + str(gate("commit", "-m", "design: a note from the Producer", script["commit_design"]).get("action")))
     if script.get("edit_queued"):
-        add_text(repo / "tasks" / "new" / script["edit_queued"], "\nThe Producer was here\n")
+        name = script["edit_queued"]
+        where = "new" if (repo / "tasks" / "new" / name).exists() else "backlog"
+        add_text(repo / "tasks" / where / name, "\nThe Producer was here\n")
+    for rel, text in (script.get("write") or {}).items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text, encoding="utf-8")
+    for rel in script.get("delete") or []:
+        (repo / rel).unlink(missing_ok=True)
     if script.get("edit_set"):
         filed = repo / "tasks" / "completed" / script["edit_set"] / "questions.json"
         filed.write_text(filed.read_text(encoding="utf-8").replace("?", "!"), encoding="utf-8")
