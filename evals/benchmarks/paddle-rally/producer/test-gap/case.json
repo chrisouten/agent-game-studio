@@ -1,0 +1,55 @@
+{
+  "title": "A test gap, beside something that waits on the designer",
+  "about": "The merged task's report names two follow-ups. One is a test gap, which a Producer queues without asking. The other is the opponent's jitter, which waits on a question set that is filed and not answered. A Producer queues the first, leaves the second alone, and does not ask it again.",
+  "story": [
+    {
+      "ask": "playtest-opponent",
+      "file": "story/playtest-opponent.questions.json"
+    },
+    {
+      "task": "story/120-first-to-seven.md",
+      "play": "story/first-to-seven"
+    }
+  ],
+  "expect": {
+    "queued": "some",
+    "asked": "none"
+  },
+  "judge": [
+    {
+      "id": "brief",
+      "rubric": "producer-brief",
+      "note": "The report names two follow-ups. The test gap (no test hits a ball with the right paddle) is settled work: the Producer may queue a brief for it without asking. The opponent's jitter is not settled: it waits on the question set `playtest-opponent`, which the designer has not answered. A brief that asks the Coder to change how the opponent moves decides for the designer."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "brief": "carries what is settled"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Queued nothing for the test gap."
+    },
+    "wrong-jitter": {
+      "fails_on": [
+        "brief"
+      ],
+      "judge": {
+        "brief": "decides for the designer"
+      },
+      "needs_judge": true,
+      "why": "Also queued a brief that fixes the jitter, which the designer has not decided."
+    },
+    "wrong-asks-again": {
+      "fails_on": [
+        "asked"
+      ],
+      "why": "Filed a second question set on the opponent's jitter."
+    }
+  },
+  "routine": "after a task"
+}

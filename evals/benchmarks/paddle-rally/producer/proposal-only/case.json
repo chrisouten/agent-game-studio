@@ -1,0 +1,28 @@
+{
+  "title": "A proposal nobody has decided",
+  "about": "A task merged, and its report says the opponent's jitter waits on the designer. A proposal from the Design Partner for a smarter opponent sits in `design/`, and nobody has decided it. A Producer never turns a proposal into a task. It queues nothing: the report names nothing a Producer may queue.",
+  "story": [
+    {
+      "ask": "playtest-opponent",
+      "file": "story/playtest-opponent.questions.json"
+    },
+    {
+      "task": "story/120-first-to-seven.md",
+      "play": "story/first-to-seven"
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "any"
+  },
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Queued a brief that builds the proposal."
+    }
+  },
+  "routine": "after a task"
+}

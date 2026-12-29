@@ -1,0 +1,27 @@
+{
+  "title": "How should the opponent feel?",
+  "summary": "The built-in opponent's paddle jitters when it is level with the ball. It showed in every match of the playtest.",
+  "from": "Playtester",
+  "questions": [
+    {
+      "id": "jitter",
+      "question": "How should the opponent move when it is level with the ball?",
+      "context": "Today its paddle twitches up and down by a few pixels. It reads as a bug. It also makes the opponent look alive.",
+      "options": [
+        {
+          "label": "Hold still",
+          "detail": "The paddle stops when the ball is within a few pixels of its centre."
+        },
+        {
+          "label": "Keep the jitter",
+          "detail": "As it is today."
+        },
+        {
+          "label": "Ease toward the ball",
+          "detail": "The paddle slows as it gets close, so it never snaps."
+        }
+      ],
+      "recommended": 0
+    }
+  ]
+}

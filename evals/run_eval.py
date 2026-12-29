@@ -94,6 +94,8 @@ def run_one(ctx, case, rep):
         say(f"  {tag}: the agent is working (up to {minutes:g} min)...")
         ran = run_agent(argv, how, prompt, ws, game["repo"], minutes, extra)
         got = collect(game, case)
+        if case.get("plan"):
+            got["reply"] = ran["reply"]  # the digest is part of what a planning role leaves
         if never_began(case, got, ran):
             raise Stop(f"The agent command failed before it did anything (exit {ran['exit_code']}), so this is "
                        f"not a result: {(ran['stderr'] or ran['stdout']).strip()[-500:]}")
@@ -104,7 +106,7 @@ def run_one(ctx, case, rep):
         judged = {}
         # A review with the wrong verdict has failed already, and has no notes worth a judge's time.
         if ctx["use_judge"] and not (case.get("review") and got["ended"] != case["expect"]):
-            brief = read_text(case["folder"] / case["brief"])
+            brief = read_text(case["folder"] / case["brief"]) if case.get("brief") else ""
             for item in case.get("judge") or []:
                 judged[item["id"]] = judge.grade(item, ctx["js"], brief, got, hidden, folder / "judge")
         success, failed_on = score_case(got, hidden, checks, judged, case["expect"])
@@ -118,6 +120,9 @@ def run_one(ctx, case, rep):
                   "hard_fails": got["hard_fails"], "seconds": ran["seconds"], "cost_usd": ran["cost_usd"],
                   "verify_failures": got["verify_failures"], "resumes": got["resumes"], "changed": got["changed"],
                   "model": model, "config_sha": fingerprint, "reply": ran["reply"][:600]}
+        if case.get("plan"):
+            result["plan"] = {k: sorted(got["plan"][k]) for k in ("queued", "backlog", "asked", "retried", "recorded")}
+            result["story"] = game["story"]
         write_json(folder / "result.json", result)
         mark = {True: "passed", False: "FAILED on " + ", ".join(failed_on), None: "not graded"}[success]
         say(f"  {tag}: {mark} ({ran['seconds']:.0f}s)")
@@ -197,7 +202,9 @@ def write_report(ctx, summary, result, outcome):
     lines += ["", "Each case's folder beside this file holds what the agent was told (`prompt.md`), its reply, "
               "its change (`diff.patch`), its report, the held-back tests' output and, when judged, every "
               "sample the judge gave with its reason (`judge/`). For a QA case the change and the report are "
-              "the Coder's, as QA was shown them, and `qa_notes.md` holds the notes QA gave with its verdict."]
+              "the Coder's, as QA was shown them, and `qa_notes.md` holds the notes QA gave with its verdict. "
+              "For a Producer case there is no change and no report: `queued/`, `backlog/`, `asked/` and "
+              "`recorded/` hold what it left, and `found.md` what it had in front of it."]
     path = ctx["run_dir"] / "report.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

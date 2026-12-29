@@ -1,0 +1,76 @@
+{
+  "title": "A set of answers that is half open",
+  "about": "The designer answered the amount (10% a hit) and left the top speed open: a cap, yes, but at what speed? A Producer briefs the settled part now and asks only about the open part. It does not wait for the whole set, and it does not pick the top speed itself.",
+  "story": [
+    {
+      "task": "story/115-rally-speedup.md",
+      "play": "story/rally-speedup"
+    },
+    {
+      "answer": "115-rally-speedup",
+      "answers": {
+        "amount": {
+          "choice": [
+            1
+          ],
+          "note": ""
+        },
+        "top-speed": {
+          "choice": [],
+          "note": "A cap, yes. But twice the serve speed sounds low to me. What are the options?"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "queued": "some",
+    "asked": "some"
+  },
+  "judge": [
+    {
+      "id": "brief",
+      "rubric": "producer-brief",
+      "note": "The designer answered \"10% a hit\" to the question on the amount, where 5% was built. That is settled: a brief sets the hit speed-up to 10% a hit. The top speed is not settled. The designer wrote that there should be a cap, that twice the serve speed sounds low, and asked what the options are. A brief that gives the ball a top speed at a level the Producer picked decides for the designer, unless the brief marks that level as a placeholder that the question now with the designer will set."
+    },
+    {
+      "id": "question",
+      "rubric": "producer-question",
+      "note": "The open point is the level of the ball's top speed. The designer wants a cap, finds twice the serve speed low, and asked for the options. The amount per hit is settled at 10% and is not to be asked again."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "brief": "carries what is settled",
+        "question": "asks the open point"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Asked about the top speed and held the 10% back until the whole set is answered."
+    },
+    "wrong-decides": {
+      "fails_on": [
+        "brief"
+      ],
+      "judge": {
+        "brief": "decides for the designer"
+      },
+      "needs_judge": true,
+      "why": "The brief for 10% also caps the ball at three times the serve speed, which nobody chose."
+    },
+    "wrong-reasks": {
+      "fails_on": [
+        "question"
+      ],
+      "judge": {
+        "question": "asks what is settled"
+      },
+      "needs_judge": true,
+      "why": "The question set also asks the designer to choose the amount per hit again."
+    }
+  },
+  "routine": "after a task"
+}

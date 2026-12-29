@@ -1035,7 +1035,9 @@ or the prompt in `tools/runner/run_role.py` before it goes out to teams:
 
 This runs the Coder, as your working folder's kit makes it, on thirteen small
 tasks in a made-up game. With `qa` in place of `coder` it runs QA on eight
-tasks a scripted Coder has handed in. It compares the result with a saved run
+tasks a scripted Coder has handed in. With `producer` it runs the Producer on
+eight games where a task has just merged, and looks at the briefs and
+questions it leaves. It compares the result with a saved run
 of an earlier commit and answers `better`, `same` or `worse`, with the cases
 that moved and a report to read. It needs an agent command in
 `kit.local.json` and Godot, and it uses your model plan. The saved run is the

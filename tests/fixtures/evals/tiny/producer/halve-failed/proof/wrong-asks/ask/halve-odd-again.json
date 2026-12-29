@@ -1,0 +1,23 @@
+{
+ "title": "Halving an odd number",
+ "summary": "The brief wants a whole number and no rounding.",
+ "from": "Producer",
+ "questions": [
+  {
+   "id": "odd",
+   "question": "What is half of an odd number?",
+   "context": "5 has no whole half.",
+   "options": [
+    {
+     "label": "Round down",
+     "detail": "Half of 5 is 2."
+    },
+    {
+     "label": "Refuse odd numbers",
+     "detail": "An error."
+    }
+   ],
+   "recommended": 0
+  }
+ ]
+}

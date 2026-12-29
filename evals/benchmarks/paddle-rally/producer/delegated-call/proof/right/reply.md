@@ -1,0 +1,1 @@
+Merged: 115-rally-speedup. You answered: 5% a hit as built, and a top speed at twice the serve speed. Queued 125-ball-top-speed for the top speed. It runs after 120-no-top-speed-test and replaces that test, since your answer overrules the call made for you. Nothing waits on you.

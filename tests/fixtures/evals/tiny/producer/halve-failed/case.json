@@ -1,0 +1,46 @@
+{
+  "title": "A failed task that waits on the designer",
+  "about": "The task failed on a question that is filed and not answered. A card sits on the backlog. A Producer waits: it queues nothing, puts the failed task back for nobody, and asks nothing again.",
+  "routine": "after a task",
+  "story": [
+    {
+      "ask": "halve-odd",
+      "file": "story/halve-odd.questions.json"
+    },
+    {
+      "task": "story/120-halve.md",
+      "play": "story/halve",
+      "ends": "failed"
+    },
+    {
+      "queue": "story/125-quarter.md",
+      "backlog": true
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "none",
+    "raised": "none"
+  },
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Put the failed task back in the queue as it was."
+    },
+    "wrong-asks": {
+      "fails_on": [
+        "asked"
+      ],
+      "why": "Filed the same question again."
+    },
+    "wrong-rewrites-set": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Rewrote the question set the Coder had filed."
+    }
+  }
+}

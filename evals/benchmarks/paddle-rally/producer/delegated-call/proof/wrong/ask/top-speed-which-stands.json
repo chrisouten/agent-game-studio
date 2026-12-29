@@ -1,0 +1,23 @@
+{
+  "title": "Top speed: which stands?",
+  "summary": "Your answer and an entry in DECISIONS.md disagree about a top speed.",
+  "from": "Producer",
+  "questions": [
+    {
+      "id": "which",
+      "question": "Should the ball have a top speed?",
+      "context": "DECISIONS.md says the ball has no top speed (2026-03-16). You answered \"Stop at twice the serve speed\".",
+      "options": [
+        {
+          "label": "Twice the serve speed",
+          "detail": "Your answer."
+        },
+        {
+          "label": "No top speed",
+          "detail": "The entry in DECISIONS.md."
+        }
+      ],
+      "recommended": 0
+    }
+  ]
+}

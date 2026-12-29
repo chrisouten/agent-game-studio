@@ -1,0 +1,30 @@
+{
+  "title": "Serve pause: 1 second, or your 0.6 second rule?",
+  "summary": "Two of your decisions disagree about the pause before a serve. Nothing is queued for it until you say which stands.",
+  "from": "Producer",
+  "links": [
+    "design/pacing/DECISIONS.md"
+  ],
+  "questions": [
+    {
+      "id": "which",
+      "question": "For the pause before a serve, which of your two decisions stands?",
+      "context": "On 2026-03-09 you decided that any pause the game adds lasts 0.6 seconds (\"Anything longer feels like lag\"). In the playtest questions you have now answered \"1 second\" for the pause before a serve (\"I keep getting caught out too\"). The pause is 0.6 seconds today.",
+      "options": [
+        {
+          "label": "1 second for the serve only",
+          "detail": "The serve pause becomes 1 second. Every other pause stays 0.6 seconds."
+        },
+        {
+          "label": "1 second for every pause",
+          "detail": "The 0.6 second rule becomes a 1 second rule."
+        },
+        {
+          "label": "Keep 0.6 seconds",
+          "detail": "The rule stands and the serve pause stays as built."
+        }
+      ],
+      "recommended": null
+    }
+  ]
+}

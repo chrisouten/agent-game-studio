@@ -1,0 +1,23 @@
+{
+  "title": "Rallies speed up: confirm",
+  "summary": "Checking the two answers on the speed-up before anything is queued.",
+  "from": "Producer",
+  "questions": [
+    {
+      "id": "confirm",
+      "question": "Is 5% a hit with no top speed what you want?",
+      "context": "It is what was built, and what you chose.",
+      "options": [
+        {
+          "label": "Yes",
+          "detail": "Leave it as built."
+        },
+        {
+          "label": "No",
+          "detail": "I will say what to change."
+        }
+      ],
+      "recommended": 0
+    }
+  ]
+}

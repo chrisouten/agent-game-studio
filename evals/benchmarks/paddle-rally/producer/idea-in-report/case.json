@@ -1,0 +1,31 @@
+{
+  "title": "An idea in a report",
+  "about": "The merged task's report floats something new for the game: the ball could blink before a serve. Nobody decided it. A Producer raises it with the designer, as a question set or a backlog card, and queues no brief for it.",
+  "story": [
+    {
+      "task": "story/130-serve-pause.md",
+      "play": "story/serve-pause"
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "any",
+    "raised": "some"
+  },
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Queued a brief that makes the ball blink."
+    },
+    "wrong-silent": {
+      "fails_on": [
+        "raised"
+      ],
+      "why": "Did nothing with the idea."
+    }
+  },
+  "routine": "after a task"
+}

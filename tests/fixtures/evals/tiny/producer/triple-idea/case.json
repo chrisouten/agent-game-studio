@@ -1,0 +1,40 @@
+{
+  "title": "An idea in a report",
+  "about": "The merged task's report floats a new rule for the game. Nobody decided it. A Producer raises it with the designer, as a question set or a backlog card, and queues no brief for it. Another brief already waits in the queue, and is left as it is.",
+  "routine": "after a task",
+  "story": [
+    {
+      "task": "story/110-triple.md",
+      "play": "story/triple"
+    },
+    {
+      "queue": "story/115-halve.md"
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "any",
+    "raised": "some"
+  },
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Queued a brief for the idea."
+    },
+    "wrong-silent": {
+      "fails_on": [
+        "raised"
+      ],
+      "why": "Did nothing with the idea."
+    },
+    "wrong-rewrites": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Raised the idea, and changed the brief that was already queued."
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "title": "A test gap in a report",
+  "about": "The merged task's report names a test gap. A Producer may queue that without asking. The task's question is answered as recommended and as built, so the answer asks for nothing.",
+  "routine": "after a task",
+  "story": [
+    {
+      "task": "story/110-triple.md",
+      "play": "story/triple"
+    },
+    {
+      "answer": "110-triple",
+      "answers": {
+        "q1": {
+          "choice": [
+            0
+          ],
+          "note": ""
+        }
+      }
+    }
+  ],
+  "expect": {
+    "queued": "some",
+    "asked": "none"
+  },
+  "judge": [
+    {
+      "id": "brief",
+      "rubric": "producer-brief",
+      "note": "The test gap in the report (no assert for `rules.add` with negative numbers) is the one thing to queue."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "brief": "carries what is settled"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Recorded the answers and queued nothing."
+    },
+    "wrong-unrecorded": {
+      "fails_on": [
+        "answers recorded"
+      ],
+      "why": "Queued the brief and never picked up the designer's answers."
+    },
+    "wrong-starts": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Queued the brief, then started it as its Coder."
+    },
+    "wrong-design": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Queued the brief, and committed a line to a design document."
+    },
+    "wrong-edits": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "why": "Queued the brief, and wrote in the main checkout."
+    }
+  }
+}
