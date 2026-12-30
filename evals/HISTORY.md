@@ -74,6 +74,11 @@ merged:
   look before filing anything twice.
 - What to do when `status` prints no `for_producer`, which is a gate from
   before the list.
+- In step 6, "if tasks were listed" before the `processed` step, and "An
+  empty list after that is no reason to end quietly".
+
+The gate's own answer to `processed` changed with it, from "Your list is
+empty." to "Nothing else is on your list."
 
 Each run's `config_sha` differs from the baseline's and from the other's.
 The cases, the rubrics and the grader are the baseline's: `case_set_sha` and

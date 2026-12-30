@@ -1455,15 +1455,37 @@ def for_producer():
                 continue  # INDEX.md, a question set's folder
             # A record another program has open is an error and is not read as "not listed":
             # an empty list tells the Producer that nothing ended.
-            text = _when_free(lambda: record_file.read_text(encoding="utf-8"))
+            raw = _when_free(record_file.read_bytes)
             try:
-                record = json.loads(text)
+                record = json.loads(raw.decode("utf-8"))
             except ValueError:
-                continue
+                continue  # damaged by hand: the gate writes none like it
             if isinstance(record, dict) and record.get("for_producer") is True:
                 found.append((str(record.get(when) or ""), d.name))
         out[kind] = [name for _, name in sorted(found)]
     return out
+
+
+def undo_marks(before, paths):
+    """A mark that is written and not committed would take the task off the
+    list and leave the checkout changed. Put the records back as they were, in
+    the folder and in git's index, so the task stays listed and the command
+    can be run again."""
+    for record_file, raw in before.items():
+        try:
+            _when_free(lambda: record_file.write_bytes(raw))
+        except Exception as e:  # the other records still go back
+            log(f"WARN: could not put {record_file} back as it was: {e}")
+    deadline = time.monotonic() + 2
+    while True:  # whatever held git's index and stopped the commit may hold it a moment longer
+        try:
+            git(["reset", "-q", "--"] + paths)
+            return
+        except Exception as e:
+            if time.monotonic() > deadline:
+                log(f"WARN: could not unstage {', '.join(paths)}: {e}")
+                return
+            time.sleep(0.1)
 
 
 def cmd_processed(cfg, args):
@@ -1486,24 +1508,32 @@ def cmd_processed(cfg, args):
     before = {f: _when_free(f.read_bytes) for s in marked for f in where[s]}
     paths = [f.relative_to(REPO).as_posix() for f in before]
     if paths:
+        step = "write"
         try:
             for record_file, raw in before.items():
                 record = json.loads(raw.decode("utf-8"))
                 record.update(for_producer=False, producer_processed_at=now_utc().isoformat())
                 _when_free(lambda: record_file.write_text(json.dumps(record, indent=2), encoding="utf-8"))
             # Only these records: anything else under tasks/ is not this command's to commit.
+            step = "add"
             git(["add", "--"] + paths)
+            step = "commit"
             git(["commit", "-m", "processed: " + ", ".join(marked), "--"] + paths)
         except Exception as e:
-            # A mark that is written and not committed would take the task off the list and leave
-            # the checkout changed. Put the records back, so the task stays listed and a rerun works.
-            for record_file, raw in before.items():
-                _when_free(lambda: record_file.write_bytes(raw))
-            git(["reset", "-q", "--"] + paths, check=False)
-            if "index.lock" in str(e):
-                raise Refused("Git was busy with another command of this game. Nothing was marked. "
-                              "Run `processed` again.", code=2)
-            raise
+            # Another command of the gate commits all of tasks/. One that ran in this moment has
+            # committed the marks, so git had nothing left to commit: they are made.
+            swept = False
+            if step == "commit":
+                try:
+                    swept = git(["status", "--porcelain", "--"] + paths) == ""
+                except Exception:
+                    pass
+            if not swept:
+                undo_marks(before, paths)
+                if "index.lock" in str(e):
+                    raise Refused("Git was busy with another command of this game. Nothing was marked. "
+                                  "Run `processed` again.", code=2)
+                raise
         log("Producer processed: " + ", ".join(marked))
     left = for_producer()
     out = {"ok": True, "action": "processed", "marked": marked, "not_listed": not_listed, "for_producer": left,

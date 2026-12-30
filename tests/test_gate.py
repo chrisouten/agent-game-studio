@@ -574,7 +574,7 @@ def main():
         # takes this gate over must not get every task it ever finished handed back.
         record = g.repo / "tasks" / "completed" / "165-fails" / "state.json"
         old = json.loads(record.read_text(encoding="utf-8"))
-        old.pop("for_producer")
+        old.pop("for_producer", None)
         record.write_text(json.dumps(old, indent=2), encoding="utf-8")
         g.git(["commit", "-q", "-m", "a record from an older gate", "--", "tasks/completed/165-fails/state.json"], gate=True)
         out = g.gate("processed", "165-fails")
@@ -599,6 +599,19 @@ def main():
               and g.git(["status", "--porcelain"]).stdout.strip() == ""
               and todo()["merged"] == ["175-ends-first", "170-ends-second"],
               f"with git busy `processed` marks nothing, leaves the records as they were and says to run it again: {out.get('message')}")
+        # The same when git takes the records and then refuses the commit: nothing stays staged.
+        no_hooks = root / "hooks-that-refuse"
+        no_hooks.mkdir()
+        (no_hooks / "pre-commit").write_bytes(b"#!/bin/sh\nexit 1\n")
+        os.chmod(no_hooks / "pre-commit", 0o755)
+        g.git(["config", "core.hooksPath", str(no_hooks)])
+        out = g.gate("processed", "175-ends-first", "185-fails-first")
+        g.git(["config", "core.hooksPath", "tools/studio/hooks"])
+        check(out["_code"] == 1 and record.read_bytes() == as_it_was
+              and g.git(["diff", "--cached", "--name-only"]).stdout.strip() == ""
+              and g.git(["status", "--porcelain"]).stdout.strip() == ""
+              and todo() == {"merged": ["175-ends-first", "170-ends-second"], "failed": ["185-fails-first", "180-fails-second"]},
+              f"when the commit is refused, `processed` leaves nothing written and nothing staged: {out.get('message')}")
         out = g.gate("processed", "175-ends-first", "185-fails-first")
         check(out.get("marked") == ["175-ends-first", "185-fails-first"]
               and todo(out) == {"merged": ["170-ends-second"], "failed": ["180-fails-second"]},
