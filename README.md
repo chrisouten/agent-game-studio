@@ -1055,7 +1055,9 @@ questions it leaves. It compares the result with a saved run
 of an earlier commit and answers `better`, `same` or `worse`, with the cases
 that moved and a report to read. It needs an agent command in
 `kit.local.json` and Godot, and it uses your model plan. The saved run is the
-tracked baseline, or one you make yourself with `--save-baseline`.
+tracked baseline, or one you make yourself with `--save-baseline`. With
+`--bench orchard-luck`, the Coder and QA run on a second made-up game, a
+plain Python one that needs no Godot.
 [`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
 how to add a case. [`evals/HISTORY.md`](evals/HISTORY.md) lists the runs made
 for past changes and what each found. Add yours to it in the same pull

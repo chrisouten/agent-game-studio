@@ -120,7 +120,8 @@ Run the role your change touches. A change to what every role reads, such as
 `roles/_common.md`, needs all three.
 
 Each needs Godot 4.7 and an agent command in `kit.local.json`, and it uses
-your model plan. `evals/README.md` says how to read the answer. Add the run
+your model plan. With `--bench orchard-luck` the first two run on a plain
+Python game instead, which needs no Godot. `evals/README.md` says how to read the answer. Add the run
 to `evals/HISTORY.md` in the same pull request.
 
 The Coder, QA and the Producer have cases, and the other roles have none. A run shows

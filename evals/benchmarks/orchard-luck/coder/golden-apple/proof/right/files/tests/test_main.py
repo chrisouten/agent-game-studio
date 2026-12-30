@@ -26,6 +26,17 @@ class HumanPolicyTest(unittest.TestCase):
         self.assertEqual(HumanPolicy(typed("x", "", "s"), said.append).decide("turn", {}, self.OPTIONS), "shake")
         self.assertEqual(len(said), 2)
 
+    def test_options_that_share_a_first_letter_are_listed_by_number(self):
+        options = [{"id": "bank", "label": "Bank 4"}, {"id": "bet", "label": "Bet it"}]
+        asked = []
+
+        def ask(prompt):
+            asked.append(prompt)
+            return "2"
+
+        self.assertEqual(HumanPolicy(ask, print).decide("turn", {}, options), "bet")
+        self.assertEqual(asked, ["  [1] Bank 4  [2] Bet it > "])
+
 
 class ScreenTest(unittest.TestCase):
     def test_the_score_line_shows_both_stores_and_the_target(self):

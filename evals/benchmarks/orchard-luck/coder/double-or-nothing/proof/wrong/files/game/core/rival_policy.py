@@ -4,7 +4,10 @@ from game.core.policy import PlayPolicy
 
 
 class RivalPolicy(PlayPolicy):
-    def __init__(self, config: OrchardConfig | None = None):
+    """Shakes until the basket holds `rival_bank_at` apples, or enough to win
+    the match, then banks."""
+
+    def __init__(self, config: OrchardConfig | None = None) -> None:
         self._config = config or OrchardConfig()
 
     def choose_turn(self, view: dict, options: list) -> str:

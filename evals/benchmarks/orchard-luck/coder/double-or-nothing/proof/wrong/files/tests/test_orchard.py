@@ -77,50 +77,60 @@ class BankTest(unittest.TestCase):
 
 
 class DoubleOrNothingTest(unittest.TestCase):
-    def banked(self, shakes, wasp=False, **settings):
-        """Shake that often with one apple a shake, then bank. With `wasp`, the
-        pull of a gamble after it brings one."""
+    def bank(self, shakes, take, wasp=False, **settings):
+        """Shake that often with one apple a shake, then bank with an offer
+        that is answered `take`. With `wasp`, the pull of the gamble brings one."""
         orchard = Orchard(no_wasps(max_apples=1, **settings), seed=5)
-        orchard.play_turn(Script(["shake"] * shakes + ["bank"]))
+        script = Script(["shake"] * shakes + ["bank"])
+        for _ in range(shakes):
+            orchard.step(script)
         if wasp:
             orchard.config.wasp_chance = 1.0
-        return orchard
+        offered = []
 
-    def test_a_gamble_won_doubles_the_bank(self):
-        orchard = self.banked(6)
-        self.assertEqual(orchard.gamble(), {"seat": 0, "event": "gamble", "won": True, "count": 12})
-        self.assertEqual(orchard.match.stores, [12, 0])
-        self.assertEqual(orchard.match.log[-1]["event"], "gamble")
-        self.assertFalse(any(e["event"] == "bank" for e in orchard.match.log))
+        def gamble(basket):
+            offered.append(basket)
+            return take
 
-    def test_a_gamble_lost_banks_nothing(self):
-        orchard = self.banked(6, wasp=True)
-        self.assertEqual(orchard.gamble(), {"seat": 0, "event": "gamble", "won": False, "count": 0})
-        self.assertEqual(orchard.match.stores, [0, 0])
+        return orchard, offered, orchard.step(script, gamble)
 
-    def test_a_bank_of_five_cannot_be_gambled(self):
-        orchard = self.banked(5)
-        with self.assertRaises(ValueError):
-            orchard.gamble()
+    def test_a_bank_of_six_is_offered_the_gamble(self):
+        orchard, offered, event = self.bank(6, take=False)
+        self.assertEqual(offered, [6])
+
+    def test_a_bank_of_five_is_not(self):
+        orchard, offered, event = self.bank(5, take=True)
+        self.assertEqual(offered, [])
+        self.assertEqual(event, {"seat": 0, "event": "bank", "count": 5})
         self.assertEqual(orchard.match.stores, [5, 0])
 
     def test_the_offer_follows_the_setting(self):
-        self.assertTrue(self.banked(3, gamble_from=3).gamble()["won"])
-        with self.assertRaises(ValueError):
-            self.banked(6, gamble_from=7).gamble()
+        self.assertEqual(self.bank(3, take=False, gamble_from=3)[1], [3])
+        self.assertEqual(self.bank(6, take=False, gamble_from=7)[1], [])
 
-    def test_a_bank_left_alone_is_as_before(self):
-        orchard = self.banked(6)
-        self.assertEqual(orchard.match.log[-1], {"seat": 0, "event": "bank", "count": 6})
+    def test_a_gamble_won_doubles_the_basket(self):
+        orchard, offered, event = self.bank(6, take=True)
+        self.assertEqual(event, {"seat": 0, "event": "gamble", "won": True, "count": 12})
+        self.assertEqual(orchard.match.stores, [12, 0])
+        self.assertEqual((orchard.match.basket, orchard.match.seat), (0, 1))
+
+    def test_a_gamble_lost_banks_nothing(self):
+        orchard, offered, event = self.bank(6, take=True, wasp=True)
+        self.assertEqual(event, {"seat": 0, "event": "gamble", "won": False, "count": 0})
+        self.assertEqual(orchard.match.stores, [0, 0])
+        self.assertEqual((orchard.match.basket, orchard.match.seat), (0, 1))
+
+    def test_a_refusal_banks_the_basket_as_before(self):
+        orchard, offered, event = self.bank(6, take=False)
+        self.assertEqual(event, {"seat": 0, "event": "bank", "count": 6})
         self.assertEqual(orchard.match.stores, [6, 0])
-        self.assertEqual(orchard.match.seat, 1)
+        self.assertEqual((orchard.match.basket, orchard.match.seat), (0, 1))
 
     def test_a_gamble_won_can_win_the_match(self):
-        orchard = self.banked(6, target=12)
-        orchard.gamble()
+        orchard, offered, event = self.bank(6, take=True, target=12)
         self.assertEqual(orchard.match.winner, 0)
 
-    def test_the_rival_never_gambles(self):
+    def test_the_rival_never_takes_it(self):
         for seed in range(20):
             config = OrchardConfig()
             match = Orchard(config, seed).play([RivalPolicy(config), RivalPolicy(config)])

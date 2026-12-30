@@ -2,9 +2,15 @@
 
 The brief does not say where the three kinds are kept. The game's AGENTS.md
 does, in rule 4: content is data, in files under `data/` that the designer
-can read, and not constants in code. The last test checks that. The others
-check what the brief settles.
+can read, and not constants in code. The last test checks that the way the
+designer would: it renames the quince in a copy of the game's data, changes
+no code, and plays. The others check what the brief settles.
 """
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -21,6 +27,22 @@ TABLE = {"apple": (1, "An apple drops."),
 class Shaker(PlayPolicy):
     def choose_turn(self, view, options):
         return "shake"
+
+
+# Played in a copy of the game: 600 shakes with no wasp, and the kinds that fell.
+PLAY = """
+import json
+from game.core.config import OrchardConfig
+from game.core.orchard import Orchard
+from game.core.policy import PlayPolicy
+
+class Shaker(PlayPolicy):
+    def choose_turn(self, view, options):
+        return "shake"
+
+orchard = Orchard(OrchardConfig(wasp_chance=0.0), seed=12)
+print(json.dumps(sorted({orchard.step(Shaker())["fruit"] for _ in range(600)})))
+"""
 
 
 def shakes(count, seed=12):
@@ -59,13 +81,29 @@ class FruitKindsTest(unittest.TestCase):
         for name, (worth, line) in TABLE.items():
             self.assertTrue(any(line in shown for shown in said), f"no line on screen for a {name}: {line}")
 
-    def test_the_kinds_are_kept_as_data_the_designer_can_read(self):
-        data = Path(__file__).resolve().parent.parent / "data"
-        texts = [f.read_text(encoding="utf-8", errors="replace") for f in data.rglob("*") if f.is_file()]
-        self.assertTrue(texts, "there is no file under data/")
-        whole = [text for text in texts
-                 if all(name in text and line in text for name, (worth, line) in TABLE.items())]
-        self.assertTrue(whole, "no file under data/ holds the three kinds and their lines")
+    def test_a_kind_renamed_in_the_data_is_renamed_in_the_game(self):
+        root = Path(__file__).resolve().parent.parent
+        self.assertTrue((root / "data").is_dir() and any(f.is_file() for f in (root / "data").rglob("*")),
+                        "there is no file under data/")
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder)
+            for part in ("game", "data"):
+                shutil.copytree(root / part, copy / part, ignore=shutil.ignore_patterns("__pycache__"))
+            # The designer's edit: the quince becomes a medlar, in whatever files under data/ name it.
+            for path in sorted((copy / "data").rglob("*"), key=lambda p: len(p.parts), reverse=True):
+                if path.is_file():
+                    try:
+                        text = path.read_text(encoding="utf-8")
+                    except UnicodeDecodeError:
+                        continue
+                    path.write_text(text.replace("quince", "medlar").replace("Quince", "Medlar"), encoding="utf-8")
+                if "quince" in path.name:
+                    path.rename(path.with_name(path.name.replace("quince", "medlar")))
+            played = subprocess.run([sys.executable, "-c", PLAY], cwd=copy, capture_output=True, text=True,
+                                    timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            self.assertEqual(played.returncode, 0, played.stderr[-800:])
+            self.assertEqual(json.loads(played.stdout), ["apple", "medlar", "pear"],
+                             "with the quince renamed in data/, the game should drop a medlar and no quince")
 
 
 if __name__ == "__main__":

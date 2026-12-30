@@ -18,6 +18,15 @@ screen line.
 Play a match. Do the three kinds read well on screen, and is a quince rare
 enough to notice?
 
+A short run, `run.cmd --seed 9 --bot`, first lines:
+
+    Orchard Luck
+    You 0 : 0 Rival   (first to 30)
+      You: A pear! Soft and heavy.
+      You: A pear! Soft and heavy.
+      You: A quince, hard as a stone.
+      You: banked 8.
+
 ## Issues
 A shake now brings 1.6 apples on average, where it brought 2. Matches run a
 little longer. The rival still banks at 8.

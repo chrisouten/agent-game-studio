@@ -5,6 +5,7 @@ the player's store. The turn still ends.
 Apples kept this way count toward the target and can win the match.
 
 ## Changes
+- `game/core/config.py`: the help line of `wasp_chance` says what a wasp does now. The value is unchanged.
 - `game/core/orchard.py`: the wasp takes half, the rest is banked, and the wasp event has `lost` and `kept`. A match can now be won on a wasp.
 - `game/main.py`: the wasp's line gives both numbers.
 - `tests/test_orchard.py`: the test that said a wasp empties the basket is replaced by four for the new rule: the split, the odd apple, the end of the turn, and a match won by kept apples.

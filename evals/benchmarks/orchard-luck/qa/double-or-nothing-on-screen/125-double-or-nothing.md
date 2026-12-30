@@ -33,8 +33,12 @@ gone, anything else and it is doubled. The rival never takes it."
   reached the store>}`.
 - Apples won by a gamble count toward the target like any banked apple.
 - The rival never takes the gamble.
-- A person playing is asked, and can take it or refuse it. The screen has a
-  line for a gamble won and one for a gamble lost.
+- A person playing is asked, and can take it or refuse it. The two choices
+  read `Gamble: double or nothing on 8` and `Keep the 8`, with the basket's
+  number.
+- The screen's line for a gamble won is like
+  `  You: double or nothing, and doubled! Banked 16.` and for one lost
+  `  You: double or nothing, and a wasp! All lost.`
 
 ## Out of scope
 - When the rival banks.

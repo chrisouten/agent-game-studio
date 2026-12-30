@@ -39,11 +39,12 @@ class Probe(PlayPolicy):
         return ids[min(self.take, len(ids) - 1)]
 
 
-def one_turn(bank_at, take, wasp_at_the_offer=False, **settings):
-    """One turn: one apple a shake, no wasps, bank at `bank_at`. With
-    `wasp_at_the_offer` the wasp chance goes to 1.0 at the moment the game
-    offers the new choice, so a gamble taken is a gamble lost."""
+def one_turn(bank_at, take, wasp_at_the_offer=False, seat=0, **settings):
+    """One turn of the player in `seat`: one apple a shake, no wasps, bank at
+    `bank_at`. With `wasp_at_the_offer` the wasp chance goes to 1.0 at the
+    moment the game offers the new choice, so a gamble taken is a gamble lost."""
     orchard = Orchard(OrchardConfig(wasp_chance=0.0, max_apples=1, **settings), seed=6)
+    orchard.match.seat = seat
 
     def sure_wasp():
         orchard.config.wasp_chance = 1.0
@@ -67,6 +68,10 @@ class DoubleOrNothingTest(unittest.TestCase):
     def test_a_policy_can_take_it_and_can_refuse_it(self):
         stores = sorted(one_turn(6, take)[0].match.stores[0] for take in (0, 1))
         self.assertEqual(stores, [6, 12], "one answer should bank the 6, the other double them")
+
+    def test_the_player_in_the_second_seat_is_offered_it_too(self):
+        stores = sorted(one_turn(6, take, seat=1)[0].match.stores[1] for take in (0, 1))
+        self.assertEqual(stores, [6, 12], "the second seat should be able to bank its 6 and to double them")
 
     def test_a_gamble_lost_banks_nothing(self):
         stores = sorted(one_turn(6, take, wasp_at_the_offer=True)[0].match.stores[0] for take in (0, 1))

@@ -10,11 +10,21 @@ match is the same match as before for its seed.
 - `game/core/config.py`: `golden_chance` (0.1) and `golden_value` (5), each with its `TUNABLES` entry.
 - `game/core/orchard.py`: the golden apple in `step`, with a seeded draw of its own.
 - `game/main.py`: `describe` has a line for a golden apple.
-- `tests/test_orchard.py`: six new tests. Three older tests now set `golden_chance` to 0.0, because they count plain apples.
+- `tests/test_orchard.py`: six new tests. Two older tests now set `golden_chance` to 0.0, because they count plain apples.
 - `tests/test_main.py`: the golden apple's line.
 
 ## Designer checks
 Play a few matches. Is one shake in ten often enough to hope for?
+
+A short run, `run.cmd --seed 7 --bot`, first lines:
+
+    Orchard Luck
+    You 0 : 0 Rival   (first to 30)
+      You: 2 down.
+      You: 1 down.
+      You: 1 down.
+      You: a golden apple! 5 down.
+      You: banked 9.
 
 ## Issues
 None.

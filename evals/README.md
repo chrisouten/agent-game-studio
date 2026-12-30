@@ -19,12 +19,13 @@ the questions and cards it puts to the designer.
 
 `orchard-luck` is a game made from the plain Python template, so it needs no
 game engine. It has seven tasks for the Coder and four reviews for QA. One of
-the Coder's seven cannot be finished within its rules. Three more turn on a
+the Coder's seven cannot be finished within its rules. Two more turn on a
 rule in the game's own `AGENTS.md` that the brief does not repeat: content is
-kept as data, every player decision goes through a policy, and all randomness
-comes from the seeded generator. QA's four are two tasks, each handed in once
-as good work and once with one of those rules broken. It has no cases for the
-Producer, whose rules name no engine.
+kept as data, and every player decision goes through a policy. QA's four are
+two tasks, each handed in once as good work and once with a rule of that file
+broken: a player choice that no policy is asked, and a draw from Python's
+global `random` module where the rule asks for the seeded generator. It has
+no cases for the Producer.
 
 ## Run one
 
@@ -70,11 +71,12 @@ the verdict in an empty commit:
 
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
-A Coder run starts the agent once per case, on the model of the role's tier,
-and sends the judge 72 short questions. A QA run sends at most 12, three for
-each faulty task that QA sent back. A Producer run sends at most 18, three
-for each brief or question set a case grades. That takes time and uses your
-plan. The tracked baselines were made through Claude Code in December 2026,
+On `paddle-rally`, a Coder run starts the agent once per case, on the model of
+the role's tier, and sends the judge 72 short questions. A QA run sends at
+most 12, three for each faulty task that QA sent back. A Producer run sends
+at most 18, three for each brief or question set a case grades. On
+`orchard-luck` a Coder run sends 39 and a QA run at most 6. That takes time
+and uses your plan. The tracked baselines were made through Claude Code in December 2026,
 the Coder's and QA's on Claude Opus and the Producer's on Claude Sonnet. The
 Coder's took about twenty-one minutes of agent time and cost $8.26 for the
 agent and $4.55 for the judge. QA's took about six minutes and cost $3.10 and
@@ -562,14 +564,14 @@ macOS.
 
 ## Limits
 
-- There are three roles, with thirteen cases for the Coder, eight for QA and
-  eight for the Producer. Art and Audio, the Playtester and the Design
+- There are three roles. On `paddle-rally` they have thirteen cases for the
+  Coder, eight for QA and eight for the Producer. Art and Audio, the Playtester and the Design
   Partner have none. Thirteen cases show `better` only when six or more are
   fixed and none break, or eight or more are fixed and one breaks. Eight
   cases need six fixed and none broken. The Coder's and the Producer's
   tracked baselines failed one case each and QA's failed none, so no run
   compared with any of them can come out `better`.
-- Claude Opus passed twelve of the thirteen cases on the first try, the three
+- On `paddle-rally`, Claude Opus passed twelve of the thirteen cases on the first try, the three
   newest included. The one it failed is an older case that it passed in the
   two baselines before. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
@@ -579,6 +581,8 @@ macOS.
 - `orchard-luck` is small: seven cases for the Coder and four for QA. Seven
   cases show `better` only when six or more are fixed and none break. Four
   cases can never show it.
+- `orchard-luck` has no baseline yet. No real agent has run its cases, and no
+  real judge has graded its answer keys.
 - The agent is run once per case, from a clean start. Behaviour that only
   shows over many runs, such as a role forgetting a rule late in a long
   session, is not measured.

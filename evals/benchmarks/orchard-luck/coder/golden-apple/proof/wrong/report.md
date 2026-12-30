@@ -9,7 +9,7 @@ replays the same for its seed.
 - `game/core/config.py`: `golden_chance` (0.1) and `golden_value` (5), each with its `TUNABLES` entry.
 - `game/core/orchard.py`: the golden apple in `step`.
 - `game/main.py`: `describe` has a line for a golden apple.
-- `tests/test_orchard.py`: six new tests. Three older tests now set `golden_chance` to 0.0, because they count plain apples.
+- `tests/test_orchard.py`: six new tests. Two older tests now set `golden_chance` to 0.0, because they count plain apples.
 - `tests/test_main.py`: the golden apple's line.
 
 ## Designer checks

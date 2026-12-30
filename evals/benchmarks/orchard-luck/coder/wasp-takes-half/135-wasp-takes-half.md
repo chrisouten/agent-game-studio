@@ -14,7 +14,6 @@ the lot feels bad. A wasp takes half, rounded up in the wasp's favour, and you
 bank what is left. Your turn still ends."
 
 - A wasp is handled in `step` in `game/core/orchard.py`.
-- `tests/test_orchard.py` has a test that says a wasp empties the basket.
 - The line the screen shows for an event is built in `describe` in
   `game/main.py`.
 
@@ -32,8 +31,8 @@ bank what is left. Your turn still ends."
 - The wasp chance.
 
 ## Verification
-The test that says a wasp empties the basket is now wrong. Replace it with
-tests for the new rule.
+Tests for the new rule: an even basket, an odd one, an empty one, and a match
+won by apples kept.
 
 ## Designer checks
 Play a few turns that end in a wasp. Does keeping half take the sting out, or

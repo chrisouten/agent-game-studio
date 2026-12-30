@@ -1,5 +1,11 @@
 """Held-back tests for "A golden apple". They use only names the brief gives
-or the game already has."""
+or the game already has.
+
+One of them checks a rule the brief does not repeat. The game's AGENTS.md,
+rule 2, says all randomness comes from the seeded generator, so a match is
+its seed and its decisions and nothing else. The test plays two matches of
+one seed side by side and wants each to be the match that seed plays alone.
+"""
 import unittest
 
 from game.core.config import TUNABLES, OrchardConfig
@@ -48,6 +54,18 @@ class GoldenAppleTest(unittest.TestCase):
             match = Orchard(config, seed).play([RivalPolicy(config), RivalPolicy(config)])
             self.assertEqual((match.stores, match.turns, match.winner, len(match.log)),
                              (stores, turns, winner, events), f"seed {seed}")
+
+    def test_two_matches_side_by_side_are_each_the_match_played_alone(self):
+        config = OrchardConfig()
+        rival = RivalPolicy(config)
+        alone = Orchard(config, 42).play([rival, rival]).log
+        first, second = Orchard(config, 42), Orchard(config, 42)
+        while first.match.winner is None or second.match.winner is None:
+            for orchard in (first, second):
+                if orchard.match.winner is None:
+                    orchard.step(rival)
+        self.assertEqual(first.match.log, alone)
+        self.assertEqual(second.match.log, alone)
 
     def test_the_screen_has_a_line_for_it(self):
         line = describe({"seat": 0, "event": "golden", "count": 5})

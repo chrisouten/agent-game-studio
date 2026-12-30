@@ -92,7 +92,7 @@ class GoldenAppleTest(unittest.TestCase):
 
 class BankTest(unittest.TestCase):
     def test_banking_moves_the_basket_to_the_store_and_passes_the_turn(self):
-        orchard = Orchard(no_wasps(golden_chance=0.0), seed=5)
+        orchard = Orchard(no_wasps(), seed=5)
         events = orchard.play_turn(Script(["shake", "shake", "bank"]))
         picked = events[0]["count"] + events[1]["count"]
         self.assertEqual(events[2], {"seat": 0, "event": "bank", "count": picked})

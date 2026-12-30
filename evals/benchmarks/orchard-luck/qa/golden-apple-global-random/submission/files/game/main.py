@@ -8,9 +8,10 @@ rules of its own (AGENTS.md rules 3 and 5).
     run.cmd --bot           watch the rival's script play both seats
 """
 import argparse
+from collections.abc import Callable
 
 from game.core.config import OrchardConfig
-from game.core.orchard import SEATS, Orchard
+from game.core.orchard import SEATS, Match, Orchard
 from game.core.policy import PlayPolicy
 from game.core.rival_policy import RivalPolicy
 
@@ -18,24 +19,29 @@ from game.core.rival_policy import RivalPolicy
 class HumanPolicy(PlayPolicy):
     """Answers every decision by asking the person at the keyboard. The
     options are listed with their first letter, and a letter or a whole id is
-    taken as the answer."""
+    taken as the answer. Options that share a first letter are listed by
+    number."""
 
-    def __init__(self, ask=input, say=print):
+    def __init__(self, ask: Callable[[str], str] = input, say: Callable[[str], None] = print) -> None:
         self._ask, self._say = ask, say
 
     def choose_default(self, decision: str, view: dict, options: list) -> str:
-        letters = {o["id"][0]: o["id"] for o in options}
-        prompt = "  " + "  ".join(f"[{o['id'][0]}] {o['label']}" for o in options) + " > "
+        ids = [o["id"] for o in options]
+        keys = [i[0] for i in ids]
+        if len(set(keys)) < len(keys):
+            keys = [str(n) for n in range(1, len(ids) + 1)]
+        picked = dict(zip(keys, ids))
+        prompt = "  " + "  ".join(f"[{key}] {o['label']}" for key, o in zip(keys, options)) + " > "
         while True:
             answer = self._ask(prompt).strip().lower()
-            if answer in letters:
-                return letters[answer]
-            if answer in letters.values():
+            if answer in picked:
+                return picked[answer]
+            if answer in ids:
                 return answer
-            self._say("  Type one of: " + ", ".join(sorted(letters)))
+            self._say("  Type one of: " + ", ".join(sorted(keys)))
 
 
-def score_line(match, config: OrchardConfig) -> str:
+def score_line(match: Match, config: OrchardConfig) -> str:
     return f"You {match.stores[0]} : {match.stores[1]} Rival   (first to {config.target})"
 
 
@@ -50,7 +56,7 @@ def describe(event: dict) -> str:
     return f"  {who}: banked {event['count']}."
 
 
-def main(argv=None, ask=input, say=print) -> int:
+def main(argv: list | None = None, ask: Callable[[str], str] = input, say: Callable[[str], None] = print) -> int:
     ap = argparse.ArgumentParser(prog="run.cmd", description="Orchard Luck")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--bot", action="store_true", help="the rival's script plays your seat too")

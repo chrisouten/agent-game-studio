@@ -345,6 +345,15 @@ def unit_checks():
           f"the plain Python benchmark has four cases for QA, two tasks as good work and as faulty work: "
           f"{[(c['id'], c['expect']) for c in reviewed]}")
     check(not (orchard["folder"] / "producer").exists(), "the plain Python benchmark has no cases for the Producer")
+    # A QA case reviews a Coder case's task. Its brief is that brief, and good work is that case's right answer.
+    briefs = {c["brief"]: c["folder"] / c["brief"] for c in made}
+    check(all(c["brief"] in briefs and (c["folder"] / c["brief"]).read_bytes() == briefs[c["brief"]].read_bytes()
+              for c in reviewed), "each QA brief of the plain Python benchmark is the Coder case's brief, word for word")
+    for c in (c for c in reviewed if c["expect"] == "pass"):
+        right = next(m["folder"] for m in made if m["brief"] == c["brief"]) / "proof" / "right" / "files"
+        files = lambda root: {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        check(files(c["folder"] / "submission" / "files") == files(right),
+              f"the good work of {c['id']} is the right answer of the Coder case on the same brief")
     for c in real + loaded:
         ids = {"queued", "asked", "raised", "answers recorded", "hard fail"} | {i["id"] for i in c.get("judge") or []}
         if any("task" in s or "answer" in s for s in c["story"]):

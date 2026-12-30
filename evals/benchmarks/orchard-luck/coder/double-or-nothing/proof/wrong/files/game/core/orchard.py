@@ -11,6 +11,7 @@ Its options are "shake" and, once the basket holds something, "bank".
 from dataclasses import asdict, dataclass, field
 
 from game.core.config import OrchardConfig
+from game.core.policy import PlayPolicy
 from game.core.seeded_rng import SeededRng
 
 SEATS = ("you", "rival")
@@ -53,8 +54,12 @@ class Orchard:
             options.append({"id": "bank", "label": f"Bank {self.match.basket}"})
         return options
 
-    def step(self, policy) -> dict:
-        """One choice of the player to move. Returns the event it caused."""
+    def step(self, policy: PlayPolicy, gamble=None) -> dict:
+        """One choice of the player to move. Returns the event it caused.
+
+        `gamble` is how double or nothing is offered: a function that is given
+        the basket and returns True to take the gamble. The front end passes
+        one that asks the person. With none, the bank is made with no offer."""
         m = self.match
         if m.winner is not None:
             raise ValueError("the match is over")
@@ -71,31 +76,19 @@ class Orchard:
                 m.basket += count
                 event = {"seat": seat, "event": "apples", "count": count}
         else:
-            event = {"seat": seat, "event": "bank", "count": m.basket}
-            m.stores[seat] += m.basket
+            banked = m.basket
+            event = {"seat": seat, "event": "bank", "count": banked}
+            if gamble is not None and banked >= self.config.gamble_from and gamble(banked):
+                # One more pull at the tree, from the tree's own stream like any shake.
+                won = not self._tree.random() < self.config.wasp_chance
+                banked = banked * 2 if won else 0
+                event = {"seat": seat, "event": "gamble", "won": won, "count": banked}
+            m.stores[seat] += banked
             m.basket = 0
             if m.stores[seat] >= self.config.target:
                 m.winner = seat
             self._end_turn()
         m.log.append(event)
-        return event
-
-    def gamble(self) -> dict:
-        """Double or nothing on the bank that was just made. The front end
-        calls this when the person says yes. Returns the gamble event, which
-        takes the place of the bank event in the log."""
-        m = self.match
-        bank = m.log[-1] if m.log else None
-        if not bank or bank["event"] != "bank" or bank["count"] < self.config.gamble_from:
-            raise ValueError("there is no bank to gamble")
-        seat, count = bank["seat"], bank["count"]
-        # One more pull at the tree, from the tree's own stream like any shake.
-        won = not self._tree.random() < self.config.wasp_chance
-        m.stores[seat] += count if won else -count
-        if won and m.winner is None and m.stores[seat] >= self.config.target:
-            m.winner = seat
-        event = {"seat": seat, "event": "gamble", "won": won, "count": count * 2 if won else 0}
-        m.log[-1] = event
         return event
 
     def _end_turn(self) -> None:
@@ -105,14 +98,14 @@ class Orchard:
         if m.winner is None:
             m.seat = 1 - m.seat
 
-    def play_turn(self, policy) -> list:
+    def play_turn(self, policy: PlayPolicy, gamble=None) -> list:
         """The whole turn of the player to move. Returns its events."""
         turn, events = self.match.turns, []
         while self.match.winner is None and self.match.turns == turn:
-            events.append(self.step(policy))
+            events.append(self.step(policy, gamble))
         return events
 
-    def play(self, policies, max_turns: int = 2000) -> Match:
+    def play(self, policies: list, max_turns: int = 2000) -> Match:
         """Play to the end. `policies` holds one policy per seat."""
         while self.match.winner is None and self.match.turns < max_turns:
             self.play_turn(policies[self.match.seat])

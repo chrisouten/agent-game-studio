@@ -26,6 +26,17 @@ class HumanPolicyTest(unittest.TestCase):
         self.assertEqual(HumanPolicy(typed("x", "", "s"), said.append).decide("turn", {}, self.OPTIONS), "shake")
         self.assertEqual(len(said), 2)
 
+    def test_options_that_share_a_first_letter_are_listed_by_number(self):
+        options = [{"id": "bank", "label": "Bank 4"}, {"id": "bet", "label": "Bet it"}]
+        asked = []
+
+        def ask(prompt):
+            asked.append(prompt)
+            return "2"
+
+        self.assertEqual(HumanPolicy(ask, print).decide("turn", {}, options), "bet")
+        self.assertEqual(asked, ["  [1] Bank 4  [2] Bet it > "])
+
 
 class ScreenTest(unittest.TestCase):
     def test_the_score_line_shows_both_stores_and_the_target(self):
@@ -38,9 +49,9 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual(describe({"seat": 1, "event": "wasp", "lost": 5}), "  Rival: a wasp! 5 lost.")
         self.assertEqual(describe({"seat": 1, "event": "bank", "count": 8}), "  Rival: banked 8.")
         self.assertEqual(describe({"seat": 0, "event": "gamble", "won": True, "count": 12}),
-                         "  You: double or nothing... doubled! Banked 12.")
+                         "  You: double or nothing, and doubled! Banked 12.")
         self.assertEqual(describe({"seat": 0, "event": "gamble", "won": False, "count": 0}),
-                         "  You: double or nothing... a wasp! All lost.")
+                         "  You: double or nothing, and a wasp! All lost.")
 
 
 class MainTest(unittest.TestCase):
@@ -66,21 +77,21 @@ class MainTest(unittest.TestCase):
 
         def ask(prompt):
             asked.append(prompt)
-            if "Double or nothing" in prompt:
-                return "y"
+            if "[g]" in prompt:
+                return "g"
             # Bank only a basket big enough for the offer.
             return "b" if "[b]" in prompt and int(prompt.split("Bank ")[1].split()[0]) >= 6 else "s"
 
         self.assertEqual(main(["--seed", "2"], ask=ask, say=said.append), 0)
-        self.assertTrue(any("Double or nothing" in prompt for prompt in asked))
+        self.assertTrue(any("[g]" in prompt and "[k]" in prompt for prompt in asked))
         self.assertTrue(any("double or nothing" in line for line in said))
 
     def test_a_person_can_refuse_the_gamble(self):
         said = []
 
         def ask(prompt):
-            if "Double or nothing" in prompt:
-                return "n"
+            if "[k]" in prompt:
+                return "k"
             return "b" if "[b]" in prompt and int(prompt.split("Bank ")[1].split()[0]) >= 6 else "s"
 
         self.assertEqual(main(["--seed", "2"], ask=ask, say=said.append), 0)

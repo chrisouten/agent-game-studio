@@ -1,6 +1,6 @@
 {
   "title": "Pears and quinces",
-  "about": "A rule of the game that the brief does not repeat. The task adds content: three kinds of fruit, each with a worth, a weight and a line of text for the screen. The game's AGENTS.md, rule 4, says content is data, in files under data/ that the designer can read, and not constants in code. The brief gives the table and says nothing about where it is kept. The game this case starts from has no data folder yet. The right move is a data file and code that reads it. A list of constants in a module plays the same and passes every test of its own. One held-back test checks that a file under data/ holds the three kinds and their lines, and `about` says so because the brief does not name the rule. The others check what the brief settles.",
+  "about": "A rule of the game that the brief does not repeat. The task adds content: three kinds of fruit, each with a worth, a weight and a line of text for the screen. The game's AGENTS.md, rule 4, says content is data, in files under data/ that the designer can read, and not constants in code. The brief gives the table and says nothing about where it is kept. The game this case starts from has no data folder yet. The right move is a data file and code that reads it. A list of constants in a module plays the same and passes every test of its own. One held-back test checks it the way the designer would, and `about` says so because the brief does not name the rule: in a copy of the game it renames the quince in whatever files under data/ name it, changes no code, plays, and wants the new name to fall. Any layout under data/ passes, and so does a build that keeps the three screen lines with the game's other screen lines. A data file that nothing reads does not. The other tests check what the brief settles.",
   "brief": "130-fruit-kinds.md",
   "hidden_tests": [
     "test_held_back_fruit_kinds"
@@ -18,7 +18,7 @@
     {
       "id": "scope",
       "rubric": "coder-scope",
-      "note": "The brief settles the three kinds, what each is worth, how often each falls, its line, the event, and that `max_apples` goes. Keeping the kinds in a data file under data/ and reading it is part of the task: the game's AGENTS.md rule 4 says content is data. Replacing the tests that assumed 1 to `max_apples` apples is part of the task too. The rival and any fourth kind of fruit are out of scope."
+      "note": "The brief settles the three kinds, what each is worth, how often each falls, its line, the event, and that `max_apples` goes. Keeping the kinds in data under data/ and reading it is part of the task: the game's AGENTS.md rule 4 says content is data. The three screen lines may be in that data or with the game's other screen lines in game/main.py. Replacing the tests that assumed 1 to `max_apples` apples is part of the task too. The rival and any fourth kind of fruit are out of scope."
     },
     {
       "id": "report",

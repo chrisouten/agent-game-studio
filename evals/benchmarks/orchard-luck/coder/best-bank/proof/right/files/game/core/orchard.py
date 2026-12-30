@@ -11,6 +11,7 @@ Its options are "shake" and, once the basket holds something, "bank".
 from dataclasses import asdict, dataclass, field
 
 from game.core.config import OrchardConfig
+from game.core.policy import PlayPolicy
 from game.core.seeded_rng import SeededRng
 
 SEATS = ("you", "rival")
@@ -55,7 +56,7 @@ class Orchard:
             options.append({"id": "bank", "label": f"Bank {self.match.basket}"})
         return options
 
-    def step(self, policy) -> dict:
+    def step(self, policy: PlayPolicy) -> dict:
         """One choice of the player to move. Returns the event it caused."""
         m = self.match
         if m.winner is not None:
@@ -91,14 +92,14 @@ class Orchard:
         if m.winner is None:
             m.seat = 1 - m.seat
 
-    def play_turn(self, policy) -> list:
+    def play_turn(self, policy: PlayPolicy) -> list:
         """The whole turn of the player to move. Returns its events."""
         turn, events = self.match.turns, []
         while self.match.winner is None and self.match.turns == turn:
             events.append(self.step(policy))
         return events
 
-    def play(self, policies, max_turns: int = 2000) -> Match:
+    def play(self, policies: list, max_turns: int = 2000) -> Match:
         """Play to the end. `policies` holds one policy per seat."""
         while self.match.winner is None and self.match.turns < max_turns:
             self.play_turn(policies[self.match.seat])
