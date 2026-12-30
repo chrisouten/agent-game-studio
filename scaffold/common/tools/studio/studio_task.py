@@ -1521,11 +1521,14 @@ def cmd_processed(cfg, args):
             git(["commit", "-m", "processed: " + ", ".join(marked), "--"] + paths)
         except Exception as e:
             # Another command of the gate commits all of tasks/. One that ran in this moment has
-            # committed the marks, so git had nothing left to commit: they are made.
+            # committed the marks, so git had nothing left to commit: they are made. Clean alone
+            # does not say so: another `processed` that failed may have put the records back.
             swept = False
             if step == "commit":
                 try:
-                    swept = git(["status", "--porcelain", "--"] + paths) == ""
+                    swept = (git(["status", "--porcelain", "--"] + paths) == ""
+                             and all(json.loads(_when_free(f.read_bytes).decode("utf-8")).get("for_producer") is False
+                                     for f in before))
                 except Exception:
                     pass
             if not swept:

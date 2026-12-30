@@ -621,6 +621,13 @@ def main():
         out = g.gate("processed", "170-ends-second", "185-fails-first", "180-fails-second")
         check(len(out.get("marked") or []) == 3 and todo() == {"merged": [], "failed": []},
               "the list is empty again once everything is marked")
+        damaged = g.repo / "tasks" / "completed" / "damaged-by-hand"
+        damaged.mkdir()
+        (damaged / "state.json").write_bytes(b"\xff\xfe not text")
+        out = g.gate("status")
+        shutil.rmtree(damaged)
+        check(out.get("ok") and todo(out) == {"merged": [], "failed": []},
+              f"a record that is not text is skipped, and `status` still answers: {out.get('message')}")
         check(g.git(["status", "--porcelain"]).stdout.strip() == "", "main is clean after the Producer's list")
 
         print("== ask, commit, lock-run")
