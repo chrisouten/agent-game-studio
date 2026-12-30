@@ -258,7 +258,7 @@ object. Exit code 0 = done, 1 = refused or failed, 2 = not now.
     QA         next --role qa -> verdict pass | verdict changes --notes-file f
     Producer   queue brief.md [--backlog] | ask slug questions.json
                | answers [--open | slug --show | slug --file answers.json]
-               | commit -m "msg" paths... | retry slug
+               | commit -m "msg" paths... | retry slug | processed slug...
     Anyone     status | lock-run -- command...
 
 What it enforces, in code:
@@ -311,6 +311,14 @@ What it enforces, in code:
   keeps the approval until `finish` is run again.
 - **Abandoned tasks.** Each Coder run that finds the task still in progress
   counts as a resume. After three, the task is failed and the lock freed.
+- **The Producer's list.** A task that merges or fails is the Producer's to
+  process: read the report or the error, queue what follows, tell you. The
+  gate keeps the list of tasks it has not processed yet, in each task's own
+  record, so the list does not depend on what an agent remembers from its
+  last run. `status` prints it under `for_producer`, and
+  `processed <slug>...` takes tasks off it. A task sent back with `retry`
+  leaves it too. Tasks that ended before a game had this version of the gate
+  are never listed.
 
 ## Harnesses
 

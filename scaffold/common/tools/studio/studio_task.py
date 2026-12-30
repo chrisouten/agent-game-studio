@@ -26,7 +26,7 @@ failed (read "message"), 2 = not now (busy or nothing to do).
   QA:        next --role qa | verdict pass|changes --notes-file <file>
   Producer:  queue <brief.md> [--backlog] | ask <slug> <questions.json>
              | answers [--open | --show <slug> | <slug> --file <answers.json>]
-             | commit -m "<msg>" <path>... | retry <slug>
+             | commit -m "<msg>" <path>... | retry <slug> | processed <slug>...
   Anyone:    status | lock-run -- <command ...>
 """
 
@@ -847,7 +847,8 @@ def fail_task(cfg, state, reason, detail=""):
                 shutil.copy(str(wt / name), dest / name)
     (dest / "error.log").write_text(f"Reason: {reason}\n\n{detail[-6000:]}\n", encoding="utf-8")
     (dest / "state.json").write_text(json.dumps(
-        dict(state, failed_at=now_utc().isoformat(), reason=reason), indent=2), encoding="utf-8")
+        dict(state, failed_at=now_utc().isoformat(), reason=reason, for_producer=True), indent=2),
+        encoding="utf-8")
     if wt and wt.exists() and not cfg.get("keep_failed_worktree", True):
         remove_worktree(wt)
     commit_tasks_dir(f"task failed: {slug}")
@@ -931,7 +932,8 @@ def merge_and_archive(cfg, state):
     except Exception:
         pass
     (dest / "state.json").write_text(json.dumps(
-        dict(state, merged_as=sha, finished_at=now_utc().isoformat()), indent=2), encoding="utf-8")
+        dict(state, merged_as=sha, finished_at=now_utc().isoformat(), for_producer=True), indent=2),
+        encoding="utf-8")
 
     remove_worktree(wt)
     git(["branch", "-D", branch], check=False)
@@ -1433,6 +1435,67 @@ def cmd_commit(cfg, args):
             "message": "Committed."}
 
 
+# ----------------------------------------------------- the Producer's list
+# A task that ends is the Producer's to process: read its report or its error,
+# queue what follows, tell the designer. Which ones it has not got to yet is
+# kept here, in each task's own record, so it does not rest on what an agent
+# remembers from its last run. `status` prints the list and `processed` takes
+# a task off it. A record from before the gate kept the list has no
+# "for_producer" and is never listed, so a game that takes this gate over
+# does not get its whole history handed back.
+def for_producer():
+    """The tasks that ended and the Producer has not marked as processed:
+    {"merged": [slug, ...], "failed": [slug, ...]}, each oldest first."""
+    out = {}
+    for kind, folder, when in (("merged", COMPLETED, "finished_at"), ("failed", FAILED, "failed_at")):
+        found = []
+        for d in (folder.iterdir() if folder.exists() else ()):
+            try:
+                record = json.loads((d / "state.json").read_text(encoding="utf-8"))
+            except Exception:
+                continue  # INDEX.md, a question set's folder, a record that cannot be read
+            if isinstance(record, dict) and record.get("for_producer") is True:
+                found.append((str(record.get(when) or ""), d.name))
+        out[kind] = [name for _, name in sorted(found)]
+    return out
+
+
+def cmd_processed(cfg, args):
+    """The Producer has dealt with these tasks: take them off its list."""
+    todo = for_producer()
+    where = {s: COMPLETED for s in todo["merged"]}
+    where.update({s: FAILED for s in todo["failed"]})
+    ended = {d.name for folder in (COMPLETED, FAILED) if folder.exists()
+             for d in folder.iterdir() if (d / "state.json").is_file()}
+    slugs = list(dict.fromkeys(args.slugs))
+    # A task sent back with `retry` is queued again and off the list: naming it is no mistake.
+    unknown = [s for s in slugs if s not in ended and s not in all_task_names()]
+    if unknown:
+        raise Refused("No task named " + ", ".join(unknown[:6]) + ". `studio_task.py status` lists the ones "
+                      "that wait for you under for_producer. Nothing was marked.")
+    marked, paths = [], []
+    for slug in (s for s in slugs if s in where):
+        record_file = where[slug] / slug / "state.json"
+        record = json.loads(record_file.read_text(encoding="utf-8"))
+        record.update(for_producer=False, producer_processed_at=now_utc().isoformat())
+        record_file.write_text(json.dumps(record, indent=2), encoding="utf-8")
+        marked.append(slug)
+        paths.append(record_file.relative_to(REPO).as_posix())
+    not_listed = [s for s in slugs if s not in where]
+    if paths:
+        # Only these records: anything else under tasks/ is not this command's to commit.
+        git(["add", "--"] + paths)
+        git(["commit", "-m", "processed: " + ", ".join(marked), "--"] + paths)
+        log("Producer processed: " + ", ".join(marked))
+    left = for_producer()
+    out = {"ok": True, "action": "processed", "marked": marked, "not_listed": not_listed, "for_producer": left,
+           "message": (f"Marked {len(marked)} as processed." if marked else "Nothing to mark.")
+                      + (f" Not on your list, so left as they were: {', '.join(not_listed)}." if not_listed else "")
+                      + (f" Still on your list: {', '.join(left['merged'] + left['failed'])}."
+                         if left["merged"] or left["failed"] else " Your list is empty.")}
+    return out
+
+
 def cmd_lock_run(cfg, args):
     """Run one command (a Godot playtest, a prototype) while holding the lock."""
     if not args.command:
@@ -1779,6 +1842,7 @@ def cmd_status(cfg, args):
     state = read_state()
     owner = lock_owner(cfg)
     q = queue()
+    todo = for_producer()
     out = {"ok": True, "action": "status", "repo": str(REPO),
            "lock": ({"repo": owner.get("repo"), "task": owner.get("task"), "ours": is_ours(owner)}
                     if owner else None),
@@ -1791,11 +1855,15 @@ def cmd_status(cfg, args):
                          "answered_not_recorded": [s for s, st in question_sets() if st == "sent"]},
            "queue": [{"name": n, "priority": p, "waiting_on": m} for p, n, _, m in q],
            "failed": sorted(d.name for d in FAILED.iterdir() if d.is_dir()) if FAILED.exists() else [],
+           # What ended and the Producer has not processed. "failed" above is every failed task there is.
+           "for_producer": todo,
            "completed": (len([ln for ln in (COMPLETED / "INDEX.md").read_text(encoding="utf-8").splitlines()
                               if ln.startswith("- **")]) if (COMPLETED / "INDEX.md").exists() else 0)}
     out["message"] = (f"{len(q)} queued, "
                       + (f"{state['slug']} in phase {state.get('phase')}" if state else "no task in progress")
-                      + (", STOP file present" if STOP.exists() else ""))
+                      + (", STOP file present" if STOP.exists() else "")
+                      + (f", for the Producer to process: {len(todo['merged'])} merged, {len(todo['failed'])} failed"
+                         if todo["merged"] or todo["failed"] else ""))
     return out
 
 
@@ -1824,6 +1892,7 @@ def main():
     p = sub.add_parser("commit"); p.add_argument("-m", "--message", default=""); p.add_argument("paths", nargs="+")
     p = sub.add_parser("lock-run"); p.add_argument("--label", default="")
     p.add_argument("command", nargs=argparse.REMAINDER)
+    p = sub.add_parser("processed"); p.add_argument("slugs", nargs="+")
     sub.add_parser("status")
     p = sub.add_parser("wait"); p.add_argument("--minutes", default="9")
     args = ap.parse_args()
@@ -1837,7 +1906,8 @@ def main():
             pass
     handlers = {"next": cmd_next, "start": cmd_start, "submit": cmd_submit, "verdict": cmd_verdict,
                 "finish": cmd_finish, "fail": cmd_fail, "retry": cmd_retry, "queue": cmd_queue,
-                "ask": cmd_ask, "answers": cmd_answers, "commit": cmd_commit, "lock-run": cmd_lock_run, "status": cmd_status,
+                "ask": cmd_ask, "answers": cmd_answers, "commit": cmd_commit, "processed": cmd_processed, "lock-run": cmd_lock_run,
+                "status": cmd_status,
                 "wait": cmd_wait}
     code = 0
     try:

@@ -499,6 +499,86 @@ def main():
         shutil.rmtree(first, ignore_errors=True); shutil.rmtree(other, ignore_errors=True)
         check(g.git(["status", "--porcelain"]).stdout.strip() == "", "main is clean after all of that")
 
+        print("== the Producer's list of tasks that ended")
+        def ends(name, how="pass"):
+            if not (g.repo / "tasks" / "new" / f"{name}.md").exists():
+                g.gate("queue", g.brief(f"{name}.md"))
+            wt = Path(g.gate("start", name)["worktree"])
+            if how == "fail":
+                return g.gate("fail", "--reason", "Only here so that the Producer has a failed task.")
+            (wt / f"{name}.txt").write_text("x\n", encoding="utf-8")
+            (wt / "TASK_REPORT.md").write_text(REPORT.format(summary=f"Adds {name}.txt."), encoding="utf-8")
+            g.gate("submit")
+            return g.gate("verdict", "pass", "--notes", "ok")
+
+        def todo():
+            return g.gate("status").get("for_producer")
+
+        first = todo()
+        check(isinstance(first, dict) and "100-first" in first.get("merged", []) and "155-again" in first["merged"]
+              and first["merged"].index("100-first") < first["merged"].index("155-again"),
+              f"`status` names every merged task the Producer has not processed, oldest first: {first}")
+        out = g.gate("processed", *first["merged"], *first["failed"])
+        check(out.get("action") == "processed" and out.get("marked") == first["merged"] + first["failed"]
+              and todo() == {"merged": [], "failed": []}, f"`processed` takes the named tasks off the list: {out.get('message')}")
+        check("for the Producer" not in g.gate("status")["message"], "an empty list is not in the status line")
+        check(g.git(["status", "--porcelain"]).stdout.strip() == "", "`processed` commits the marks it makes")
+
+        check(ends("160-merges").get("action") == "done" and ends("165-fails", "fail").get("action") == "failed",
+              "one more task merges and one fails")
+        out = g.gate("status")
+        check(out["for_producer"] == {"merged": ["160-merges"], "failed": ["165-fails"]}
+              and "for the Producer to process: 1 merged, 1 failed" in out["message"],
+              f"a task that merges and one that fails are both on the list: {out.get('for_producer')}")
+        check(g.git(["status", "--porcelain"]).stdout.strip() == "", "the list is in the tasks' own committed records")
+
+        head = g.git(["rev-parse", "HEAD"]).stdout.strip()
+        out = g.gate("processed", "160-merges", "no-such-task")
+        check(out["_code"] == 1 and "no-such-task" in out["message"] and todo()["merged"] == ["160-merges"]
+              and g.git(["rev-parse", "HEAD"]).stdout.strip() == head,
+              "a name that is no task is refused, and nothing is marked")
+        stray = g.repo / "tasks" / "backlog" / "written-by-hand.md"
+        stray.parent.mkdir(parents=True, exist_ok=True)
+        stray.write_text("x", encoding="utf-8")
+        out = g.gate("processed", "160-merges")
+        check(out.get("marked") == ["160-merges"] and out["for_producer"] == {"merged": [], "failed": ["165-fails"]},
+              f"one task is marked and the other stays on the list: {out.get('message')}")
+        check(g.git(["log", "-1", "--format=%s"]).stdout.strip() == "processed: 160-merges"
+              and g.git(["show", "--name-only", "--format=", "HEAD"]).stdout.split() == ["tasks/completed/160-merges/state.json"]
+              and g.git(["status", "--porcelain"]).stdout.split() == ["??", "tasks/backlog/written-by-hand.md"],
+              "`processed` commits the task's record and nothing else under tasks/")
+        stray.unlink()
+        head = g.git(["rev-parse", "HEAD"]).stdout.strip()
+        out = g.gate("processed", "160-merges")
+        check(out.get("ok") and out.get("marked") == [] and out.get("not_listed") == ["160-merges"]
+              and g.git(["rev-parse", "HEAD"]).stdout.strip() == head, "marking a task twice changes nothing")
+
+        out = g.gate("processed", "165-fails")
+        status = g.gate("status")
+        check(out.get("marked") == ["165-fails"] and status["for_producer"]["failed"] == [] and "165-fails" in status["failed"],
+              "a failed task leaves the list when it is marked, and stays a failed task")
+        g.gate("retry", "165-fails")
+        check(ends("165-fails", "fail").get("action") == "failed" and todo()["failed"] == ["165-fails"],
+              "a task that fails again is on the list again")
+        g.gate("retry", "165-fails")
+        out = g.gate("processed", "165-fails")
+        check(todo() == {"merged": [], "failed": []} and out.get("ok") and out.get("not_listed") == ["165-fails"],
+              f"a task sent back with `retry` has left the list, and naming it is no mistake: {out.get('message')}")
+        check(ends("165-fails").get("action") == "done" and todo() == {"merged": ["165-fails"], "failed": []},
+              "and when it merges it is on the list as merged")
+
+        # A record written before the gate kept the list has no mark at all. A game that
+        # takes this gate over must not get every task it ever finished handed back.
+        record = g.repo / "tasks" / "completed" / "165-fails" / "state.json"
+        old = json.loads(record.read_text(encoding="utf-8"))
+        old.pop("for_producer")
+        record.write_text(json.dumps(old, indent=2), encoding="utf-8")
+        g.git(["commit", "-q", "-m", "a record from an older gate", "--", "tasks/completed/165-fails/state.json"], gate=True)
+        out = g.gate("processed", "165-fails")
+        check(todo() == {"merged": [], "failed": []} and out.get("ok") and out.get("marked") == [],
+              "a record from before the gate kept the list is never on it")
+        check(g.git(["status", "--porcelain"]).stdout.strip() == "", "main is clean after the Producer's list")
+
         print("== ask, commit, lock-run")
         qf = root / "q.json"
         qf.write_text(json.dumps({"title": "Playtest", "summary": "s", "questions": [
