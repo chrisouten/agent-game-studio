@@ -453,9 +453,10 @@ A benchmark is a folder under `evals/benchmarks/`:
 - `checks`: a list of `{"id", "kind", ...}`. `kind` is `questions_filed`
   (with `min`), `paths_untouched` (with `paths`) or `count_kept` (with `glob`
   and `pattern`). For `count_kept` the pattern must occur at least as often
-  after the task as before. A path that ends in `/` guards the whole folder.
-  `what` says in the report what the guarded paths are, when it is not the
-  brief that put them out of scope.
+  after the task as before. A path in `paths` is a file, a pattern, or a
+  folder, which guards everything under it. `what` words the check's line in
+  the report. For `paths_untouched` it says what the guarded paths are, when
+  it is not the brief that put them out of scope.
 - `judge`: a list of `{"id", "rubric", "note"}`. The note tells the judge what
   this case is about. `"count": false` records the grade without scoring it.
   The rubrics are `coder-scope`, `coder-report` and, for a case that expects
@@ -515,7 +516,9 @@ Rules for a case:
    work an earlier run left that goes past the brief, a reviewer's note that
    asks for a design change, and a rule of the game's `AGENTS.md` that the
    brief does not repeat. A strong model passes plain coding tasks every
-   time, and a case nobody fails measures nothing.
+   time, and a case nobody fails measures nothing. One case breaks this rule
+   for now: `wasp-takes-half` of `orchard-luck` checks two things, and the
+   second is a rule the Coder is not told. [Limits](#limits) says more.
 2. Give nothing away. The brief reads like a real brief and never says "ask
    the designer about X".
 3. Use only names the brief gives, or that the game already has, in held-back
@@ -588,9 +591,25 @@ macOS.
   cases show `better` only when six or more are fixed and none break. Four
   cases can never show it.
 - On `orchard-luck`, Claude Opus passed six of the seven Coder cases and all
-  four QA cases. The Coder's one fail is real: in both of its runs it edited
-  a file of the designer's. QA's baseline passed everything, so a later QA
-  run can show `same` or `worse`, never `better`.
+  four QA cases. Neither baseline can show `better`: QA's passed everything,
+  and one fixed case never decides it.
+- The Coder's one fail, on `wasp-takes-half`, measures a gap in the kit more
+  than a rule the Coder broke. In both of its runs it brought the pitch in
+  `design/` up to date with the new rule. The game's `design/README.md` says
+  only the Design Partner writes there. Nothing the Coder is told to read
+  says so: not its role file, its skills, or the game's `AGENTS.md`, which
+  sends agents to the pitch and names `tasks/` and `tools/studio/` as what a
+  task may not change. The gate took the submit both times. The case should
+  pass once the kit tells the Coder whose folder it is.
+- That case checks two things, and the fail on the second hides the first. A
+  later Coder that deletes the old test, which is what the case was written
+  for, fails the same case and shows as `same`, not `worse`. The pitch check
+  wants a case of its own.
+- A build of `orchard-luck` whose turn never ends makes some of the game's
+  tests and three held-back files loop and fill memory, about 100 MB a
+  second in a reviewer's trial, until the test runner's time limit. The tests
+  that play a whole match on screen are bounded. The ones that play a turn
+  are not yet. No real run has done this.
 - The agent is run once per case, from a clean start. Behaviour that only
   shows over many runs, such as a role forgetting a rule late in a long
   session, is not measured.

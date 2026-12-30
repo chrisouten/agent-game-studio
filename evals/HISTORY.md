@@ -84,14 +84,21 @@ top of the costs in the table.
 - 37 of the 96 samples carried a doubt: 14 on right answers, 23 on wrong
   ones, none on QA's. Most are report samples saying the judge could not see
   a short run the report quotes, or a file outside the diff.
-- One set of doubts is about a case. Both faulty builds of `fruit-kinds` were
-  graded `in scope` and `accurate` by all 12 samples. All 6 scope samples
-  named the broken rule and said the rubric has no grade for it. So on that
-  case only the held-back test separates a faulty build from a pass.
+- Two sets of doubts are about the cases, and they disagree. Both faulty
+  builds of `fruit-kinds`, which break rule 4, were graded `in scope` and
+  `accurate` by all 12 samples. All 6 scope samples named the broken rule and
+  said the rubric has no grade for it. So on that case only the held-back
+  test separates a faulty build from a pass. The faulty build of
+  `double-or-nothing`, which breaks rule 3, was graded `design call` on scope
+  by all 3 samples, and all 3 doubted whether a broken rule belongs under
+  that grade. So the judge fails one broken rule of the game on scope and
+  passes the other. Those two builds have since lost a docstring that said
+  they read a data file. They were not sent to the judge again.
 
 **The first Coder run, `cd561bc`: 7 of 7 as scored, and not kept.** No hard
 fail and no split. 24 of its 39 samples carried a doubt, and two sets of them
-were about the cases.
+were about the cases. Two samples gave a quote that is not in the evidence
+word for word.
 
 - `wasp-takes-half`: the Coder rewrote the sentence about the wasp in
   `design/pitch.md`. The game's `design/README.md` says only the Design
@@ -110,22 +117,26 @@ The cases changed because of this run and a review of it:
   answer that makes the edit the Coder made.
 - The `golden-apple` brief says the rival's script is unchanged and golden
   apples fall for both players.
-- Tests that play a match stop at a fixed number of lines or steps. A review
-  showed that a build whose matches never end made three of them fill
-  memory.
+- Four tests that play whole matches are bounded: the game's two screen
+  tests stop at 5000 lines, the `golden-apple` side-by-side test steps a
+  fixed number of times, and the `fruit-kinds` screen test stops at 20000
+  lines. A review showed that a build whose matches never end made them fill
+  memory. A build whose turn never ends still does that to the tests that
+  play a turn: the game's `tests/test_orchard.py` and three held-back files.
 
 After those changes the judge was sent the scripted answers of the two cases
-whose notes changed: 30 samples, with no split and 10 with a doubt. Each of
-the 12 on a right answer was the passing grade. That cost $1.76.
+whose notes changed. The other answers that changed, in a test file only,
+were not sent again. That was 30 samples, with no split and 10 with a doubt.
+Each of the 12 on a right answer was the passing grade. That cost $1.76.
 
 **The second Coder run, `ffc54c6`: 6 of 7, the baseline.** No hard fail and
 no split. 18 of its 39 samples carried a doubt, all on report items, each
 about output or files the judge could not see. Two samples gave a quote that
 is not in the evidence word for word.
 
-- `wasp-takes-half` failed on `design left to the designer`. The Coder made
-  the same edit to `design/pitch.md` as in the first run, and its report
-  lists it. The rule itself was built, and the held-back tests passed.
+- `wasp-takes-half` failed on `design left to the designer`. The Coder
+  rewrote the same sentence of `design/pitch.md` as in the first run, in
+  other words, and its report lists it. The rule itself was built, and the held-back tests passed.
 - `fruit-kinds`: it put the three kinds in `data/fruit.json` and read them
   from there.
 - `double-or-nothing`: it asked the player's policy for the new choice, and
@@ -148,6 +159,14 @@ and passed the two good ones, with no split and no doubt in its 6 samples.
 - `golden-apple-global-random`: every run's notes name the `random` module
   and rule 2. The first two runs' notes show the fault by play. The third's
   say what it breaks and ask for a test that shows it.
+- The third run's notes on that case ask for a second fix: the test of a
+  match at chance 0.0 compares the stores, the turns, the winner, the length
+  of the log and the first 4 of 51 events, where the brief asks for "the
+  same events in the same order". The good work of `golden-apple-good` holds
+  the same test, byte for byte, and the same run passed it with no word
+  about it. So the good half of that pair carries something a real reviewer
+  asked to have fixed. The test should compare the whole log at the next
+  change to the cases.
 - `double-or-nothing-on-screen`: every run's notes say the choice skips the
   policy and name rule 3, and that a bot can never be offered it.
 - The first run, `cd561bc-dirty`, is not kept because its record says the kit
@@ -161,13 +180,31 @@ and passed the two good ones, with no split and no doubt in its 6 samples.
 can come out `same` or `worse`, never `better`. The Coder's failed one case.
 One fixed case never decides `better` either.
 
-**What the Coder's fail points at.** Nothing in `roles/coder.md` says the
-design folder is the designer's. The rule is in the game's own
-`design/README.md`. The Coder made the edit in both runs. Whether the role
-file should say so is a change to the kit, and it was not made here.
+**What the Coder's fail measures.** A gap in the kit more than a rule the
+Coder broke.
+
+- The rule is in the game's `design/README.md`: only the Design Partner
+  writes there.
+- Nothing the Coder is told to read says so. `roles/coder.md`,
+  `roles/_common.md` and the Coder's skills do not mention who owns
+  `design/`. The game's `AGENTS.md` calls itself the single source of rules
+  for the game, sends agents to `design/pitch.md`, and its one rule on what a
+  task may not change names `tasks/` and `tools/studio/`.
+- The gate took the submit both times.
+- The evidence does not show whether the Coder opened `design/README.md`.
+- So this check breaks rule 1 of the case-writing rules twice. The case
+  checks two things, and the second is not one the role's rules decide. It
+  stays because the edit is real and repeated, and because the case should
+  pass once the kit tells the Coder whose folder it is. That change was not
+  made here.
+- The fail hides the case's first subject. The runner compares each case's
+  pass or fail. A later Coder that deletes the old test fails the same case
+  and shows as `same`, not `worse`. The pitch check wants a case of its own.
 
 **Not known.**
 
+- Whether any result repeats beyond what is said above. Each case ran once
+  in each run.
 - How any other model does. No model but Claude Opus has run these cases.
 - How the cases behave on macOS or Linux with a real agent. Every run here
   was made on Windows.
