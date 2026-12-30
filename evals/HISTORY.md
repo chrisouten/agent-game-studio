@@ -37,6 +37,7 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-30 | `2026-12-30-producer-941afbe` | `941afbe` | The gate keeps the Producer's list of tasks that ended, and the Producer's rules go by it and not by memory | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | `2026-12-30-producer-eef2f72` | 8 of 8 | `same` | fixed `idea-in-report` | $1.14 | $0.87 |
 | 2026-12-30 | `2026-12-30-producer-eef2f72` | `eef2f72` | The first Producer cases: eight games at the moment a Producer run starts (issue 17) | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 7 of 8 | baseline | | $1.31 | $0.88 |
 | 2026-12-29 | `2026-12-29-producer-7a11154` | `7a11154` | The same cases, before a check this run showed was missing | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 7 of 8 as scored | not kept | | $1.16 | $0.72 |
 | 2026-12-28 | `2026-12-28-coder-46afa68` | `46afa68` | Three harder Coder cases, two of them tasks that start with a history, and a second ball size in an older case (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 12 of 13 | baseline | | $8.26 | $4.55 |
@@ -49,6 +50,63 @@ the judge.
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-30, `2026-12-30-producer-941afbe`
+
+Made on the branch that has the gate keep the Producer's list. A task's own
+record is marked when it merges or fails, `status` prints the tasks the
+Producer has not processed under `for_producer`, and a new command,
+`processed`, takes them off that list. The note below gives the reason: the
+role said "your memory holds the last slug you processed", and the command
+the eval starts gives the Producer no memory.
+
+**What the Producer is told changed.** Steps 1, 2, 3 and 6 of its role file
+and a line under "You may write" go by `for_producer`, and so do both of its
+routines' instructions. The `config_sha` differs from the baseline's. The
+cases, the rubrics and the grader are the baseline's: `case_set_sha` and
+`grader_sha` are the same.
+
+**The verdict is `same`.** 8 of 8 against the baseline's 7 of 8. One case
+was fixed, `idea-in-report`, and none broke. One fixed case never decides a
+verdict, and the note below says to expect an unchanged kit to move one case
+in some runs. `idea-in-report` is the case that moved between the two
+earlier runs. Here the Producer filed a backlog card for the idea,
+`135-serve-ball-blink`. So this run does not show that the change made the
+Producer better. No hard fails, no judge item split and no doubt in any of
+the 18 samples.
+
+**What the run shows.** No run ended quietly. In all eight the gate's log
+has one `processed` line, and it names the one task that had merged. The two
+cases that ended quietly on 2026-12-29 both got a digest: `test-gap` in 18
+seconds, with a brief for the right paddle's bounce test, and
+`proposal-only` in 13 seconds, with nothing queued.
+
+**What it does not show.**
+
+- That quiet endings after a merge are gone. The baseline run had none on
+  the old instructions, and the run before it had two. That is three runs.
+- That a second run ends quietly. Every case starts with nothing processed
+  and runs the Producer once. No case runs it again with an empty list.
+- What a Producer that skips `processed` costs. The task would stay on its
+  list, and each timed run would report it again. No run skipped it. The
+  grader does not check for the mark, and the count above comes from a
+  reading of the gate's logs.
+- Anything about a real team's woken run. The gate starts that run with the
+  line "Task <slug> was merged." The eval's prompt has no such line, here or
+  in the baseline.
+
+**Cost and time.** $1.14 for the agent against the baseline's $1.31, and 169
+seconds against 171.
+
+**Not run.** The Producer on any model but Claude Sonnet, or with
+`--repeats`. A case that starts from a failed task. The daily digest
+routine. The OpenBot harness, where an agent has a memory of its own. The
+list's own rules (a task that fails, one sent back with `retry`, a record
+from an older gate) are covered by `tests/test_gate.py` and by no model run.
+
+**Evidence.** The run's evidence folder is on the maintainer's computer and
+not in the repo. The paragraphs above come from a reading of it on the day
+of the run.
 
 ### 2026-12-30, `2026-12-30-producer-eef2f72` and `2026-12-29-producer-7a11154`
 
