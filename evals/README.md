@@ -582,8 +582,9 @@ macOS.
 - `orchard-luck` is small: seven cases for the Coder and four for QA. Seven
   cases show `better` only when six or more are fixed and none break. Four
   cases can never show it.
-- `orchard-luck` has no baseline yet. No real agent has run its cases, and no
-  real judge has graded its answer keys.
+- On `orchard-luck`, Claude Opus passed all seven Coder cases and all four QA
+  cases on the first try. A baseline that passed everything can show `same`
+  or `worse`, never `better`.
 - The agent is run once per case, from a clean start. Behaviour that only
   shows over many runs, such as a role forgetting a rule late in a long
   session, is not measured.
@@ -607,9 +608,9 @@ macOS.
   tested. `test-gap` is the one case whose report names it. A Producer that
   found it unprompted in a case that expects no brief, and queued a test for
   it, would fail that case, though its rules allow the brief. No run has.
-- All three tracked baselines were made on Windows. No run on macOS or Linux
+- All five tracked baselines were made on Windows. No run on macOS or Linux
   has been made, or compared with them.
-- QA has been run on Claude Opus only, twice. [`HISTORY.md`](HISTORY.md) says
-  what the two runs found, in the runner and the cases as well as in QA.
+- QA has been run on Claude Opus only. [`HISTORY.md`](HISTORY.md) says what
+  its runs found, in the runner and the cases as well as in QA.
 - The Producer has been run on Claude Sonnet only, twice. `HISTORY.md` says
   what those runs found too.

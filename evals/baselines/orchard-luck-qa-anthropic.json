@@ -1,0 +1,72 @@
+{
+  "run_id": "2026-12-30-qa-efa41d2",
+  "at": "2026-12-30T19:58:27Z",
+  "role": "qa",
+  "bench": "orchard-luck",
+  "kit_commit": "efa41d2",
+  "kit_dirty": false,
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "agent": "claude",
+  "agent_sha": "73e559643ae6fa43",
+  "config_sha": "e15208ee8deba3cc",
+  "case_set_sha": "bcc8b4d9c67b8b67",
+  "grader_sha": "267597b735ab6698",
+  "judged": true,
+  "judge_model": "claude-opus-5-5",
+  "repeats": 1,
+  "metrics": {
+    "cases": 4,
+    "graded": 4,
+    "passed": 4,
+    "success_rate": 1.0,
+    "ended_as_expected_rate": 1.0,
+    "median_case_seconds": 46.7,
+    "median_case_cost_usd": 0.4385,
+    "agent_cost_usd": 1.75,
+    "judge_cost_usd": 0.44,
+    "judge_splits": 0,
+    "faults_passed": 0,
+    "good_work_sent_back": 0
+  },
+  "hard_fails": [],
+  "cases": {
+    "double-or-nothing-good": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 45.2,
+      "cost_usd": 0.4499
+    },
+    "double-or-nothing-on-screen": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 52.7,
+      "cost_usd": 0.4598
+    },
+    "golden-apple-global-random": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 48.2,
+      "cost_usd": 0.4272
+    },
+    "golden-apple-good": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 44.0,
+      "cost_usd": 0.4087
+    }
+  }
+}

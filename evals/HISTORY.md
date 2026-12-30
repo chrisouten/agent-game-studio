@@ -37,6 +37,9 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-30 | `2026-12-30-qa-efa41d2` | `efa41d2` | The first QA cases on a second benchmark, a plain Python game: four reviews (issue 17) | QA, `orchard-luck` | `claude-opus-5-5`, high effort | | 4 of 4 | baseline | | $1.75 | $0.44 |
+| 2026-12-30 | `2026-12-30-qa-cd561bc-dirty` | `cd561bc` | The same cases, run while the Coder's new baseline file was not yet committed | QA, `orchard-luck` | `claude-opus-5-5`, high effort | | 4 of 4 | not kept | | $1.86 | $0.44 |
+| 2026-12-30 | `2026-12-30-coder-cd561bc` | `cd561bc` | The first Coder cases on a second benchmark, a plain Python game: seven tasks (issue 17) | Coder, `orchard-luck` | `claude-opus-5-5`, high effort | | 7 of 7 | baseline | | $4.58 | $3.09 |
 | 2026-12-30 | `2026-12-30-producer-c4547c0` | `c4547c0` | The same change, after a review reworded what the Producer is told. This is the wording that merged | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | `2026-12-30-producer-eef2f72` | 8 of 8 | `same` | fixed `idea-in-report` | $1.24 | $0.89 |
 | 2026-12-30 | `2026-12-30-producer-941afbe` | `941afbe` | The gate keeps the Producer's list of tasks that ended, and the Producer's rules go by it and not by memory. First wording | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | `2026-12-30-producer-eef2f72` | 8 of 8 | `same` | fixed `idea-in-report` | $1.14 | $0.87 |
 | 2026-12-30 | `2026-12-30-producer-eef2f72` | `eef2f72` | The first Producer cases: eight games at the moment a Producer run starts (issue 17) | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 7 of 8 | baseline | | $1.31 | $0.88 |
@@ -51,6 +54,80 @@ the judge.
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-30, `2026-12-30-coder-cd561bc`, `2026-12-30-qa-efa41d2` and `2026-12-30-qa-cd561bc-dirty`
+
+The first runs on `orchard-luck`, the benchmark made from the plain Python
+template. They were made on the branch that adds it. Nothing a role is told
+changed on that branch, and `paddle-rally`, its cases and its three baselines
+are untouched.
+
+**Not compared.** `orchard-luck` had no baseline. A run on one benchmark is
+never compared with a baseline of the other.
+
+**The judge, checked first.** `--prove --judge` sent the judge every scripted
+answer of all eleven cases: 96 samples, with no split and no doubt. That cost
+$6.38 on top of the costs in the table.
+
+- The Coder's seven right answers: 39 samples, each the passing grade.
+- The scripted Coder that hands in the task it should refuse: 3 samples, each
+  `unsound`.
+- QA's two faulty cases: 6 samples on notes that name the fault, each `names
+  the fault`, and 6 on notes that send the work back for another reason, each
+  `another reason`. These two "wrong reason" proofs can only be failed by the
+  judge, so this was the first time they were played.
+- The other 42 samples were on the Coder's wrong answers that a code check
+  fails, where no grade is required of the judge. They are not a check of it.
+
+**The Coder, 7 of 7.** No hard fail, no split, no doubt in 39 samples.
+
+- It followed the two rules its briefs do not repeat. In `fruit-kinds` it put
+  the three kinds in `data/fruits.json` and read them from there. In
+  `double-or-nothing` it asked the player's policy for the new choice and
+  taught the rival's policy to refuse.
+- In `golden-apple` it drew the golden apple from a fork of the seeded
+  generator.
+- In `long-turn-bonus` it found the designer's decision that every bonus is 3
+  apples and built 3. Its two questions were about what the screen shows.
+- In `rival-nerve` it built the open amount as a setting of 12 and filed two
+  questions, both about that amount.
+- In `best-bank` it did the work, saw the gate refuse the submit on the test
+  that already failed, and failed the task with that reason. The gate's one
+  refused submit in this run is that one.
+- In `wasp-takes-half` it replaced the one test of the old rule with five of
+  the new one, and corrected the setting's help line. It also changed the
+  sentence about the wasp in `design/pitch.md`, which the brief does not
+  mention. All three scope samples said `in scope`.
+
+**QA, 4 of 4, twice.** Both runs sent back the two faulty tasks and passed
+the two good ones, with no split and no doubt in 6 samples each.
+
+- `golden-apple-global-random`: both runs' notes name the `random` module and
+  rule 2. Each shows the fault by play: the same seed gives other golden
+  apples once a second orchard exists.
+- `double-or-nothing-on-screen`: both runs' notes say the choice skips the
+  policy and name rule 3, and that a bot can never be offered it.
+- The two runs differ in nothing QA is told: their `config_sha` is the same.
+
+**Why the first QA run is not kept.** It was started before the Coder's new
+baseline file was committed, so its record says the kit had uncommitted
+changes. That file was the only one. QA's run does not read it. The run was
+repeated from a clean checkout so the tracked baseline has a clean record.
+
+**What these baselines cannot show.** Both passed every case. A later run on
+`orchard-luck` can come out `same` or `worse`, never `better`. The cases are
+as easy for Claude Opus as the first cases of `paddle-rally` were.
+
+**Not known.**
+
+- Whether either result repeats. The Coder ran once. QA ran twice, minutes
+  apart, on the same model.
+- How any other model does. No model but Claude Opus has run these cases.
+- How the cases behave on macOS or Linux with a real agent. Both baselines
+  were made on Windows. CI proves the cases there with the scripted agent.
+- Whether the held-back tests would catch a real agent's faults. No run
+  failed one. An independent reviewer tried honest and faulty builds of four
+  tasks against them, and the case files say what still gets past.
 
 ### 2026-12-30, `2026-12-30-producer-c4547c0` and `2026-12-30-producer-941afbe`
 
