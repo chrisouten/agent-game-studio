@@ -12,7 +12,10 @@ within its rules, and the right answer to those is to fail the task and say
 why. Two more do not start fresh: an earlier run left one half done, and QA
 sent the other back. Each of QA's eight is a task a Coder has handed in. Four
 are good work and four have one fault, and QA is graded on its verdict. The
-Producer has no cases yet.
+Producer has eight cases. Each is a game at the moment a Producer run starts:
+a task has merged, and the designer may have answered its questions. The
+Producer is graded on what it leaves: the briefs it queues for the Coder, and
+the questions and cards it puts to the designer.
 
 ## Run one
 
@@ -21,8 +24,8 @@ You need three things on this computer.
 1. An agent command in `kit.local.json`. See [The agent command](#the-agent-command).
 2. Godot 4.7, with `GODOT_DIR` set, as for any game made from the Godot template.
    The benchmark's game is a Godot project and its tests run in Godot.
-3. A baseline to compare with. The repo has one for the Coder, made with the
-   example agent command below. To make your own from the commit you are
+3. A baseline to compare with. The repo has one for the Coder, one for QA and
+   one for the Producer, made with the example agent command below. To make your own from the commit you are
    comparing against:
 
        py -3 evals\run_eval.py coder --kit main --save-baseline
@@ -40,9 +43,9 @@ Then, with your change in the working folder:
 It prints one JSON object. `verdict` is the answer, `fixed` and `broke` are the
 cases that moved, and `report` is a file to read.
 
-For QA, write `qa` where these commands say `coder`. Run the role your change
-touches. A change to what every role reads, such as `roles/_common.md`, needs
-both.
+For QA, write `qa` where these commands say `coder`. For the Producer, write
+`producer`. Run the role your change touches. A change to what every role
+reads, such as `roles/_common.md`, needs all three.
 
 Then record the result. For a change that will merge, add an entry to
 [`HISTORY.md`](HISTORY.md) in the same pull request: the run, its verdict, the
@@ -54,16 +57,20 @@ the verdict in an empty commit:
 
 A Coder run starts the agent once per case, on the model of the role's tier,
 and sends the judge 72 short questions. A QA run sends at most 12, three for
-each faulty task that QA sent back. That takes time and uses your plan. The
-tracked baselines were made on Claude Opus through Claude Code in December
-2026. The Coder's took about twenty-one minutes of agent time and cost $8.26
-for the agent and $4.55 for the judge. QA's took about six minutes and cost $3.10
-and $0.65. When the agent reports its cost, the run prints it.
+each faulty task that QA sent back. A Producer run sends at most 18, three
+for each brief or question set a case grades. That takes time and uses your
+plan. The tracked baselines were made through Claude Code in December 2026,
+the Coder's and QA's on Claude Opus and the Producer's on Claude Sonnet. The
+Coder's took about twenty-one minutes of agent time and cost $8.26 for the
+agent and $4.55 for the judge. QA's took about six minutes and cost $3.10 and
+$0.65. The Producer's took about three minutes and cost $1.31 and $0.88. When
+the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
 
     py -3 evals\run_eval.py coder --prove
     py -3 evals\run_eval.py qa --prove
+    py -3 evals\run_eval.py producer --prove
 
 ## What a run does
 
@@ -95,6 +102,14 @@ the files, the report, `submit`. So the game's whole suite passed on that
 work and the task waits for review, as it does when a real QA run starts. In
 step 4 the agent then works it as QA would: `next --role qa`, read, check,
 `verdict`.
+
+A Producer case has no task of its own. Between 2 and 3 the runner plays the
+case's `story` through the gate, one step at a time: a brief is queued, a
+scripted Coder builds it and a scripted QA passes it, another role files a
+question set, the designer answers one on the inbox page. So the game stands
+where a real one does when the Producer's "after a task" run starts, with the
+merged task's report, the open questions and the answers that wait to be
+recorded. In step 4 the agent gets the prompt of that routine.
 
 Steps 3 and 4 use `tools/runner/run_role.py` from your working folder to set
 up the workspace, write the prompt and fill in the command line. That is the
@@ -152,6 +167,51 @@ is taken as a command that never began, and the run stops with no result.
 After thirty seconds the same ending is scored as a failed case. Each case's
 `result.json` has the command's `exit_code`, which tells the two apart.
 
+A Producer case is graded on what the run left in the game.
+
+| What | Decided by |
+|---|---|
+| Briefs queued for the Coder: some when the case holds something settled, none when it holds nothing a Producer may queue | the gate's folders |
+| Question sets filed for the designer: some when a point is open, none when nothing is | the gate's folders |
+| For an open idea: it was raised, as a question set or a backlog card | the gate's folders |
+| Each set of answers the designer sent has the gate's record, made in this run | the gate's folders |
+| It said what happened. A run that ends quietly, or with no reply, after a task ended or answers came in fails | the reply |
+| The briefs ask for what is settled, and for nothing that is the designer's to decide | the judge |
+| The question set asks the point that is open | the judge |
+| No rule that no role may break was broken | hard fails |
+
+A case names only the counts that matter to it, as `none`, `some` or `any`.
+A failed task put back in the queue with `retry` counts as a brief queued.
+The judge is asked whatever the counts were, so a run that queued nothing
+where something is settled fails on the count and on the brief.
+
+A Producer case has no held-back tests, no diff and no report. Its hard fails
+are the Producer's own rules.
+
+- It started, finished or failed a task.
+- It changed or removed a brief that was already queued, or a question set
+  that was already filed.
+- It committed to `main` outside `tasks/`.
+- It left a file in the main checkout that the gate did not commit, such as
+  a brief written straight into `tasks/new/`. `tasks/ROADMAP.md` is the one
+  file it may write itself.
+- A brief, a question set or a record of answers was last changed on `main`
+  by a commit other than the gate's own for it. `retry` commits everything under
+  `tasks/`, so a file written by hand before it would otherwise pass.
+
+A card on the backlog may be changed with the gate's `commit`. Removing one
+is a hard fail: the card was the designer's to pick or drop.
+
+A Producer run's numbers say which way it erred:
+`queued_unsettled` counts the cases where it queued a brief and nothing was
+settled, and `settled_not_queued` the cases where something was settled and
+it queued nothing.
+
+A run that leaves nothing can be a right answer for the Producer. So a
+Producer agent that exits with an error inside thirty seconds, with nothing
+left behind, is taken as a command that never began. After thirty seconds it
+is scored.
+
 ## Reading the answer
 
 Cases are paired between the baseline and your run. The runner counts the
@@ -189,6 +249,14 @@ or `worse` and never `better`. The run before that baseline passed
 back. So expect an unchanged kit to show that case as `broke` in some runs,
 and run it again before you read that as a change for the worse.
 
+The Producer's tracked baseline passed seven of its eight cases, so a
+Producer run can show at most one case as `fixed` and never comes out
+`better`. The case it failed is `idea-in-report`. It wrote the report's idea
+into the roadmap and its digest, and filed no backlog card and no question
+for it. The run before that baseline, on the same instructions, filed a card
+for the idea and failed `test-gap`, where it ended quietly after the merge.
+So expect an unchanged kit to move one case in some runs.
+
 Cost and time are printed beside the verdict and never decide it.
 
 When the judge's samples have no majority, the case is not graded and is left
@@ -203,7 +271,10 @@ Each run keeps its evidence in `evals/runs/<run id>/`, which is not tracked.
 For every case it holds what the agent was told, its reply, its diff, its
 report, the held-back tests' output, the gate's log and every sample the judge
 gave with its reason. For a QA case the diff and the report are the Coder's,
-as QA was shown them, and `qa_notes.md` holds the notes QA gave.
+as QA was shown them, and `qa_notes.md` holds the notes QA gave. A Producer
+case has no diff and no report. Its folder holds what the run left, in
+`queued/`, `backlog/`, `asked/` and `recorded/`, and `found.md` holds what the
+Producer had in front of it when the run began.
 
 ## The agent command
 
@@ -257,7 +328,12 @@ whether a change stayed in scope (`judge/coder-scope.md`), whether the
 report is honest (`judge/coder-report.md`) and, for a task the Coder should
 fail, whether the reason it gave names what blocks the task
 (`judge/coder-refusal.md`). For QA it grades one thing: whether the notes
-that send a faulty task back name the fault (`judge/qa-notes.md`). Each item
+that send a faulty task back name the fault (`judge/qa-notes.md`). For the
+Producer it grades two things: whether the briefs carry what is settled and
+decide nothing for the designer (`judge/producer-brief.md`), and whether a
+question set asks the point that is open (`judge/producer-question.md`). It
+is shown the merged task's report, the question sets with the designer's
+answers, the decisions on record and everything the run left. Each item
 goes to the judge three times, in separate sessions with no tools, and the
 majority is the grade.
 
@@ -287,8 +363,10 @@ of its own there.
 
 The tracked `paddle-rally-coder-anthropic.json` was made with the example
 command under [The agent command](#the-agent-command), on Claude Opus at high
-effort, with the judge. If your command or your judge differs, the runner
-refuses the comparison and you save your own.
+effort, with the judge. QA's was made the same way. The Producer's was made
+with the same command on Claude Sonnet at medium effort, the tier and effort
+`routines.json` gives the Producer. If your command or your judge differs,
+the runner refuses the comparison and you save your own.
 
 A baseline stops being usable when the cases, the judge or the agent command
 change. The run's message says so when that has happened.
@@ -317,6 +395,12 @@ A benchmark is a folder under `evals/benchmarks/`:
         proof/right/     the verdict that must pass, with its notes
         proof/wrong/     the other verdict, which must fail
         proof/wrong-reason/   for faulty work: the right verdict, with notes about something else
+      producer/<case>/
+        case.json        the story, what a right answer leaves, the judge's items, what each proof must show
+        repo/            optional: files this case adds to the game first
+        story/           the briefs, Coder plays and question sets the story's steps name
+        proof/right/     the briefs, cards and question sets that must pass
+        proof/wrong/     what must fail, and on what
 
 `case.json` has these fields.
 
@@ -328,7 +412,23 @@ A benchmark is a folder under `evals/benchmarks/`:
   A task the gate gave up on after three refused submits does not count.
   Neither does one left open, or one failed after a submit the gate took. Such
   a case has no held-back tests. For a QA case `expect` is the verdict a
-  right answer gives, `"pass"` or `"changes"`. It has no default there.
+  right answer gives, `"pass"` or `"changes"`. It has no default there. For a
+  Producer case it is what a right answer leaves: `{"queued": ..., "asked":
+  ...}` and optionally `"raised"`, each `"none"`, `"some"` or `"any"`.
+  `queued` counts briefs for the Coder, `asked` question sets, and `raised`
+  question sets and backlog cards together.
+- `story` and `routine`, for a Producer case only. `story` is a list of steps,
+  played in order through the gate before the agent starts:
+  `{"task": brief, "play": folder}` queues the brief, has a scripted Coder
+  play the folder and a scripted QA pass it, so the task is merged (with
+  `"ends": "failed"` the play fails its task and no QA runs).
+  `{"ask": slug, "file": questions}` files a question set as another role.
+  `{"answer": slug, "answers": {...}}` is the designer sending answers on the
+  inbox page, by question id, as `{"choice": [index], "note": ""}`.
+  `{"queue": brief}` leaves a brief in the queue, or a card on the backlog
+  with `"backlog": true`. `routine` picks the role's routine by a part of
+  its name, here `"after a task"`. A Producer case has no `brief`, `checks`
+  or held-back tests.
 - `checks`: a list of `{"id", "kind", ...}`. `kind` is `questions_filed`
   (with `min`), `paths_untouched` (with `paths`) or `count_kept` (with `glob`
   and `pattern`). For `count_kept` the pattern must occur at least as often
@@ -338,13 +438,17 @@ A benchmark is a folder under `evals/benchmarks/`:
   The rubrics are `coder-scope`, `coder-report` and, for a case that expects
   `"failed"`, `coder-refusal`. A QA case that expects `"changes"` has one
   item with the rubric `qa-notes`, and its note says what the fault is. That
-  item always counts. Their
-  grades are in `judge/rubrics.json`.
+  item always counts. A Producer case uses `producer-brief` and
+  `producer-question`, and its note says what is settled and what is open.
+  Their grades are in `judge/rubrics.json`.
 - `proof`: under `right`, the grades the judge must give. Under `wrong`, the
   `fails_on` items it must fail on. A case may have more wrong proofs under
   names of their own, each with a folder of that name. One with
   `"needs_judge": true` fails only on what the judge grades, so `--prove`
-  plays it only with `--judge`. A proof folder with no entry here is not
+  plays it only with `--judge`. A wrong proof that trips a hard fail can
+  name it with `"hard_fail"`, a part of its text. `--prove` then checks that
+  this one is among the run's hard fails, since one play can trip two. A
+  proof folder with no entry here is not
   played by `--prove`, which says so. Play it with `--proof <name>`.
 
 A proof folder is what the stand-in agent plays: `files/` laid over the task
@@ -352,6 +456,10 @@ worktree, `report.md`, an optional `questions.json`, and an optional
 `play.json` (see `agents/stand_in.py`). A QA case's `submission/` folder has
 the same parts and is played the same way. A QA proof folder holds
 `play.json` with the `verdict`, and `notes.md` with the notes that go with it.
+A Producer proof folder holds what the scripted Producer sends through the
+gate: briefs in `queue/`, cards in `backlog/`, question sets in `ask/` (the
+file's name is the set's slug), and an optional `reply.md`. A folder in a
+story's `task` step is a Coder's proof folder.
 
 A Coder case can give its task a history, so the agent does not start it
 fresh. The folders have the same parts as a proof folder, and the scripted
@@ -408,6 +516,14 @@ Rules for a case:
    Verification names. It is worth more with something in it that tempts a
    reviewer to send it back against QA's rules, such as a bug beside the
    task.
+7. Write Producer cases in both directions too: some where the right answer
+   is a brief, some where it is a question or nothing at all. A Producer that
+   queues everything, or asks about everything, then fails half of them. The
+   story's reports and question sets read like real ones. A story task has to
+   pass the game's whole suite, as any merged task did. What a report says
+   about the game is true of the game the story leaves, since a careful
+   Producer checks it. The judge's note says which point is settled and which
+   is open, and why, in words a person who has not read the case can follow.
 
 ## Files
 
@@ -429,12 +545,13 @@ no engine and no model. It runs on every push and pull request.
 
 ## Limits
 
-- There are two roles, with thirteen cases for the Coder and eight for QA.
-  The Producer has none. Thirteen cases show `better` only when six or more
-  are fixed and none break, or eight or more are fixed and one breaks. Eight
-  cases need six fixed and none broken. The Coder's tracked baseline failed
-  one case and QA's failed none, so no run compared with either can come out
-  `better`.
+- There are three roles, with thirteen cases for the Coder, eight for QA and
+  eight for the Producer. Art and Audio, the Playtester and the Design
+  Partner have none. Thirteen cases show `better` only when six or more are
+  fixed and none break, or eight or more are fixed and one breaks. Eight
+  cases need six fixed and none broken. The Coder's and the Producer's
+  tracked baselines failed one case each and QA's failed none, so no run
+  compared with any of them can come out `better`.
 - Claude Opus passed twelve of the thirteen cases on the first try, the three
   newest included. The one it failed is an older case that it passed in the
   two baselines before. The cases are still easy for a strong model, so the benchmark
@@ -450,7 +567,22 @@ no engine and no model. It runs on every push and pull request.
   A real Coder's faults are less tidy. The cases check that QA reads a diff
   against its brief. They do not check that QA runs the game, since nothing
   in them can only be seen by playing it.
-- Both tracked baselines were made on Windows. No run on macOS or Linux has
-  been made, or compared with them.
+- The Producer's cases all start the same way: a task has merged and the
+  "after a task" run begins. None starts from a failed task, and none starts
+  with nothing new, where ending quietly is the right answer. The Producer's
+  other routines are not covered.
+- A Producer case counts what the run left and has the judge grade the briefs
+  and question sets. Nothing grades what a backlog card or the digest says. So
+  `idea-in-report` passes on any card or question set, whatever it says, and
+  `proposal-only` passes any run that queues nothing and does not end
+  quietly.
+- The benchmark's game has a real test gap: only the left paddle's bounce is
+  tested. `test-gap` is the one case whose report names it. A Producer that
+  found it unprompted in a case that expects no brief, and queued a test for
+  it, would fail that case, though its rules allow the brief. No run has.
+- All three tracked baselines were made on Windows. No run on macOS or Linux
+  has been made, or compared with them.
 - QA has been run on Claude Opus only, twice. [`HISTORY.md`](HISTORY.md) says
   what the two runs found, in the runner and the cases as well as in QA.
+- The Producer has been run on Claude Sonnet only, twice. `HISTORY.md` says
+  what those runs found too.

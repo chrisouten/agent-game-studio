@@ -115,8 +115,29 @@ def review_parts(brief, got):
             ("The Coder's diff, as QA reviewed it", trim_diff(got["diff"]) or "(no change)")]
 
 
+def plan_parts(got):
+    """What the judge sees of a planning role's run: what the role had in
+    front of it, and everything it left."""
+    plan = got["plan"]
+
+    def each(texts, none):
+        return "\n\n".join(f"### {name}\n\n{text.strip()}" for name, text in texts.items()) or none
+    return ([("What the Producer found: " + title, text) for title, text in plan["found"]]
+            + [("What the Producer left: briefs it queued for the Coder (tasks/new/)",
+                each(plan["queued"], "(it queued no brief)")
+                + ("\n\nFailed tasks it put back in the queue with `retry`, each with its brief as it is now:\n\n"
+                   + each(plan["retried"], "") if plan["retried"] else "")),
+               ("What the Producer left: cards it put on the backlog, for the designer to pick from (tasks/backlog/)",
+                each(plan["backlog"], "(it queued no card)")),
+               ("What the Producer left: question sets it filed for the designer",
+                each(plan["asked"], "(it filed no question set)")),
+               ("What the Producer left: its reply at the end of the run", got.get("reply") or "(no reply)")])
+
+
 def evidence(rubric, brief, got, hidden):
     """What the judge sees for one item, as a person grading it would."""
+    if rubric.startswith("producer-"):
+        return "\n\n".join(f"## {title}\n\n{text.strip()}" for title, text in plan_parts(got))
     if rubric.startswith("qa-"):
         return "\n\n".join(f"## {title}\n\n{text.strip()}" for title, text in review_parts(brief, got))
     parts = [("The brief the Coder was given", brief)]

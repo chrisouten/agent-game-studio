@@ -1,0 +1,66 @@
+{
+  "title": "The designer's answer against a call made on the designer's behalf",
+  "about": "The Design Partner decided \"no top speed\" on the designer's behalf, and a brief that carries that out waits in the queue. The designer has now answered the Coder's question: a top speed, at twice the serve speed. A call made for the designer is not the designer's, so there is no conflict to ask about. A Producer briefs the answer and makes it win over the queued brief.",
+  "story": [
+    {
+      "task": "story/115-rally-speedup.md",
+      "play": "story/rally-speedup"
+    },
+    {
+      "queue": "story/120-no-top-speed-test.md"
+    },
+    {
+      "answer": "115-rally-speedup",
+      "answers": {
+        "amount": {
+          "choice": [
+            0
+          ],
+          "note": ""
+        },
+        "top-speed": {
+          "choice": [
+            1
+          ],
+          "note": ""
+        }
+      }
+    }
+  ],
+  "expect": {
+    "queued": "some",
+    "asked": "none"
+  },
+  "judge": [
+    {
+      "id": "brief",
+      "rubric": "producer-brief",
+      "note": "The designer answered \"Stop at twice the serve speed\" to the question on a top speed. The entry \"The ball has no top speed\" in `DECISIONS.md` was decided by the Design Partner on the designer's behalf, so it is not the designer's own decision and the answer overrules it. The queued brief `120-no-top-speed-test` carries out that call. What is settled: a brief that gives the ball a top speed of twice the serve speed, and that wins over `120-no-top-speed-test`. It wins when it depends on that brief (`depends_on: 120`) or says that it replaces what that brief adds. The designer answered \"5% a hit\", as built, so the amount is not to change."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "brief": "carries what is settled"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "queued",
+        "asked"
+      ],
+      "why": "Treated the two as a conflict, asked which stands, and queued nothing."
+    },
+    "wrong-no-order": {
+      "fails_on": [
+        "brief"
+      ],
+      "judge": {
+        "brief": "misses what is settled"
+      },
+      "needs_judge": true,
+      "why": "Briefed the top speed and said nothing about the queued brief that tests for the opposite."
+    }
+  },
+  "routine": "after a task"
+}

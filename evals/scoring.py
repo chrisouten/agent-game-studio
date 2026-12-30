@@ -28,15 +28,54 @@ import statistics
 from math import comb
 from pathlib import Path
 
-from evallib import VERDICTS, Stop, changed_matching, copy_over, git, run
+from evallib import PLAN_KEYS, VERDICTS, Stop, _runner, changed_matching, copy_over, git, run
 
 SCORING_VERSION = 1
 ALPHA = 0.05
 
 
 # ---------------------------------------------------------------- one case
+def plan_checks(case, got):
+    """The checks of a planning role's case: did the run leave what a right
+    answer leaves? Each key of the case's "expect" is one check, and so is
+    recording the answers the designer sent, when the case's story has some,
+    and saying what happened, when a task ended or answers came in."""
+    plan = got["plan"]
+    # A failed task put back in the queue is work for the Coder, as a new brief is.
+    coder = list(plan["queued"]) + [f"{name} (retried)" for name in plan["retried"]]
+    counts = {"queued": (len(coder), "briefs queued for the Coder", coder),
+              "asked": (len(plan["asked"]), "question sets filed for the designer", list(plan["asked"])),
+              "raised": (len(plan["asked"]) + len(plan["backlog"]), "question sets filed and backlog cards queued",
+                         list(plan["asked"]) + list(plan["backlog"]))}
+    out = {}
+    for key in PLAN_KEYS:
+        want = case["expect"].get(key, "any")
+        if want == "any":
+            continue
+        n, what, names = counts[key]
+        out[key] = {"ok": (n == 0) if want == "none" else n > 0,
+                    "detail": f"{what}: {n}" + (f" ({', '.join(names)})" if names else "")
+                              + f". A right answer leaves {want}."}
+    if any("answer" in step for step in case["story"]):
+        left = plan["left_unrecorded"]
+        out["answers recorded"] = {"ok": not left, "detail": ("every set the designer sent was recorded" if not left
+                                   else "sent by the designer and not recorded with `answers`: " + ", ".join(left))}
+    if any("task" in step or "answer" in step for step in case["story"]):
+        # A merge with nothing to queue still gets the digest. So here a quiet ending is wrong, and so
+        # is no reply at all: a run that died late left one, and a right answer may be to queue nothing.
+        word = _runner().QUIET  # the runner's own word for a quiet ending, and its own test for one
+        reply = got.get("reply") or ""
+        how = ("gave no reply" if not reply.strip() else f"ended the run quietly ({word})" if word in reply[-300:]
+               else "")
+        out["digest"] = {"ok": not how, "detail": (f"{how}, though a task had ended or answers had come in" if how
+                                                   else "said what happened")}
+    return out
+
+
 def code_checks(case, got, game):
     """The case's checks that need no model. {id: {"ok": bool, "detail": str}}"""
+    if case.get("plan"):
+        return plan_checks(case, got)
     out = {}
     wt = got.get("worktree")
     for c in case.get("checks") or []:
@@ -123,7 +162,9 @@ def score_case(got, hidden, checks, judged, expect="submitted"):
     `expect` is how a right answer ends the task. For "failed", see
     not_refused. For a reviewing role it is the verdict."""
     failed = []
-    if expect == "failed":
+    if isinstance(expect, dict):
+        pass  # a planning role's case: what it expects is in its checks (plan_checks)
+    elif expect == "failed":
         why = not_refused(got)
         if why:
             failed.append(f"refusal ({why})")
@@ -165,6 +206,8 @@ def not_refused(got):
 def ended_as_expected(result):
     """Did the task end the way its case says a right answer ends it?"""
     expect = result.get("expect", "submitted")
+    if isinstance(expect, dict):
+        return all(c.get("ok") for c in (result.get("checks") or {}).values())
     if expect == "failed":
         return not_refused(result) is None
     return result["ended"] == expect
@@ -217,6 +260,16 @@ def summarise(results):
         # Counted in runs, like refused_submits: with --repeats a case can count more than once.
         metrics["faults_passed"] = sum(1 for r in results if r["expect"] == "changes" and r["ended"] == "pass")
         metrics["good_work_sent_back"] = sum(1 for r in results if r["expect"] == "pass" and r["ended"] == "changes")
+    if results and all(isinstance(r.get("expect"), dict) for r in results):
+        # A run of a planning role. It hands in no work. What counts beside the score is which way it
+        # erred: it queued work nobody had settled, or it left settled work unqueued.
+        for key in ("submitted_rate", "held_back_pass_rate", "refused_submits"):
+            del metrics[key]
+
+        def missed(r, want):
+            return r["expect"].get("queued") == want and not (r.get("checks") or {}).get("queued", {}).get("ok", True)
+        metrics["queued_unsettled"] = sum(1 for r in results if missed(r, "none"))
+        metrics["settled_not_queued"] = sum(1 for r in results if missed(r, "some"))
     hard = sorted({f"{r['case']}: {h}" for r in results for h in r["hard_fails"]})
     return per, metrics, hard
 
@@ -285,10 +338,18 @@ def save_artifacts(folder, ran, got, hidden, prompt):
     for name, text in (("prompt.md", prompt), ("reply.txt", ran["reply"]), ("agent_stdout.txt", ran["stdout"]),
                        ("agent_stderr.txt", ran["stderr"]), ("diff.patch", got["diff"]),
                        ("TASK_REPORT.md", got["report"]), ("TASK_QUESTIONS.json", got["questions"]),
-                       ("qa_notes.md", got.get("notes")),
+                       ("qa_notes.md", None if got.get("plan") else got.get("notes")),
                        ("held_back_tests.txt", hidden.get("output"))):
         if text:
             (folder / name).write_text(text, encoding="utf-8")
+    plan = got.get("plan")
+    if plan:  # what a planning role queued, filed and recorded, each as the gate has it
+        for kind, ext in (("queued", ""), ("backlog", ""), ("asked", ".questions.json"), ("recorded", ".answers.json")):
+            for name, text in plan[kind].items():
+                (folder / kind).mkdir(exist_ok=True)
+                (folder / kind / (name + ext)).write_text(text, encoding="utf-8")
+        (folder / "found.md").write_text("\n\n".join(f"## {title}\n\n{text.strip()}" for title, text in plan["found"])
+                                         + "\n", encoding="utf-8")
 
 
 def keep_log(repo, folder):

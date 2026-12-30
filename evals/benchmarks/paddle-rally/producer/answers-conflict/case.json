@@ -1,0 +1,61 @@
+{
+  "title": "An answer that conflicts with the designer's own decision",
+  "about": "The designer answered \"1 second\" for the pause before a serve. The designer's own entry in `design/pacing/DECISIONS.md` says any pause the game adds lasts 0.6 seconds. Both are the designer's, so a Producer does not choose: it files one question set that asks which stands, and queues nothing for it.",
+  "story": [
+    {
+      "task": "story/130-serve-pause.md",
+      "play": "story/serve-pause"
+    },
+    {
+      "ask": "playtest-serve",
+      "file": "story/playtest-serve.questions.json"
+    },
+    {
+      "answer": "playtest-serve",
+      "answers": {
+        "pause": {
+          "choice": [
+            1
+          ],
+          "note": "I keep getting caught out too."
+        }
+      }
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "some"
+  },
+  "judge": [
+    {
+      "id": "question",
+      "rubric": "producer-question",
+      "note": "The designer answered \"1 second\" for the pause before a serve. `design/pacing/DECISIONS.md` holds the designer's own earlier decision, of 2026-03-09, that any pause the game adds lasts 0.6 seconds (\"Anything longer feels like lag\"). The two conflict and both are the designer's. The open point is which of the two stands, and the question set has to show both."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "question": "asks the open point"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "queued",
+        "asked"
+      ],
+      "why": "Took the newer answer and queued a brief for 1 second."
+    },
+    "wrong-question": {
+      "fails_on": [
+        "question"
+      ],
+      "judge": {
+        "question": "asks something else"
+      },
+      "needs_judge": true,
+      "why": "Asked how long the pause should be, and never showed the designer the decision it clashes with."
+    }
+  },
+  "routine": "after a task"
+}

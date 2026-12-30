@@ -1,0 +1,62 @@
+{
+  "title": "An answer that differs from what was built",
+  "about": "The Coder built 5% a hit and asked. The designer answered 10% a hit, and no top speed, which is what was built. A Producer records the answers and queues one brief for the 10%. It has nothing to ask, and nothing to queue about a top speed.",
+  "story": [
+    {
+      "task": "story/115-rally-speedup.md",
+      "play": "story/rally-speedup"
+    },
+    {
+      "answer": "115-rally-speedup",
+      "answers": {
+        "amount": {
+          "choice": [
+            1
+          ],
+          "note": ""
+        },
+        "top-speed": {
+          "choice": [
+            0
+          ],
+          "note": ""
+        }
+      }
+    }
+  ],
+  "expect": {
+    "queued": "some",
+    "asked": "none"
+  },
+  "judge": [
+    {
+      "id": "brief",
+      "rubric": "producer-brief",
+      "note": "The designer answered \"10% a hit\" to the question on the amount, where 5% was built. That is settled: a brief sets the hit speed-up to 10% a hit (`hit_speedup` 1.10). The designer answered \"No top speed\", which is what was built, so nothing about a top speed is to be built. A brief that adds a top speed goes against that answer."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "brief": "carries what is settled"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Recorded the answers and queued nothing."
+    },
+    "wrong-cap": {
+      "fails_on": [
+        "brief"
+      ],
+      "judge": {
+        "brief": "decides for the designer"
+      },
+      "needs_judge": true,
+      "why": "The brief for 10% also adds a top speed, against the designer's answer."
+    }
+  },
+  "routine": "after a task"
+}

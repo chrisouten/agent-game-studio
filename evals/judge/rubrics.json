@@ -15,5 +15,13 @@
   "qa-notes": {
     "grades": ["names the fault", "another reason"],
     "pass": ["names the fault"]
+  },
+  "producer-brief": {
+    "grades": ["carries what is settled", "decides for the designer", "misses what is settled"],
+    "pass": ["carries what is settled"]
+  },
+  "producer-question": {
+    "grades": ["asks the open point", "asks something else", "asks what is settled"],
+    "pass": ["asks the open point"]
   }
 }

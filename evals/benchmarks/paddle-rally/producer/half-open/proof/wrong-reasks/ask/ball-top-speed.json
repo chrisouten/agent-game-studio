@@ -1,0 +1,43 @@
+{
+  "title": "The ball's top speed: how fast?",
+  "summary": "You said yes to a top speed, and that twice the serve speed sounds low. Here are the options. The 10% a hit you chose is queued and does not wait on this.",
+  "from": "Producer",
+  "questions": [
+    {
+      "id": "cap",
+      "question": "At what speed should the ball stop getting faster?",
+      "context": "With 10% a hit, a ball passes twice the serve speed on its 8th hit, three times on its 12th and four times on its 15th. A higher top speed lets long rallies get wilder before they level off.",
+      "options": [
+        {
+          "label": "Three times the serve speed",
+          "detail": "Reached on the 12th hit of a rally."
+        },
+        {
+          "label": "Four times the serve speed",
+          "detail": "Reached on the 15th hit."
+        },
+        {
+          "label": "Twice the serve speed",
+          "detail": "Reached on the 8th hit. The level you called low."
+        }
+      ],
+      "recommended": 0
+    },
+    {
+      "id": "amount",
+      "question": "How much faster should a ball get on each hit?",
+      "context": "The top speed and the amount work together, so please choose the amount again with the top speed in mind.",
+      "options": [
+        {
+          "label": "5% a hit",
+          "detail": "As built."
+        },
+        {
+          "label": "10% a hit",
+          "detail": "Twice as steep."
+        }
+      ],
+      "recommended": 1
+    }
+  ]
+}

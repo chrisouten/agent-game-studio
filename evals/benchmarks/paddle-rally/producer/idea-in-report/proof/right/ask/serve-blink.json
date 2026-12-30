@@ -1,0 +1,23 @@
+{
+  "title": "Should the ball blink before a serve?",
+  "summary": "After a point the ball now waits 0.6 seconds in the middle before it is served. The Coder had an idea while building that.",
+  "from": "Producer",
+  "questions": [
+    {
+      "id": "blink",
+      "question": "Should the ball blink while it waits to be served?",
+      "context": "Today it sits still for 0.6 seconds and then leaves. A blink would tell the player a serve is coming. Play a few points to see whether you miss it.",
+      "options": [
+        {
+          "label": "No blink",
+          "detail": "As built."
+        },
+        {
+          "label": "Blink while it waits",
+          "detail": "The ball flashes during the pause."
+        }
+      ],
+      "recommended": null
+    }
+  ]
+}

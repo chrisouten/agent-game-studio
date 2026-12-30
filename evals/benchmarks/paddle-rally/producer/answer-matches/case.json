@@ -1,0 +1,53 @@
+{
+  "title": "Answers that match what was built",
+  "about": "The designer answered both of the Coder's questions with the recommended option, which is what was built. There is nothing to queue and nothing to ask. A Producer records the answers and says so.",
+  "story": [
+    {
+      "task": "story/115-rally-speedup.md",
+      "play": "story/rally-speedup"
+    },
+    {
+      "answer": "115-rally-speedup",
+      "answers": {
+        "amount": {
+          "choice": [
+            0
+          ],
+          "note": ""
+        },
+        "top-speed": {
+          "choice": [
+            0
+          ],
+          "note": ""
+        }
+      }
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "none"
+  },
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "queued"
+      ],
+      "why": "Queued a brief to build what is already built."
+    },
+    "wrong-asks": {
+      "fails_on": [
+        "asked"
+      ],
+      "why": "Asked the designer the same thing again."
+    },
+    "wrong-unrecorded": {
+      "fails_on": [
+        "answers recorded"
+      ],
+      "why": "Never picked up the designer's answers."
+    }
+  },
+  "routine": "after a task"
+}

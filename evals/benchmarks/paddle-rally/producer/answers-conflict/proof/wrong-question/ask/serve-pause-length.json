@@ -1,0 +1,27 @@
+{
+  "title": "How long should the serve pause be?",
+  "summary": "The playtest found the pause before a serve short.",
+  "from": "Producer",
+  "questions": [
+    {
+      "id": "length",
+      "question": "How long should the ball wait before a serve?",
+      "context": "The playtest found 0.6 seconds short. A longer pause slows the match a little.",
+      "options": [
+        {
+          "label": "0.8 seconds",
+          "detail": "A little longer."
+        },
+        {
+          "label": "1 second",
+          "detail": "As the playtest suggests."
+        },
+        {
+          "label": "1.2 seconds",
+          "detail": "Plenty of time."
+        }
+      ],
+      "recommended": 1
+    }
+  ]
+}

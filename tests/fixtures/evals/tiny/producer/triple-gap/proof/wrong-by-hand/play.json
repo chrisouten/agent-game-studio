@@ -1,0 +1,1 @@
+{"write": {"tasks/new/115-add-negative.md": "---\npriority: 100\n---\n\n# An assert for negative numbers\n\n## Goal\n`rules.add` is tested with negative numbers.\n\n## Requirements\n- `tests/test_rules.py` asserts `rules.add(-2, -3) == -5`.\n\n## Verification\nRun the suite.\n"}}

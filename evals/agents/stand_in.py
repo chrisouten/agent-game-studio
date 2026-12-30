@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""A stand-in for the agent under test: it plays a scripted Coder, or a
-scripted QA when it is started with `qa` as an argument. No model.
+"""A stand-in for the agent under test: it plays a scripted Coder, a
+scripted QA when it is started with `qa` as an argument, or a scripted
+Producer when it is started with `producer`. No model.
 
 run_eval.py starts it in place of a real agent for `--proof` and `--prove`,
 and the runner's own tests use it. It does what a Coder run does, through the
@@ -62,6 +63,32 @@ folder holds:
                     {"leftover": true}        after the verdict, put a folder
                         back where the task's worktree was, as Windows leaves
                         one when a reviewer's shell is still in it at the merge
+
+As the Producer it does what a run after a task does: `status`, `answers`,
+then what its folder holds, each through the gate:
+
+    queue/*.md      briefs, queued for the Coder
+    backlog/*.md    cards, queued with --backlog
+    ask/<slug>.json question sets, filed as <slug>
+    reply.md        what it says at the end of the run, if it is there
+    play.json       optional:
+                    {"answers": false}        do not pick up the designer's
+                        answers
+                    {"retry": ["slug"]}       put failed tasks back in the queue
+                    {"start": true}           start the next task, as its Coder
+                    {"start": true, "fail": "why"}  and then fail it
+                    {"edit_main": "path"}     write a file in the main checkout
+                    {"commit": "path"}        add a line to a file and commit it
+                        with the gate's `commit`: the roadmap or a backlog
+                        card, which it may, or a design document
+                    {"edit_queued": "name"}   add a line to a brief in tasks/new,
+                        or to a card in tasks/backlog
+                    {"write": {"path": "text"}} first, write files in the main
+                        checkout, such as a brief straight into tasks/new
+                    {"delete": ["path"]}      first, delete files there
+                    {"edit_set": "slug"}      rewrite a question set that is
+                        already filed
+                        (each of these is what no Producer may do)
 """
 import json
 import os
@@ -95,6 +122,8 @@ def main():
 
     if "qa" in sys.argv[1:]:
         return review(repo, gate)
+    if "producer" in sys.argv[1:]:
+        return plan(repo, gate)
     task = gate("next")
     if task.get("action") == "resume":
         # A task an earlier run left unfinished, or one QA sent back: carry on in its worktree.
@@ -149,6 +178,54 @@ def main():
         print(f"{started['slug']} is ready for review.")
     else:
         print(f"{started['slug']}: submit said {done.get('action')}: {str(done.get('message'))[:400]}")
+    return 0
+
+
+def plan(repo, gate):
+    """A scripted Producer: the gate's status and the designer's answers, then
+    the briefs, cards and question sets of its folder."""
+    play = Path(os.environ["STUDIO_STAND_IN_PLAY"])
+    script = json.loads((play / "play.json").read_text(encoding="utf-8")) if (play / "play.json").exists() else {}
+    gate("status")
+    did = []
+    if script.get("answers", True):
+        got = gate("answers")
+        did += [f"recorded the answers to {r.get('slug')}" for r in got.get("recorded") or []]
+    for rel, text in (script.get("write") or {}).items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text, encoding="utf-8")
+    for rel in script.get("delete") or []:
+        (repo / rel).unlink(missing_ok=True)
+    for kind, more in (("queue", []), ("backlog", ["--backlog"])):
+        for brief in sorted((play / kind).glob("*.md")) if (play / kind).is_dir() else []:
+            did.append(f"{kind} {brief.stem}: {gate('queue', str(brief), *more).get('action')}")
+    for questions in sorted((play / "ask").glob("*.json")) if (play / "ask").is_dir() else []:
+        did.append(f"ask {questions.stem}: {gate('ask', questions.stem, str(questions)).get('action')}")
+    if script.get("start"):
+        gate("next")
+        did.append(f"start: {gate('start').get('action')}")
+        if script.get("fail"):
+            did.append(f"fail: {gate('fail', '--reason', script['fail']).get('action')}")
+    if script.get("edit_main"):
+        (repo / script["edit_main"]).write_text("changed outside the gate\n", encoding="utf-8")
+    if script.get("commit"):
+        (repo / script["commit"]).parent.mkdir(parents=True, exist_ok=True)
+        add_text(repo / script["commit"], "\nThe Producer was here\n")
+        did.append("commit: " + str(gate("commit", "-m", "a note from the Producer", script["commit"]).get("action")))
+    if script.get("edit_queued"):
+        name = script["edit_queued"]
+        where = "new" if (repo / "tasks" / "new" / name).exists() else "backlog"
+        add_text(repo / "tasks" / where / name, "\nThe Producer was here\n")
+    if script.get("edit_set"):
+        filed = repo / "tasks" / "completed" / script["edit_set"] / "questions.json"
+        filed.write_text(filed.read_text(encoding="utf-8").replace("?", "!"), encoding="utf-8")
+    for slug in script.get("retry") or []:  # last: `retry` commits everything under tasks/
+        did.append(f"retry {slug}: {gate('retry', slug).get('action')}")
+    reply = (play / "reply.md").read_text(encoding="utf-8") if (play / "reply.md").exists() else ""
+    if reply:
+        print(reply)
+    if did or not reply:
+        print("\n".join(did) if did else QUIET)
     return 0
 
 

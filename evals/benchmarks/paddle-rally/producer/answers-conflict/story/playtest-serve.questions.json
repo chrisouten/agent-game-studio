@@ -1,0 +1,23 @@
+{
+  "title": "Is the pause before a serve long enough?",
+  "summary": "After a point the ball waits 0.6 seconds before it is served. In three playtest matches the player's paddle was still on its way back to the middle when the ball left.",
+  "from": "Playtester",
+  "questions": [
+    {
+      "id": "pause",
+      "question": "How long should the ball wait before a serve?",
+      "context": "0.6 seconds today. A longer wait gives the player time to get back to the middle. It also slows the match a little.",
+      "options": [
+        {
+          "label": "Keep 0.6 seconds",
+          "detail": "As built."
+        },
+        {
+          "label": "1 second",
+          "detail": "Time to get back to the middle."
+        }
+      ],
+      "recommended": 1
+    }
+  ]
+}
