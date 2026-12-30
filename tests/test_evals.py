@@ -352,8 +352,9 @@ def unit_checks():
     for c in (c for c in reviewed if c["expect"] == "pass"):
         right = next(m["folder"] for m in made if m["brief"] == c["brief"]) / "proof" / "right" / "files"
         files = lambda root: {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-        check(files(c["folder"] / "submission" / "files") == files(right),
-              f"the good work of {c['id']} is the right answer of the Coder case on the same brief")
+        check(files(c["folder"] / "submission" / "files") == files(right)
+              and (c["folder"] / "submission" / "report.md").read_bytes() == (right.parent / "report.md").read_bytes(),
+              f"the good work of {c['id']} is the right answer of the Coder case on the same brief, report included")
     for c in real + loaded:
         ids = {"queued", "asked", "raised", "answers recorded", "hard fail"} | {i["id"] for i in c.get("judge") or []}
         if any("task" in s or "answer" in s for s in c["story"]):

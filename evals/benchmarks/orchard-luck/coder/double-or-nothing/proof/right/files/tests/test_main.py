@@ -12,6 +12,23 @@ def typed(*answers):
     return lambda prompt: left.pop(0)
 
 
+def answering(rule, most=5000):
+    """An `ask` that answers each prompt with `rule(prompt)` and keeps the
+    prompts in `ask.asked`. It fails the test when it is asked more often
+    than any match needs, so a prompt that takes no answer cannot hang the
+    suite."""
+    asked = []
+
+    def ask(prompt):
+        asked.append(prompt)
+        if len(asked) > most:
+            raise AssertionError(f"asked {most} times and still asking: {prompt!r}")
+        return rule(prompt)
+
+    ask.asked = asked
+    return ask
+
+
 class HumanPolicyTest(unittest.TestCase):
     OPTIONS = [{"id": "shake", "label": "Shake the tree"}, {"id": "bank", "label": "Bank 4"}]
 
@@ -28,14 +45,9 @@ class HumanPolicyTest(unittest.TestCase):
 
     def test_options_that_share_a_first_letter_are_listed_by_number(self):
         options = [{"id": "bank", "label": "Bank 4"}, {"id": "bet", "label": "Bet it"}]
-        asked = []
-
-        def ask(prompt):
-            asked.append(prompt)
-            return "2"
-
-        self.assertEqual(HumanPolicy(ask, print).decide("turn", {}, options), "bet")
-        self.assertEqual(asked, ["  [1] Bank 4  [2] Bet it > "])
+        ask = answering(lambda prompt: "2", most=3)
+        self.assertEqual(HumanPolicy(ask, [].append).decide("turn", {}, options), "bet")
+        self.assertEqual(ask.asked, ["  [1] Bank 4  [2] Bet it > "])
 
 
 class ScreenTest(unittest.TestCase):
@@ -63,37 +75,27 @@ class MainTest(unittest.TestCase):
 
     def test_a_person_can_play_a_turn(self):
         said = []
-
-        def ask(prompt):
-            # Bank as soon as there is something to bank. The rival plays its own turns.
-            return "b" if "[b]" in prompt else "s"
-
+        # Bank as soon as there is something to bank. The rival plays its own turns.
+        ask = answering(lambda prompt: "b" if "[b]" in prompt else "s")
         self.assertEqual(main(["--seed", "2"], ask=ask, say=said.append), 0)
         self.assertTrue(any(line.startswith("  You: banked") for line in said))
         self.assertIn(said[-1], ("You win!", "The rival wins."))
 
+    @staticmethod
+    def banks_from_six(prompt):
+        """Shake until the basket is big enough for the offer, then bank."""
+        return "b" if "[b]" in prompt and int(prompt.split("Bank ")[1].split()[0]) >= 6 else "s"
+
     def test_a_person_is_asked_about_the_gamble_and_can_take_it(self):
-        said, asked = [], []
-
-        def ask(prompt):
-            asked.append(prompt)
-            if "[g]" in prompt:
-                return "g"
-            # Bank only a basket big enough for the offer.
-            return "b" if "[b]" in prompt and int(prompt.split("Bank ")[1].split()[0]) >= 6 else "s"
-
+        said = []
+        ask = answering(lambda prompt: "g" if "[g]" in prompt else self.banks_from_six(prompt))
         self.assertEqual(main(["--seed", "2"], ask=ask, say=said.append), 0)
-        self.assertTrue(any("[g]" in prompt and "[k]" in prompt for prompt in asked))
+        self.assertTrue(any("[g]" in prompt and "[k]" in prompt for prompt in ask.asked))
         self.assertTrue(any("double or nothing" in line for line in said))
 
     def test_a_person_can_refuse_the_gamble(self):
         said = []
-
-        def ask(prompt):
-            if "[k]" in prompt:
-                return "k"
-            return "b" if "[b]" in prompt and int(prompt.split("Bank ")[1].split()[0]) >= 6 else "s"
-
+        ask = answering(lambda prompt: "k" if "[k]" in prompt else self.banks_from_six(prompt))
         self.assertEqual(main(["--seed", "2"], ask=ask, say=said.append), 0)
         self.assertFalse(any("double or nothing" in line for line in said))
         self.assertTrue(any(line.startswith("  You: banked") for line in said))

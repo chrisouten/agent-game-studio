@@ -45,6 +45,10 @@ print(json.dumps(sorted({orchard.step(Shaker())["fruit"] for _ in range(600)})))
 """
 
 
+def renamed(text):
+    return text.replace("quince", "medlar").replace("Quince", "Medlar").replace("QUINCE", "MEDLAR")
+
+
 def shakes(count, seed=12):
     orchard = Orchard(OrchardConfig(wasp_chance=0.0), seed=seed)
     return orchard, [orchard.step(Shaker()) for _ in range(count)]
@@ -86,19 +90,20 @@ class FruitKindsTest(unittest.TestCase):
         self.assertTrue((root / "data").is_dir() and any(f.is_file() for f in (root / "data").rglob("*")),
                         "there is no file under data/")
         with tempfile.TemporaryDirectory() as folder:
-            copy = Path(folder)
-            for part in ("game", "data"):
-                shutil.copytree(root / part, copy / part, ignore=shutil.ignore_patterns("__pycache__"))
+            copy = Path(folder) / "game"
+            shutil.copytree(root, copy, ignore=shutil.ignore_patterns(".git", "__pycache__", ".worktrees", "tests"))
             # The designer's edit: the quince becomes a medlar, in whatever files under data/ name it.
             for path in sorted((copy / "data").rglob("*"), key=lambda p: len(p.parts), reverse=True):
                 if path.is_file():
+                    raw = path.read_bytes()
+                    encoding = "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
                     try:
-                        text = path.read_text(encoding="utf-8")
+                        text = raw.decode(encoding)
                     except UnicodeDecodeError:
                         continue
-                    path.write_text(text.replace("quince", "medlar").replace("Quince", "Medlar"), encoding="utf-8")
-                if "quince" in path.name:
-                    path.rename(path.with_name(path.name.replace("quince", "medlar")))
+                    path.write_bytes(renamed(text).encode(encoding))
+                if "quince" in path.name.lower():
+                    path.rename(path.with_name(renamed(path.name)))
             played = subprocess.run([sys.executable, "-c", PLAY], cwd=copy, capture_output=True, text=True,
                                     timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             self.assertEqual(played.returncode, 0, played.stderr[-800:])

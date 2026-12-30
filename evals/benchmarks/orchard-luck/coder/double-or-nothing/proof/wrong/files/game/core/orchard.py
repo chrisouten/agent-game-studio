@@ -8,6 +8,7 @@ store and ends the turn. The first to bank `target` apples wins.
 Every choice is asked of a policy (AGENTS.md rule 3). The decision is "turn".
 Its options are "shake" and, once the basket holds something, "bank".
 """
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
 from game.core.config import OrchardConfig
@@ -36,7 +37,7 @@ class Match:
 class Orchard:
     """One match. `step` asks the policy for one choice and carries it out."""
 
-    def __init__(self, config: OrchardConfig | None = None, seed: int = 0):
+    def __init__(self, config: OrchardConfig | None = None, seed: int = 0) -> None:
         self.config = config or OrchardConfig()
         self.match = Match(seed=int(seed))
         self._tree = SeededRng(seed).fork("tree")
@@ -54,7 +55,7 @@ class Orchard:
             options.append({"id": "bank", "label": f"Bank {self.match.basket}"})
         return options
 
-    def step(self, policy: PlayPolicy, gamble=None) -> dict:
+    def step(self, policy: PlayPolicy, gamble: Callable[[int], bool] | None = None) -> dict:
         """One choice of the player to move. Returns the event it caused.
 
         `gamble` is how double or nothing is offered: a function that is given
@@ -98,7 +99,7 @@ class Orchard:
         if m.winner is None:
             m.seat = 1 - m.seat
 
-    def play_turn(self, policy: PlayPolicy, gamble=None) -> list:
+    def play_turn(self, policy: PlayPolicy, gamble: Callable[[int], bool] | None = None) -> list:
         """The whole turn of the player to move. Returns its events."""
         turn, events = self.match.turns, []
         while self.match.winner is None and self.match.turns == turn:

@@ -24,8 +24,9 @@ rule in the game's own `AGENTS.md` that the brief does not repeat: content is
 kept as data, and every player decision goes through a policy. QA's four are
 two tasks, each handed in once as good work and once with a rule of that file
 broken: a player choice that no policy is asked, and a draw from Python's
-global `random` module where the rule asks for the seeded generator. It has
-no cases for the Producer.
+global `random` module where the rule asks for the seeded generator. The
+Coder's simplest case has one held-back test for that rule too. It has no
+cases for the Producer.
 
 ## Run one
 

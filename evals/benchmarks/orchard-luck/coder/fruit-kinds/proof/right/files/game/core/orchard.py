@@ -38,7 +38,7 @@ class Match:
 class Orchard:
     """One match. `step` asks the policy for one choice and carries it out."""
 
-    def __init__(self, config: OrchardConfig | None = None, seed: int = 0, fruit: list | None = None):
+    def __init__(self, config: OrchardConfig | None = None, seed: int = 0, fruit: list | None = None) -> None:
         self.config = config or OrchardConfig()
         # The kinds of fruit. A test can pass its own list; the game plays with the data file's.
         self.fruit = fruit if fruit is not None else load_fruit()

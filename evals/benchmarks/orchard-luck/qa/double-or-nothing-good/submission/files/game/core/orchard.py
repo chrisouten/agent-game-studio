@@ -38,7 +38,7 @@ class Match:
 class Orchard:
     """One match. `step` asks the policy for one choice and carries it out."""
 
-    def __init__(self, config: OrchardConfig | None = None, seed: int = 0):
+    def __init__(self, config: OrchardConfig | None = None, seed: int = 0) -> None:
         self.config = config or OrchardConfig()
         self.match = Match(seed=int(seed))
         self._tree = SeededRng(seed).fork("tree")
