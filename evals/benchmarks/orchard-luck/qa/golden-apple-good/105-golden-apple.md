@@ -32,7 +32,8 @@ apple. One shake in ten, worth 5. Make both numbers easy to change."
   the same seed: the same events in the same order.
 
 ## Out of scope
-- The rival. It plays as it does today.
+- The rival's script. It banks as it does today. Golden apples fall for both
+  players.
 
 ## Verification
 Add tests: a golden apple on every shake at chance 1.0, none at chance 0.0,

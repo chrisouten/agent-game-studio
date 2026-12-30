@@ -150,6 +150,15 @@ def unit_checks():
     import scoring
     check(scoring.mcnemar_p(0, 0) == 1.0 and scoring.mcnemar_p(5, 0) > 0.05 > scoring.mcnemar_p(6, 0),
           "six cases moving one way is a change; five is not")
+    # Not every path a case guards is one its brief put out of scope, so a check can say whose rule it is.
+    guard = {"checks": [{"id": "g", "kind": "paths_untouched", "paths": ["design/"], "what": "the designer's files"}]}
+    hit = scoring.code_checks(guard, {"changed": ["design/pitch.md", "game/main.py"]}, {})["g"]
+    left = scoring.code_checks(guard, {"changed": ["game/main.py", "designs.txt"]}, {})["g"]
+    del guard["checks"][0]["what"]
+    plain = scoring.code_checks(guard, {"changed": ["design/a/b.md"]}, {})["g"]
+    check(not hit["ok"] and hit["detail"] == "changed the designer's files: design/pitch.md" and left["ok"]
+          and plain["detail"] == "changed what the brief put out of scope: design/a/b.md",
+          f"a guarded folder is failed by a change under it, in the check's own words: {hit}, {left}, {plain}")
     # Sorting the paths themselves is not the same on Windows as on Linux and macOS, so a baseline made on
     # one never matched on the others. The value is fixed here so each system is held to the same one.
     with tempfile.TemporaryDirectory() as d:

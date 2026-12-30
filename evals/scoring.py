@@ -91,7 +91,7 @@ def code_checks(case, got, game):
         elif kind == "paths_untouched":
             hit = changed_matching(got.get("changed") or [], c.get("paths") or [])
             ok, detail = not hit, ("left alone: " + ", ".join(c.get("paths") or [])) if not hit else (
-                "changed what the brief put out of scope: " + ", ".join(hit))
+                f'changed {c.get("what") or "what the brief put out of scope"}: ' + ", ".join(hit))
         elif kind == "count_kept":
             before = _count(game["repo"], game["base"], c["glob"], c["pattern"], None)
             # A task with a history: what an earlier run added counts too, as the agent found it.

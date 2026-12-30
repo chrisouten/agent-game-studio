@@ -60,7 +60,7 @@ class GoldenAppleTest(unittest.TestCase):
         rival = RivalPolicy(config)
         alone = Orchard(config, 42).play([rival, rival]).log
         first, second = Orchard(config, 42), Orchard(config, 42)
-        while first.match.winner is None or second.match.winner is None:
+        for _ in range(len(alone) + 1):
             for orchard in (first, second):
                 if orchard.match.winner is None:
                     orchard.step(rival)

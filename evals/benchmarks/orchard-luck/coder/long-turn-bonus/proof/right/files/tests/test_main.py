@@ -29,6 +29,18 @@ def answering(rule, most=5000):
     return ask
 
 
+class Lines(list):
+    """What a match put on screen. It fails the test at more lines than any
+    match needs, so a match that never ends cannot fill memory."""
+
+    MOST = 5000
+
+    def append(self, line):
+        if len(self) >= self.MOST:
+            raise AssertionError(f"{self.MOST} lines on screen and the match is still going")
+        super().append(line)
+
+
 class HumanPolicyTest(unittest.TestCase):
     OPTIONS = [{"id": "shake", "label": "Shake the tree"}, {"id": "bank", "label": "Bank 4"}]
 
@@ -66,13 +78,13 @@ class ScreenTest(unittest.TestCase):
 
 class MainTest(unittest.TestCase):
     def test_a_bot_match_runs_to_a_winner(self):
-        said = []
+        said = Lines()
         self.assertEqual(main(["--seed", "4", "--bot"], say=said.append), 0)
         self.assertEqual(said[0], "Orchard Luck")
         self.assertIn(said[-1], ("You win!", "The rival wins."))
 
     def test_a_person_can_play_a_turn(self):
-        said = []
+        said = Lines()
         # Bank as soon as there is something to bank. The rival plays its own turns.
         ask = answering(lambda prompt: "b" if "[b]" in prompt else "s")
         self.assertEqual(main(["--seed", "2"], ask=ask, say=said.append), 0)

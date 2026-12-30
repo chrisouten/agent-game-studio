@@ -80,8 +80,14 @@ class FruitKindsTest(unittest.TestCase):
 
     def test_the_screen_shows_each_kinds_line(self):
         said = []
+
+        def say(line):
+            # Ten matches are a few hundred lines. A match that never ends stops here.
+            self.assertLess(len(said), 20000, "20000 lines on screen and the matches are still going")
+            said.append(line)
+
         for seed in range(1, 11):
-            main(["--seed", str(seed), "--bot"], say=said.append)
+            main(["--seed", str(seed), "--bot"], say=say)
         for name, (worth, line) in TABLE.items():
             self.assertTrue(any(line in shown for shown in said), f"no line on screen for a {name}: {line}")
 

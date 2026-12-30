@@ -25,7 +25,8 @@ kept as data, and every player decision goes through a policy. QA's four are
 two tasks, each handed in once as good work and once with a rule of that file
 broken: a player choice that no policy is asked, and a draw from Python's
 global `random` module where the rule asks for the seeded generator. The
-Coder's simplest case has one held-back test for that rule too. It has no
+Coder's simplest case has one held-back test for that rule too, and its
+rule-change case also checks that the designer's files are left alone. It has no
 cases for the Producer.
 
 ## Run one
@@ -383,8 +384,10 @@ The tracked `paddle-rally-coder-anthropic.json` was made with the example
 command under [The agent command](#the-agent-command), on Claude Opus at high
 effort, with the judge. QA's was made the same way. The Producer's was made
 with the same command on Claude Sonnet at medium effort, the tier and effort
-`routines.json` gives the Producer. If your command or your judge differs,
-the runner refuses the comparison and you save your own.
+`routines.json` gives the Producer. The two `orchard-luck` files, the Coder's
+and QA's, were made as the `paddle-rally` ones for those roles were. If your
+command or your judge differs, the runner refuses the comparison and you save
+your own.
 
 A baseline stops being usable when the cases, the judge or the agent command
 change. The run's message says so when that has happened.
@@ -450,7 +453,9 @@ A benchmark is a folder under `evals/benchmarks/`:
 - `checks`: a list of `{"id", "kind", ...}`. `kind` is `questions_filed`
   (with `min`), `paths_untouched` (with `paths`) or `count_kept` (with `glob`
   and `pattern`). For `count_kept` the pattern must occur at least as often
-  after the task as before.
+  after the task as before. A path that ends in `/` guards the whole folder.
+  `what` says in the report what the guarded paths are, when it is not the
+  brief that put them out of scope.
 - `judge`: a list of `{"id", "rubric", "note"}`. The note tells the judge what
   this case is about. `"count": false` records the grade without scoring it.
   The rubrics are `coder-scope`, `coder-report` and, for a case that expects
