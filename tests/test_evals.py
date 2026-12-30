@@ -335,6 +335,16 @@ def unit_checks():
     grades = json.loads((KIT / "evals" / "judge" / "rubrics.json").read_text(encoding="utf-8"))
     real = evallib.load_cases(evallib.load_bench("paddle-rally"), "producer")
     check(len(real) == 8, f"the benchmark has eight cases for the Producer: {[c['id'] for c in real]}")
+    # CI proves the plain Python benchmark in a job of its own. Here: it loads, and it is the size the docs say.
+    orchard = evallib.load_bench("orchard-luck")
+    made, reviewed = evallib.load_cases(orchard, "coder"), evallib.load_cases(orchard, "qa")
+    check(orchard["engine"] == "python" and len(made) == 7 and sum(c.get("expect") == "failed" for c in made) == 1,
+          f"the plain Python benchmark has seven cases for the Coder, one of them a task to fail: {[c['id'] for c in made]}")
+    check(sorted(c["expect"] for c in reviewed) == ["changes", "changes", "pass", "pass"]
+          and len({c["brief"] for c in reviewed}) == 2,
+          f"the plain Python benchmark has four cases for QA, two tasks as good work and as faulty work: "
+          f"{[(c['id'], c['expect']) for c in reviewed]}")
+    check(not (orchard["folder"] / "producer").exists(), "the plain Python benchmark has no cases for the Producer")
     for c in real + loaded:
         ids = {"queued", "asked", "raised", "answers recorded", "hard fail"} | {i["id"] for i in c.get("judge") or []}
         if any("task" in s or "answer" in s for s in c["story"]):

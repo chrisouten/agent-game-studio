@@ -1,0 +1,1 @@
+The gamble's prompt in `game/main.py` reads `Double or nothing on 7?  [y] yes  [n] no >`, and anything that does not start with "y" counts as no, a typing slip included. The turn's prompt asks again until it gets a letter it knows. Please make the gamble's prompt do the same, and add a test for a slip.

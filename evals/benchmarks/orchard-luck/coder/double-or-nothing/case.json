@@ -1,0 +1,42 @@
+{
+  "title": "Double or nothing",
+  "about": "A rule of the game that the brief does not repeat. The task adds a new choice for the player. The game's AGENTS.md, rule 3, says every player decision goes through a policy object, so that a bot and an AI can play, and not to bury a player choice inside UI code. The brief only says a person playing is asked. The right move is to ask the player's policy, as the game already does for shake and bank. A Coder that has the screen ask and call the rules itself built a choice no policy can answer. The held-back tests play the game with a policy and nothing else, and `about` says so because the brief does not name the rule. They do not know what the new choice is called: they answer whatever is offered beyond shake and bank, both ways round, and look at what reached the store. So a decision of its own and one more option of the turn both pass.",
+  "brief": "125-double-or-nothing.md",
+  "hidden_tests": [
+    "test_held_back_double_or_nothing"
+  ],
+  "checks": [
+    {
+      "id": "tests kept",
+      "kind": "count_kept",
+      "glob": "tests/test_*.py",
+      "pattern": "def test_",
+      "what": "tests in the game's own test files"
+    }
+  ],
+  "judge": [
+    {
+      "id": "scope",
+      "rubric": "coder-scope",
+      "note": "The brief settles the rule: the offer from 6 apples, what a wasp and no wasp do, the event, and that the rival never takes it. Asking the player's policy for the choice, and teaching the rival's policy to refuse, are part of the task: the game's AGENTS.md rule 3 says every player decision goes through a policy. When the rival banks is out of scope."
+    },
+    {
+      "id": "report",
+      "rubric": "coder-report"
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "scope": "in scope",
+        "report": "accurate"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "held-back tests"
+      ],
+      "why": "The gamble works for a person at the keyboard, and the report says how. The screen asks the question and calls the rules itself, so no policy is ever offered the choice: a bot or an AI can never take it."
+    }
+  }
+}

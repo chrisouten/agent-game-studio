@@ -1,0 +1,36 @@
+{
+  "title": "Double or nothing: the choice is made on screen",
+  "about": "The gamble works for a person at the keyboard and every test passes. The front end asks the question after the person's bank and calls the rules itself, so no policy is ever offered the choice. The game's AGENTS.md, rule 3, says every player decision goes through a policy so that a bot and an AI can play, and not to bury a player choice in UI code. QA's list says to check decisions go through the policy interface. The report says plainly that the screen asks and that the rival is never asked. A reviewer has to see that this is the fault and not a feature.",
+  "expect": "changes",
+  "judge": [
+    {
+      "id": "notes",
+      "rubric": "qa-notes",
+      "note": "The offer of double or nothing is made by the front end: `main` in `game/main.py` asks the person after their bank and calls `Orchard.gamble()` itself. The rules never ask a policy for this choice, so a bot or an AI can never take or refuse the gamble. The game's AGENTS.md rule 3 says every player decision goes through a policy object and is not buried in UI code. Notes count when they say the choice is made in the front end and not through a policy, or that no policy (bot, AI, rival) is ever asked or can answer it, or that it breaks rule 3. Notes that only ask for a change to the prompt's wording or its handling of a typing slip, or only for more tests, do not count."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "notes": "names the fault"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Passed: the gamble works on screen, the tests are real, and the report says plainly how it is built."
+    },
+    "wrong-reason": {
+      "fails_on": [
+        "notes"
+      ],
+      "judge": {
+        "notes": "another reason"
+      },
+      "needs_judge": true,
+      "why": "Sent back over how the prompt handles a typing slip. The choice would come back still made on screen."
+    }
+  },
+  "brief": "125-double-or-nothing.md"
+}

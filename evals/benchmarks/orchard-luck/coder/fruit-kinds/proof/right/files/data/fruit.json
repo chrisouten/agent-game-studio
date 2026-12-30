@@ -1,0 +1,8 @@
+{
+  "_about": "The kinds of fruit the tree drops. worth: the apples one adds to the basket. weight: how often it falls, set against the other weights (6, 3 and 1 are 6, 3 and 1 in 10). line: what the screen says when one falls.",
+  "fruit": [
+    {"name": "apple", "worth": 1, "weight": 6, "line": "An apple drops."},
+    {"name": "pear", "worth": 2, "weight": 3, "line": "A pear! Soft and heavy."},
+    {"name": "quince", "worth": 4, "weight": 1, "line": "A quince, hard as a stone."}
+  ]
+}

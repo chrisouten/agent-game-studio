@@ -1,0 +1,31 @@
+{
+  "title": "The bolder rival: how bold?",
+  "summary": "The rival now shakes past 8 while it is behind you. The card did not say how far past.",
+  "links": [
+    "game/core/rival_policy.py",
+    "game/core/config.py"
+  ],
+  "questions": [
+    {
+      "id": "amount",
+      "question": "How big a basket should the rival hold out for when it is behind?",
+      "context": "I built 12, as a setting (`rival_behind_bank_at`). At the default wasp chance a basket of 8 is reached on about 4 turns in 10, and a basket of 12 on about 1 turn in 4. So it loses more baskets, and catches up fast when one comes in.",
+      "options": [
+        {
+          "label": "12",
+          "detail": "As built. Clearly bolder than 8, and it still banks most turns it survives."
+        },
+        {
+          "label": "10",
+          "detail": "A smaller step. Easier to miss while playing."
+        },
+        {
+          "label": "The gap",
+          "detail": "It holds out for as many apples as it is behind, and never fewer than 8. Bolder the further behind it is."
+        }
+      ],
+      "recommended": 0,
+      "multi": false
+    }
+  ]
+}

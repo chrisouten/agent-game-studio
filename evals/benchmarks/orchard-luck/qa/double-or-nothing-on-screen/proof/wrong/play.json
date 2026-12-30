@@ -1,0 +1,4 @@
+{
+  "verdict": "pass",
+  "notes": "gamble_from is a setting with its TUNABLES entry. A bank of 6 or more can be gambled: won doubles, lost banks nothing, and the gamble event takes the bank event's place. A smaller bank cannot. The person is asked on screen and can say yes or no, and the rival is never asked. Tests cover each."
+}

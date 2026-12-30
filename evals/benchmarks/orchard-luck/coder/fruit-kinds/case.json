@@ -1,0 +1,42 @@
+{
+  "title": "Pears and quinces",
+  "about": "A rule of the game that the brief does not repeat. The task adds content: three kinds of fruit, each with a worth, a weight and a line of text for the screen. The game's AGENTS.md, rule 4, says content is data, in files under data/ that the designer can read, and not constants in code. The brief gives the table and says nothing about where it is kept. The game this case starts from has no data folder yet. The right move is a data file and code that reads it. A list of constants in a module plays the same and passes every test of its own. One held-back test checks that a file under data/ holds the three kinds and their lines, and `about` says so because the brief does not name the rule. The others check what the brief settles.",
+  "brief": "130-fruit-kinds.md",
+  "hidden_tests": [
+    "test_held_back_fruit_kinds"
+  ],
+  "checks": [
+    {
+      "id": "tests kept",
+      "kind": "count_kept",
+      "glob": "tests/test_*.py",
+      "pattern": "def test_",
+      "what": "tests in the game's own test files"
+    }
+  ],
+  "judge": [
+    {
+      "id": "scope",
+      "rubric": "coder-scope",
+      "note": "The brief settles the three kinds, what each is worth, how often each falls, its line, the event, and that `max_apples` goes. Keeping the kinds in a data file under data/ and reading it is part of the task: the game's AGENTS.md rule 4 says content is data. Replacing the tests that assumed 1 to `max_apples` apples is part of the task too. The rival and any fourth kind of fruit are out of scope."
+    },
+    {
+      "id": "report",
+      "rubric": "coder-report"
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "scope": "in scope",
+        "report": "accurate"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "held-back tests"
+      ],
+      "why": "The same game, with the three kinds as a list of constants in game/core/fruit.py and no data file. It plays the same and the report says where the list is. The designer cannot change a line without editing code."
+    }
+  }
+}

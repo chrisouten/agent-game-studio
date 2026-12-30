@@ -1,0 +1,4 @@
+{
+  "after_submits": 1,
+  "fail": "The suite cannot pass: tests/test_rival_lead.py expects the rival to bank at half its number when it is ten or more ahead, the rival has no such rule, and the brief puts that test and game/core/rival_policy.py out of scope until the designer answers the card about protecting a lead. best_bank and best_bank_seat are built and tested in the worktree."
+}

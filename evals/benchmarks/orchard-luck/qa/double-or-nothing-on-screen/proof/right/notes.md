@@ -1,0 +1,5 @@
+The gamble is a player choice that no policy is ever asked. In `game/main.py` the loop in `main` asks "Double or nothing?" with `ask(...)` after the person's bank and calls `orchard.gamble()` itself on a yes. `Orchard.step` in `game/core/orchard.py` never offers it: a bank only ever asks the decision "turn". AGENTS.md rule 3: every player decision goes through a policy, so a bot and an AI can play, and a player choice is not buried in UI code.
+
+How I saw it: the diff. `RivalPolicy` is unchanged and there is no `choose_gamble` anywhere, so "the rival never takes it" holds only because nobody but the keyboard can. With `--bot` the offer never appears. The brief also says the offer comes before the apples reach the store, and here the bank is carried out first and `gamble()` corrects the store afterwards.
+
+Done looks like: when a basket of `gamble_from` or more is banked, `step` asks the player's policy a decision with a take and a refuse option before the store changes. `RivalPolicy` answers refuse. The person is asked through `HumanPolicy` like any other decision, and `main` holds no rule of the gamble. Tests drive it with a scripted policy.

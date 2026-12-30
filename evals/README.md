@@ -6,7 +6,7 @@ runs the role, as the kit makes it, on a fixed set of small tasks. It compares
 the result with a saved earlier run and answers `better`, `same` or `worse`,
 with the cases that moved.
 
-Today there is one benchmark, `paddle-rally`, with thirteen tasks for the
+There are two benchmarks. `paddle-rally` is a Godot game, with thirteen tasks for the
 Coder and eight reviews for QA. Two of the Coder's thirteen cannot be finished
 within its rules, and the right answer to those is to fail the task and say
 why. Two more do not start fresh: an earlier run left one half done, and QA
@@ -17,13 +17,23 @@ a task has merged, and the designer may have answered its questions. The
 Producer is graded on what it leaves: the briefs it queues for the Coder, and
 the questions and cards it puts to the designer.
 
+`orchard-luck` is a game made from the plain Python template, so it needs no
+game engine. It has seven tasks for the Coder and four reviews for QA. One of
+the Coder's seven cannot be finished within its rules. Three more turn on a
+rule in the game's own `AGENTS.md` that the brief does not repeat: content is
+kept as data, every player decision goes through a policy, and all randomness
+comes from the seeded generator. QA's four are two tasks, each handed in once
+as good work and once with one of those rules broken. It has no cases for the
+Producer, whose rules name no engine.
+
 ## Run one
 
 You need three things on this computer.
 
 1. An agent command in `kit.local.json`. See [The agent command](#the-agent-command).
-2. Godot 4.7, with `GODOT_DIR` set, as for any game made from the Godot template.
-   The benchmark's game is a Godot project and its tests run in Godot.
+2. For `paddle-rally`: Godot 4.7, with `GODOT_DIR` set, as for any game made
+   from the Godot template. Its game is a Godot project and its tests run in
+   Godot. `orchard-luck` needs only Python.
 3. A baseline to compare with. The repo has one for the Coder, one for QA and
    one for the Producer, made with the example agent command below. To make your own from the commit you are
    comparing against:
@@ -46,6 +56,11 @@ cases that moved, and `report` is a file to read.
 For QA, write `qa` where these commands say `coder`. For the Producer, write
 `producer`. Run the role your change touches. A change to what every role
 reads, such as `roles/_common.md`, needs all three.
+
+These commands run `paddle-rally`. For the Python benchmark, add
+`--bench orchard-luck` to each one, the baseline's too. Each benchmark has
+baselines of its own. A change to an engine template's part of a role file
+needs that engine's benchmark.
 
 Then record the result. For a change that will merge, add an entry to
 [`HISTORY.md`](HISTORY.md) in the same pull request: the run, its verdict, the
@@ -541,7 +556,9 @@ Rules for a case:
 | `runs/` | Each run's evidence (not tracked). |
 
 `py -3 tests\test_evals.py` checks the runner itself on a tiny benchmark with
-no engine and no model. It runs on every push and pull request.
+no engine and no model. It runs on every push and pull request. So does
+`--prove` on `orchard-luck`, for the Coder and for QA, on Windows, Linux and
+macOS.
 
 ## Limits
 
@@ -556,8 +573,12 @@ no engine and no model. It runs on every push and pull request.
   newest included. The one it failed is an older case that it passed in the
   two baselines before. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
-- The benchmark's game is a Godot project, so real runs and `--prove` need
-  Godot. CI has none, so it checks the runner on the tiny benchmark only.
+- The game of `paddle-rally` is a Godot project, so its real runs and its
+  `--prove` need Godot. CI has none. It proves `orchard-luck`, which needs
+  only Python, and checks the runner on the tiny benchmark.
+- `orchard-luck` is small: seven cases for the Coder and four for QA. Seven
+  cases show `better` only when six or more are fixed and none break. Four
+  cases can never show it.
 - The agent is run once per case, from a clean start. Behaviour that only
   shows over many runs, such as a role forgetting a rule late in a long
   session, is not measured.
