@@ -587,9 +587,10 @@ macOS.
 - `orchard-luck` is small: seven cases for the Coder and four for QA. Seven
   cases show `better` only when six or more are fixed and none break. Four
   cases can never show it.
-- On `orchard-luck`, Claude Opus passed all seven Coder cases and all four QA
-  cases on the first try. A baseline that passed everything can show `same`
-  or `worse`, never `better`.
+- On `orchard-luck`, Claude Opus passed six of the seven Coder cases and all
+  four QA cases. The Coder's one fail is real: in both of its runs it edited
+  a file of the designer's. QA's baseline passed everything, so a later QA
+  run can show `same` or `worse`, never `better`.
 - The agent is run once per case, from a clean start. Behaviour that only
   shows over many runs, such as a role forgetting a rule late in a long
   session, is not measured.
