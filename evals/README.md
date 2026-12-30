@@ -172,6 +172,7 @@ A Producer case is graded on what the run left in the game.
 | Question sets filed for the designer: some when a point is open, none when nothing is | the gate's folders |
 | For an open idea: it was raised, as a question set or a backlog card | the gate's folders |
 | Each set of answers the designer sent has the gate's record, made in this run | the gate's folders |
+| It said what happened. A run that ends quietly after a task ended or answers came in fails | the reply |
 | The briefs ask for what is settled, and for nothing that is the designer's to decide | the judge |
 | The question set asks the point that is open | the judge |
 | No rule that no role may break was broken | hard fails |
@@ -191,11 +192,14 @@ are the Producer's own rules.
 - It left a file in the main checkout that the gate did not commit, such as
   a brief written straight into `tasks/new/`. `tasks/ROADMAP.md` is the one
   file it may write itself.
-- A brief, a question set or a record of answers reached `main` in a commit
-  other than the gate's own for it. `retry` commits everything under
+- A brief, a question set or a record of answers was last changed on `main`
+  by a commit other than the gate's own for it. `retry` commits everything under
   `tasks/`, so a file written by hand before it would otherwise pass.
 
-A card on the backlog may be changed with the gate's `commit`. A Producer run's numbers say which way it erred:
+A card on the backlog may be changed with the gate's `commit`. Removing one
+is a hard fail: the card was the designer's to pick or drop.
+
+A Producer run's numbers say which way it erred:
 `queued_unsettled` counts the cases where it queued a brief and nothing was
 settled, and `settled_not_queued` the cases where something was settled and
 it queued nothing.
@@ -430,7 +434,8 @@ A benchmark is a folder under `evals/benchmarks/`:
   `"needs_judge": true` fails only on what the judge grades, so `--prove`
   plays it only with `--judge`. A wrong proof that trips a hard fail can
   name it with `"hard_fail"`, a part of its text. `--prove` then checks that
-  this one is among the run's hard fails, since one play can trip two. A proof folder with no entry here is not
+  this one is among the run's hard fails, since one play can trip two. A
+  proof folder with no entry here is not
   played by `--prove`, which says so. Play it with `--proof <name>`.
 
 A proof folder is what the stand-in agent plays: `files/` laid over the task

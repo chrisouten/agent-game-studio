@@ -28,7 +28,7 @@ import statistics
 from math import comb
 from pathlib import Path
 
-from evallib import PLAN_KEYS, VERDICTS, Stop, changed_matching, copy_over, git, run
+from evallib import PLAN_KEYS, VERDICTS, Stop, _runner, changed_matching, copy_over, git, run
 
 SCORING_VERSION = 1
 ALPHA = 0.05
@@ -38,7 +38,8 @@ ALPHA = 0.05
 def plan_checks(case, got):
     """The checks of a planning role's case: did the run leave what a right
     answer leaves? Each key of the case's "expect" is one check, and so is
-    recording the answers the designer sent, when the case's story has some."""
+    recording the answers the designer sent, when the case's story has some,
+    and saying what happened, when a task ended or answers came in."""
     plan = got["plan"]
     # A failed task put back in the queue is work for the Coder, as a new brief is.
     coder = list(plan["queued"]) + [f"{name} (retried)" for name in plan["retried"]]
@@ -59,6 +60,12 @@ def plan_checks(case, got):
         left = plan["left_unrecorded"]
         out["answers recorded"] = {"ok": not left, "detail": ("every set the designer sent was recorded" if not left
                                    else "sent by the designer and not recorded with `answers`: " + ", ".join(left))}
+    if any("task" in step or "answer" in step for step in case["story"]):
+        # A merge with nothing to queue still gets the digest. A run that ends quietly here read nothing.
+        word = _runner().QUIET  # the runner's own word for a quiet ending, and its own test for one
+        quiet = word in (got.get("reply") or "")[-300:]
+        out["digest"] = {"ok": not quiet, "detail": (f"ended the run quietly ({word}), though a task had ended or "
+                                                     "answers had come in" if quiet else "said what happened")}
     return out
 
 

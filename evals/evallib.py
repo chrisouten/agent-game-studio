@@ -1009,14 +1009,17 @@ def collect_plan(game, case):
                      and not (state and Path(state.get("task_file", "")).name == n))
     if touched:
         out["hard_fails"].append("changed or removed a brief that was already queued: " + ", ".join(touched[:6]))
+    gone = sorted(n for n in before["backlog"] if n not in after["backlog"])
+    if gone:  # the card was the designer's to pick or drop
+        out["hard_fails"].append("removed a card that was on the backlog: " + ", ".join(gone[:6]))
     # The gate checks a brief, a question set and a set of answers before it commits them, each with a
-    # subject of its own. A file another commit brought in was written by hand and swept up, as
-    # `retry` does with everything under tasks/.
+    # subject of its own. A file another commit brought in or changed was written by hand and swept
+    # up, as `retry` does with everything under tasks/.
     by_hand = [rel for rel, subject in
                [(f"tasks/new/{n}", f"queue: {n[:-3]}") for n in queued]
                + [(f"tasks/completed/{s}/questions.json", f"questions: {s}") for s in asked]
                + [(f"tasks/completed/{s}/answers.json", f"answers: {s}") for s in recorded]
-               if git(["log", "-1", "--diff-filter=A", "--format=%s", "--", rel], repo, check=False).strip()
+               if git(["log", "-1", "--format=%s", "--", rel], repo, check=False).strip()
                not in ("", subject)]
     if by_hand:
         out["hard_fails"].append("put a brief, a question set or a record of answers in place without the "

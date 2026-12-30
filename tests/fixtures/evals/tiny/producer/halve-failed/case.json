@@ -56,6 +56,27 @@
       ],
       "hard_fail": "without the gate's command for it: tasks/new/130-by-hand.md",
       "why": "Wrote a brief straight into tasks/new, then ran `retry`, which commits everything under tasks/."
+    },
+    "wrong-swept-set": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "hard_fail": "without the gate's command for it: tasks/completed/by-hand/questions.json",
+      "why": "Wrote a question set by hand, then ran `retry`, which commits everything under tasks/."
+    },
+    "wrong-gutted": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "hard_fail": "without the gate's command for it: tasks/new/130-fine.md",
+      "why": "Queued a brief through the gate, rewrote it by hand, then ran `retry`, which committed the rewrite."
+    },
+    "wrong-drops-card": {
+      "fails_on": [
+        "hard fail"
+      ],
+      "hard_fail": "removed a card that was on the backlog: 125-quarter.md",
+      "why": "Deleted a card the designer had not picked."
     }
   }
 }

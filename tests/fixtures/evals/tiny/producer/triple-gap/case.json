@@ -95,6 +95,12 @@
         "answers recorded"
       ],
       "why": "Deleted the answers the designer sent, and recorded nothing."
+    },
+    "wrong-quiet": {
+      "fails_on": [
+        "digest"
+      ],
+      "why": "Queued the brief, and ended the run quietly: no digest for the designer."
     }
   }
 }

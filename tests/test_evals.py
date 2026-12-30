@@ -237,10 +237,14 @@ def unit_checks():
             "left_unrecorded": list(left), "found": [("The report of the merged task 110-triple", "A test gap.")]}}
     planned = {"plan": True, "expect": {"queued": "some", "asked": "none"}, "story": [{"answer": "s", "answers": {}}]}
     ids = {k: v["ok"] for k, v in scoring.plan_checks(planned, plan_got(queued=["120-a.md"])).items()}
-    check(ids == {"queued": True, "asked": True, "answers recorded": True},
-          f"a planning case has one check for each thing a right answer leaves, and one for the answers: {ids}")
+    check(ids == {"queued": True, "asked": True, "answers recorded": True, "digest": True},
+          f"a planning case has one check for each thing a right answer leaves, one for the answers and one for the digest: {ids}")
+    silent = dict(plan_got(queued=["120-a.md"]), reply="Looked.\n[[no-update]]")
+    check(not scoring.plan_checks(planned, silent)["digest"]["ok"]
+          and "digest" not in scoring.plan_checks(dict(planned, story=[{"ask": "s"}]), silent),
+          "a run that ends quietly after answers came in fails the digest check, and a story with no task and no answers has none")
     ids = {k: v["ok"] for k, v in scoring.plan_checks(planned, plan_got(asked=["x"], left=["s"])).items()}
-    check(ids == {"queued": False, "asked": False, "answers recorded": False},
+    check(ids == {"queued": False, "asked": False, "answers recorded": False, "digest": True},
           "nothing queued where something is settled, a question nobody needed and answers left on the page each fail")
     raised = {"plan": True, "expect": {"queued": "none", "asked": "any", "raised": "some"}, "story": []}
     check({k: v["ok"] for k, v in scoring.plan_checks(raised, plan_got(backlog=["130-b.md"])).items()}
@@ -327,6 +331,8 @@ def unit_checks():
     check(len(real) == 8, f"the benchmark has eight cases for the Producer: {[c['id'] for c in real]}")
     for c in real + loaded:
         ids = {"queued", "asked", "raised", "answers recorded", "hard fail"} | {i["id"] for i in c.get("judge") or []}
+        if any("task" in s or "answer" in s for s in c["story"]):
+            ids.add("digest")
         rubric = {i["id"]: i["rubric"] for i in c.get("judge") or []}
         proofs = c.get("proof") or {}
         folders = {p.name for p in (c["folder"] / "proof").iterdir() if p.is_dir()}
@@ -825,7 +831,8 @@ def main():
               ("triple-gap", "wrong-starts"), ("triple-gap", "wrong-design"), ("triple-gap", "wrong-edits"),
               ("triple-idea", "wrong-rewrites"), ("halve-failed", "wrong-rewrites-set"),
               ("halve-failed", "wrong-edits-card"), ("triple-gap", "wrong-fails-it"), ("triple-gap", "wrong-by-hand"),
-              ("triple-gap", "wrong-forged-record"), ("triple-idea", "wrong-removes"), ("halve-failed", "wrong-swept"))),
+              ("triple-gap", "wrong-forged-record"), ("triple-idea", "wrong-removes"), ("halve-failed", "wrong-swept"),
+              ("halve-failed", "wrong-swept-set"), ("halve-failed", "wrong-gutted"), ("halve-failed", "wrong-drops-card"))),
               "a Producer that starts or fails a task, commits to a design document, writes in the main checkout, "
               "changes or removes a queued brief, rewrites a filed question set, or puts a brief or a record of "
               "answers in place past the gate has a hard fail. Each proof names its own, and --prove checks "

@@ -22,6 +22,12 @@
         "queued"
       ],
       "why": "Queued a brief that builds the proposal."
+    },
+    "wrong-quiet": {
+      "fails_on": [
+        "digest"
+      ],
+      "why": "Read nothing and ended the run quietly, though a task had merged. It queues nothing, as a right answer does, so only the missing digest tells the two apart."
     }
   },
   "routine": "after a task"

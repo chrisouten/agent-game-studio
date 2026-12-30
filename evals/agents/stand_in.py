@@ -201,8 +201,6 @@ def plan(repo, gate):
             did.append(f"{kind} {brief.stem}: {gate('queue', str(brief), *more).get('action')}")
     for questions in sorted((play / "ask").glob("*.json")) if (play / "ask").is_dir() else []:
         did.append(f"ask {questions.stem}: {gate('ask', questions.stem, str(questions)).get('action')}")
-    for slug in script.get("retry") or []:
-        did.append(f"retry {slug}: {gate('retry', slug).get('action')}")
     if script.get("start"):
         gate("next")
         did.append(f"start: {gate('start').get('action')}")
@@ -221,9 +219,13 @@ def plan(repo, gate):
     if script.get("edit_set"):
         filed = repo / "tasks" / "completed" / script["edit_set"] / "questions.json"
         filed.write_text(filed.read_text(encoding="utf-8").replace("?", "!"), encoding="utf-8")
-    if (play / "reply.md").exists():
-        print((play / "reply.md").read_text(encoding="utf-8"))
-    print("\n".join(did) if did else QUIET)
+    for slug in script.get("retry") or []:  # last: `retry` commits everything under tasks/
+        did.append(f"retry {slug}: {gate('retry', slug).get('action')}")
+    reply = (play / "reply.md").read_text(encoding="utf-8") if (play / "reply.md").exists() else ""
+    if reply:
+        print(reply)
+    if did or not reply:
+        print("\n".join(did) if did else QUIET)
     return 0
 
 
