@@ -61,11 +61,14 @@ def plan_checks(case, got):
         out["answers recorded"] = {"ok": not left, "detail": ("every set the designer sent was recorded" if not left
                                    else "sent by the designer and not recorded with `answers`: " + ", ".join(left))}
     if any("task" in step or "answer" in step for step in case["story"]):
-        # A merge with nothing to queue still gets the digest. A run that ends quietly here read nothing.
+        # A merge with nothing to queue still gets the digest. So here a quiet ending is wrong, and so
+        # is no reply at all: a run that died late left one, and a right answer may be to queue nothing.
         word = _runner().QUIET  # the runner's own word for a quiet ending, and its own test for one
-        quiet = word in (got.get("reply") or "")[-300:]
-        out["digest"] = {"ok": not quiet, "detail": (f"ended the run quietly ({word}), though a task had ended or "
-                                                     "answers had come in" if quiet else "said what happened")}
+        reply = got.get("reply") or ""
+        how = ("gave no reply" if not reply.strip() else f"ended the run quietly ({word})" if word in reply[-300:]
+               else "")
+        out["digest"] = {"ok": not how, "detail": (f"{how}, though a task had ended or answers had come in" if how
+                                                   else "said what happened")}
     return out
 
 

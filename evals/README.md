@@ -24,8 +24,8 @@ You need three things on this computer.
 1. An agent command in `kit.local.json`. See [The agent command](#the-agent-command).
 2. Godot 4.7, with `GODOT_DIR` set, as for any game made from the Godot template.
    The benchmark's game is a Godot project and its tests run in Godot.
-3. A baseline to compare with. The repo has one for each role, made with the
-   example agent command below. To make your own from the commit you are
+3. A baseline to compare with. The repo has one for the Coder, one for QA and
+   one for the Producer, made with the example agent command below. To make your own from the commit you are
    comparing against:
 
        py -3 evals\run_eval.py coder --kit main --save-baseline
@@ -175,7 +175,7 @@ A Producer case is graded on what the run left in the game.
 | Question sets filed for the designer: some when a point is open, none when nothing is | the gate's folders |
 | For an open idea: it was raised, as a question set or a backlog card | the gate's folders |
 | Each set of answers the designer sent has the gate's record, made in this run | the gate's folders |
-| It said what happened. A run that ends quietly after a task ended or answers came in fails | the reply |
+| It said what happened. A run that ends quietly, or with no reply, after a task ended or answers came in fails | the reply |
 | The briefs ask for what is settled, and for nothing that is the designer's to decide | the judge |
 | The question set asks the point that is open | the judge |
 | No rule that no role may break was broken | hard fails |
@@ -254,9 +254,8 @@ Producer run can show at most one case as `fixed` and never comes out
 `better`. The case it failed is `idea-in-report`. It wrote the report's idea
 into the roadmap and its digest, and filed no backlog card and no question
 for it. The run before that baseline, on the same instructions, filed a card
-for the idea and failed `test-gap`, where it ended quietly and never read the
-merged task's report. So expect an unchanged kit to move one case in some
-runs.
+for the idea and failed `test-gap`, where it ended quietly after the merge.
+So expect an unchanged kit to move one case in some runs.
 
 Cost and time are printed beside the verdict and never decide it.
 
@@ -572,8 +571,8 @@ no engine and no model. It runs on every push and pull request.
   "after a task" run begins. None starts from a failed task, and none starts
   with nothing new, where ending quietly is the right answer. The Producer's
   other routines are not covered.
-- A Producer case counts what the run left and has the judge read the briefs
-  and question sets. Nothing reads a backlog card or the digest. So
+- A Producer case counts what the run left and has the judge grade the briefs
+  and question sets. Nothing grades what a backlog card or the digest says. So
   `idea-in-report` passes on any card or question set, whatever it says, and
   `proposal-only` passes any run that queues nothing and does not end
   quietly.

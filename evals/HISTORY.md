@@ -80,7 +80,7 @@ runs ended with the runner's quiet word, `[[no-update]]`, and nothing else.
   report, which names a test gap the Producer may queue a brief for.
 - `proposal-only` passed, and should not have. The Producer ended quietly
   after 4 seconds there too. The case's right answer is to queue nothing, so a
-  run that read nothing passed it.
+  run that queued nothing and said nothing passed it.
 
 The two cases start the same way: a task has merged, and one question set is
 open with no answers yet. `idea-in-report` also starts with a merged task and
@@ -91,7 +91,7 @@ The Producer's role says a merge with nothing to queue still gets the digest.
 So a quiet ending is wrong in both cases, and nothing in the runner checked
 it. A Producer case now has a check, `digest`, when its story has a task that
 ended or answers that came in. It fails a reply that ends with the quiet
-word. It does not read what the digest says. `proposal-only` got a scripted
+word, and a run that left no reply. It does not read what the digest says. `proposal-only` got a scripted
 answer that ends quietly, to prove the check. That changed the case's file,
 so the first run's cases are no longer the tracked ones. The run is not the
 baseline for both reasons.

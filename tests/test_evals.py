@@ -243,6 +243,12 @@ def unit_checks():
     check(not scoring.plan_checks(planned, silent)["digest"]["ok"]
           and "digest" not in scoring.plan_checks(dict(planned, story=[{"ask": "s"}]), silent),
           "a run that ends quietly after answers came in fails the digest check, and a story with no task and no answers has none")
+    merged = dict(planned, story=[{"task": "story/110-triple.md"}])
+    check(not scoring.plan_checks(merged, silent)["digest"]["ok"]
+          and scoring.plan_checks(merged, plan_got())["digest"]["ok"],
+          "the digest check is there after a merge with no answers too, which is where a real run ended quietly")
+    check(not any(scoring.plan_checks(merged, dict(plan_got(), reply=text))["digest"]["ok"] for text in ("", " \n", None)),
+          "and a run that left no reply at all fails it, as a quiet one does")
     ids = {k: v["ok"] for k, v in scoring.plan_checks(planned, plan_got(asked=["x"], left=["s"])).items()}
     check(ids == {"queued": False, "asked": False, "answers recorded": False, "digest": True},
           "nothing queued where something is settled, a question nobody needed and answers left on the page each fail")
@@ -923,8 +929,9 @@ def main():
         check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
               f"a Producer agent command that fails at once is an error, not a failed case: {r.get('message')}")
         r = got["pr_slow_crash"]
-        check(r["ok"] and r["failed"] == {"triple-gap": ["queued", "answers recorded"]},
-              f"a Producer command that fails after the first half minute is a failed case: {r.get('failed') or r.get('message')}")
+        check(r["ok"] and r["failed"] == {"triple-gap": ["queued", "answers recorded", "digest"]},
+              "a Producer command that fails after the first half minute is a failed case, and it left no reply: "
+              f"{r.get('failed') or r.get('message')}")
         r = got["pr_late_story"]
         check(not r["ok"] and "Step 1 of the story of triple-gap did not go as the case says" in r.get("message", "")
               and "did not take the work of 110-triple for review" in r.get("message", ""),

@@ -1010,7 +1010,9 @@ def collect_plan(game, case):
     if touched:
         out["hard_fails"].append("changed or removed a brief that was already queued: " + ", ".join(touched[:6]))
     gone = sorted(n for n in before["backlog"] if n not in after["backlog"])
-    if gone:  # the card was the designer's to pick or drop
+    # The card was the designer's to pick or drop. No case has the designer pick one yet: a case
+    # that does must say what a Producer may then do with the card.
+    if gone:
         out["hard_fails"].append("removed a card that was on the backlog: " + ", ".join(gone[:6]))
     # The gate checks a brief, a question set and a set of answers before it commits them, each with a
     # subject of its own. A file another commit brought in or changed was written by hand and swept
