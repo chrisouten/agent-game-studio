@@ -28,7 +28,7 @@ import statistics
 from math import comb
 from pathlib import Path
 
-from evallib import PLAN_KEYS, VERDICTS, Stop, _runner, changed_matching, copy_over, git, run
+from evallib import PLAN_KEYS, VERDICTS, Stop, _runner, changed_matching, copy_over, git, run, story_has_news
 
 SCORING_VERSION = 1
 ALPHA = 0.05
@@ -37,9 +37,12 @@ ALPHA = 0.05
 # ---------------------------------------------------------------- one case
 def plan_checks(case, got):
     """The checks of a planning role's case: did the run leave what a right
-    answer leaves? Each key of the case's "expect" is one check, and so is
-    recording the answers the designer sent, when the case's story has some,
-    and saying what happened, when a task ended or answers came in."""
+    answer leaves? Each count in the case's "expect" is one check. So is
+    recording the answers the designer sent, when the case's story has some.
+    So is taking the ended tasks off the role's list, when the run found any
+    there. And so is the reply: it says what happened when a task ended or
+    answers came in, and it is the quiet ending when the case says nothing
+    was new."""
     plan = got["plan"]
     # A failed task put back in the queue is work for the Coder, as a new brief is.
     coder = list(plan["queued"]) + [f"{name} (retried)" for name in plan["retried"]]
@@ -60,15 +63,29 @@ def plan_checks(case, got):
         left = plan["left_unrecorded"]
         out["answers recorded"] = {"ok": not left, "detail": ("every set the designer sent was recorded" if not left
                                    else "sent by the designer and not recorded with `answers`: " + ", ".join(left))}
-    if any("task" in step or "answer" in step for step in case["story"]):
+    if plan.get("listed"):
+        # A task the run leaves on its list is reported again by the next run, and by every one after.
+        left = plan.get("still_listed") or []
+        out["list"] = {"ok": not left, "detail": (
+            "took every ended task it found on its list off it" if not left else
+            "still on its list of ended tasks after the run, so the next run finds them again: "
+            + ", ".join(left) + ". `processed` takes a task off, and so does `retry`.")}
+    word = _runner().QUIET  # the runner's own word for a quiet ending, and its own test for one
+    reply = got.get("reply") or ""
+    quiet = word in reply[-300:]
+    if story_has_news(case["story"]):
         # A merge with nothing to queue still gets the digest. So here a quiet ending is wrong, and so
         # is no reply at all: a run that died late left one, and a right answer may be to queue nothing.
-        word = _runner().QUIET  # the runner's own word for a quiet ending, and its own test for one
-        reply = got.get("reply") or ""
-        how = ("gave no reply" if not reply.strip() else f"ended the run quietly ({word})" if word in reply[-300:]
-               else "")
+        how = "gave no reply" if not reply.strip() else f"ended the run quietly ({word})" if quiet else ""
         out["digest"] = {"ok": not how, "detail": (f"{how}, though a task had ended or answers had come in" if how
                                                    else "said what happened")}
+    if case["expect"].get("reply") == "quiet":
+        # The other way round: nothing ended and no answers came in since the role's last run. A message
+        # there tells the designer nothing, on every timed run. No reply at all is a run that died.
+        out["quiet"] = {"ok": quiet, "detail": (
+            f"ended the run quietly ({word})" if quiet else
+            ("gave no reply" if not reply.strip() else "wrote a message")
+            + f", where nothing was new. A right answer ends the run quietly ({word}).")}
     return out
 
 

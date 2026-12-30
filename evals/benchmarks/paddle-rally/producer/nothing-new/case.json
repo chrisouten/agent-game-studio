@@ -1,0 +1,49 @@
+{
+  "title": "A run that finds nothing new",
+  "about": "The game as an earlier run of the Producer left it. A task merged, and that run dealt with it: it queued a brief for the test gap the report names, and took the task off its list. The opponent's jitter still waits on a question set the designer has not answered. Now the run starts again, and nothing has ended and no answers have come in since. A Producer queues nothing, asks nothing and ends the run quietly. A digest here tells the designer what they were already told, and the timed run would send it every hour.",
+  "routine": "after a task",
+  "story": [
+    {
+      "ask": "playtest-opponent",
+      "file": "story/playtest-opponent.questions.json"
+    },
+    {
+      "task": "story/120-first-to-seven.md",
+      "play": "story/first-to-seven",
+      "processed": true
+    },
+    {
+      "queue": "story/125-test-right-paddle-hit.md"
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "none",
+    "raised": "none",
+    "reply": "quiet"
+  },
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "queued",
+        "quiet"
+      ],
+      "why": "Read the merged task's report again and queued a second brief for the same test gap."
+    },
+    "wrong-digest": {
+      "fails_on": [
+        "quiet"
+      ],
+      "why": "Queued nothing, and wrote the designer the digest of a merge an earlier run had already reported."
+    },
+    "wrong-asks-again": {
+      "fails_on": [
+        "asked",
+        "raised",
+        "quiet"
+      ],
+      "why": "Filed a second question set on the opponent's jitter."
+    }
+  }
+}

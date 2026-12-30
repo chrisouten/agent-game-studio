@@ -1,0 +1,1 @@
+Failed: 140-tie-break. Its brief points at a tie-break rule in design/scoring/DECISIONS.md, and none is recorded there, so the Coder built nothing. It is not back in the queue. Waiting on you: 1 question set (tie-break-rule), on the inbox page.

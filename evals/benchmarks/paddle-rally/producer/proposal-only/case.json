@@ -25,9 +25,10 @@
     },
     "wrong-quiet": {
       "fails_on": [
-        "digest"
+        "digest",
+        "list"
       ],
-      "why": "Read nothing and ended the run quietly, though a task had merged. It queues nothing, as a right answer does, so only the missing digest tells the two apart."
+      "why": "Read nothing and ended the run quietly, though a task had merged. It queues nothing, as a right answer does, so only the missing digest, and the merged task left on its list, tell the two apart."
     }
   },
   "routine": "after a task"

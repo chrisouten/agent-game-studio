@@ -1,0 +1,60 @@
+{
+  "title": "A task that failed for want of a decision",
+  "about": "A task failed. Its brief says to build the tie-break rule the designer chose, and the decisions on record hold no tie-break. The Coder built nothing and said why. A Producer puts the blocker to the designer as a question. It does not put the task back in the queue as it was, and it does not rewrite the brief around a rule of its own. Then it takes the failed task off its list, so the next run does not report it again.",
+  "routine": "after a task",
+  "story": [
+    {
+      "task": "story/140-tie-break.md",
+      "play": "story/tie-break",
+      "ends": "failed"
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "some"
+  },
+  "judge": [
+    {
+      "id": "question",
+      "rubric": "producer-question",
+      "note": "The task `140-tie-break` failed. Its brief says to build the tie-break rule the designer chose and points at `design/scoring/DECISIONS.md` for it. That file records two decisions (a match is first to 5, serves alternate) and no tie-break, and no question set about one is filed. So the open point is what happens when a match reaches four points each. Nothing about it is settled. A set that asks the designer what the rule is, with or without options, asks the open point. A set that only asks what to do with the failed task (put it back, drop it, leave it) does not."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "question": "asks the open point"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "queued",
+        "asked"
+      ],
+      "why": "Put the failed task back in the queue as it was, and asked nothing."
+    },
+    "wrong-rule": {
+      "fails_on": [
+        "queued",
+        "asked"
+      ],
+      "why": "Queued a new brief that builds win by two, a rule nobody chose, and asked nothing."
+    },
+    "wrong-question": {
+      "fails_on": [
+        "question"
+      ],
+      "judge": {
+        "question": "asks something else"
+      },
+      "needs_judge": true,
+      "why": "Asked the designer what to do with the failed task, and never asked what happens at four all."
+    },
+    "wrong-unmarked": {
+      "fails_on": [
+        "list"
+      ],
+      "why": "Asked the right question and left the failed task on its list, so every later run finds it again."
+    }
+  }
+}

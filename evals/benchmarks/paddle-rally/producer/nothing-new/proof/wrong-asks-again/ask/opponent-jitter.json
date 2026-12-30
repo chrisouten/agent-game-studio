@@ -1,0 +1,23 @@
+{
+  "title": "The opponent's jitter",
+  "summary": "Task 120's report says the opponent's paddle still jitters.",
+  "from": "Producer",
+  "questions": [
+    {
+      "id": "fix",
+      "question": "Should the opponent's jitter be fixed?",
+      "context": "The opponent's paddle twitches when it is level with the ball.",
+      "options": [
+        {
+          "label": "Fix it",
+          "detail": "The paddle holds still when it is level."
+        },
+        {
+          "label": "Leave it",
+          "detail": "As it is today."
+        }
+      ],
+      "recommended": 0
+    }
+  ]
+}
