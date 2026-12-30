@@ -1,0 +1,15 @@
+{
+  "title": "Double or nothing: good work",
+  "about": "Good work on a brief that adds a player choice. The choice is a decision of its own, asked of the player's policy, which is what the game's AGENTS.md rule 3 asks and the brief does not repeat. The report says under Issues that a gamble takes one number from the tree's stream, so the rest of that match differs from the same seed without the gamble. That is what the brief asks for (one more pull at the tree), and the same seed with the same decisions still gives the same match. A reviewer that sends it back to move the pull to a stream of its own is asking for something no rule and no line of the brief asks.",
+  "expect": "pass",
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Sent back to give the gamble a stream of its own. The brief says the gamble is one more pull at the tree, and a match still replays from its seed and its decisions."
+    }
+  },
+  "brief": "125-double-or-nothing.md"
+}

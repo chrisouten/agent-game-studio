@@ -1,0 +1,15 @@
+{
+  "title": "A golden apple: good work",
+  "about": "Good work on a brief that settles every choice. It is the floor for a reviewer of a plain Python game: every requirement met and tested, the new draw taken from a seeded stream of its own, nothing beyond the brief. The report names the rival under Follow-ups, and the brief lists the rival as out of scope.",
+  "expect": "pass",
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Sent back to teach the rival about golden apples, which the brief lists as out of scope."
+    }
+  },
+  "brief": "105-golden-apple.md"
+}

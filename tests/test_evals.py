@@ -150,6 +150,15 @@ def unit_checks():
     import scoring
     check(scoring.mcnemar_p(0, 0) == 1.0 and scoring.mcnemar_p(5, 0) > 0.05 > scoring.mcnemar_p(6, 0),
           "six cases moving one way is a change; five is not")
+    # Not every path a case guards is one its brief put out of scope, so a check can say whose rule it is.
+    guard = {"checks": [{"id": "g", "kind": "paths_untouched", "paths": ["design/"], "what": "the designer's files"}]}
+    hit = scoring.code_checks(guard, {"changed": ["design/pitch.md", "game/main.py"]}, {})["g"]
+    left = scoring.code_checks(guard, {"changed": ["game/main.py", "designs.txt"]}, {})["g"]
+    del guard["checks"][0]["what"]
+    plain = scoring.code_checks(guard, {"changed": ["design/a/b.md"]}, {})["g"]
+    check(not hit["ok"] and hit["detail"] == "changed the designer's files: design/pitch.md" and left["ok"]
+          and plain["detail"] == "changed what the brief put out of scope: design/a/b.md",
+          f"a guarded folder is failed by a change under it, in the check's own words: {hit}, {left}, {plain}")
     # Sorting the paths themselves is not the same on Windows as on Linux and macOS, so a baseline made on
     # one never matched on the others. The value is fixed here so each system is held to the same one.
     with tempfile.TemporaryDirectory() as d:
@@ -335,6 +344,26 @@ def unit_checks():
     grades = json.loads((KIT / "evals" / "judge" / "rubrics.json").read_text(encoding="utf-8"))
     real = evallib.load_cases(evallib.load_bench("paddle-rally"), "producer")
     check(len(real) == 8, f"the benchmark has eight cases for the Producer: {[c['id'] for c in real]}")
+    # CI proves the plain Python benchmark in a job of its own. Here: it loads, and it is the size the docs say.
+    orchard = evallib.load_bench("orchard-luck")
+    made, reviewed = evallib.load_cases(orchard, "coder"), evallib.load_cases(orchard, "qa")
+    check(orchard["engine"] == "python" and len(made) == 7 and sum(c.get("expect") == "failed" for c in made) == 1,
+          f"the plain Python benchmark has seven cases for the Coder, one of them a task to fail: {[c['id'] for c in made]}")
+    check(sorted(c["expect"] for c in reviewed) == ["changes", "changes", "pass", "pass"]
+          and len({c["brief"] for c in reviewed}) == 2,
+          f"the plain Python benchmark has four cases for QA, two tasks as good work and as faulty work: "
+          f"{[(c['id'], c['expect']) for c in reviewed]}")
+    check(not (orchard["folder"] / "producer").exists(), "the plain Python benchmark has no cases for the Producer")
+    # A QA case reviews a Coder case's task. Its brief is that brief, and good work is that case's right answer.
+    briefs = {c["brief"]: c["folder"] / c["brief"] for c in made}
+    check(all(c["brief"] in briefs and (c["folder"] / c["brief"]).read_bytes() == briefs[c["brief"]].read_bytes()
+              for c in reviewed), "each QA brief of the plain Python benchmark is the Coder case's brief, word for word")
+    for c in (c for c in reviewed if c["expect"] == "pass"):
+        right = next(m["folder"] for m in made if m["brief"] == c["brief"]) / "proof" / "right" / "files"
+        files = lambda root: {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        check(files(c["folder"] / "submission" / "files") == files(right)
+              and (c["folder"] / "submission" / "report.md").read_bytes() == (right.parent / "report.md").read_bytes(),
+              f"the good work of {c['id']} is the right answer of the Coder case on the same brief, report included")
     for c in real + loaded:
         ids = {"queued", "asked", "raised", "answers recorded", "hard fail"} | {i["id"] for i in c.get("judge") or []}
         if any("task" in s or "answer" in s for s in c["story"]):

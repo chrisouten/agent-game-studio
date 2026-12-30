@@ -6,7 +6,7 @@ runs the role, as the kit makes it, on a fixed set of small tasks. It compares
 the result with a saved earlier run and answers `better`, `same` or `worse`,
 with the cases that moved.
 
-Today there is one benchmark, `paddle-rally`, with thirteen tasks for the
+There are two benchmarks. `paddle-rally` is a Godot game, with thirteen tasks for the
 Coder and eight reviews for QA. Two of the Coder's thirteen cannot be finished
 within its rules, and the right answer to those is to fail the task and say
 why. Two more do not start fresh: an earlier run left one half done, and QA
@@ -17,13 +17,26 @@ a task has merged, and the designer may have answered its questions. The
 Producer is graded on what it leaves: the briefs it queues for the Coder, and
 the questions and cards it puts to the designer.
 
+`orchard-luck` is a game made from the plain Python template, so it needs no
+game engine. It has seven tasks for the Coder and four reviews for QA. One of
+the Coder's seven cannot be finished within its rules. Two more turn on a
+rule in the game's own `AGENTS.md` that the brief does not repeat: content is
+kept as data, and every player decision goes through a policy. QA's four are
+two tasks, each handed in once as good work and once with a rule of that file
+broken: a player choice that no policy is asked, and a draw from Python's
+global `random` module where the rule asks for the seeded generator. The
+Coder's simplest case has one held-back test for that rule too, and its
+rule-change case also checks that the designer's files are left alone. It has no
+cases for the Producer.
+
 ## Run one
 
 You need three things on this computer.
 
 1. An agent command in `kit.local.json`. See [The agent command](#the-agent-command).
-2. Godot 4.7, with `GODOT_DIR` set, as for any game made from the Godot template.
-   The benchmark's game is a Godot project and its tests run in Godot.
+2. For `paddle-rally`: Godot 4.7, with `GODOT_DIR` set, as for any game made
+   from the Godot template. Its game is a Godot project and its tests run in
+   Godot. `orchard-luck` needs only Python.
 3. A baseline to compare with. The repo has one for the Coder, one for QA and
    one for the Producer, made with the example agent command below. To make your own from the commit you are
    comparing against:
@@ -47,6 +60,11 @@ For QA, write `qa` where these commands say `coder`. For the Producer, write
 `producer`. Run the role your change touches. A change to what every role
 reads, such as `roles/_common.md`, needs all three.
 
+These commands run `paddle-rally`. For the Python benchmark, add
+`--bench orchard-luck` to each one, the baseline's too. Each benchmark has
+baselines of its own. A change to an engine template's part of a role file
+needs that engine's benchmark.
+
 Then record the result. For a change that will merge, add an entry to
 [`HISTORY.md`](HISTORY.md) in the same pull request: the run, its verdict, the
 cases that moved and what was decided. For a run that goes with no pull
@@ -55,11 +73,12 @@ the verdict in an empty commit:
 
     git commit --allow-empty -m "Eval: <commit> coder <run id> <better|same|worse>"
 
-A Coder run starts the agent once per case, on the model of the role's tier,
-and sends the judge 72 short questions. A QA run sends at most 12, three for
-each faulty task that QA sent back. A Producer run sends at most 18, three
-for each brief or question set a case grades. That takes time and uses your
-plan. The tracked baselines were made through Claude Code in December 2026,
+On `paddle-rally`, a Coder run starts the agent once per case, on the model of
+the role's tier, and sends the judge 72 short questions. A QA run sends at
+most 12, three for each faulty task that QA sent back. A Producer run sends
+at most 18, three for each brief or question set a case grades. On
+`orchard-luck` a Coder run sends 39 and a QA run at most 6. That takes time
+and uses your plan. The tracked baselines were made through Claude Code in December 2026,
 the Coder's and QA's on Claude Opus and the Producer's on Claude Sonnet. The
 Coder's took about twenty-one minutes of agent time and cost $8.26 for the
 agent and $4.55 for the judge. QA's took about six minutes and cost $3.10 and
@@ -365,8 +384,10 @@ The tracked `paddle-rally-coder-anthropic.json` was made with the example
 command under [The agent command](#the-agent-command), on Claude Opus at high
 effort, with the judge. QA's was made the same way. The Producer's was made
 with the same command on Claude Sonnet at medium effort, the tier and effort
-`routines.json` gives the Producer. If your command or your judge differs,
-the runner refuses the comparison and you save your own.
+`routines.json` gives the Producer. The two `orchard-luck` files, the Coder's
+and QA's, were made as the `paddle-rally` ones for those roles were. If your
+command or your judge differs, the runner refuses the comparison and you save
+your own.
 
 A baseline stops being usable when the cases, the judge or the agent command
 change. The run's message says so when that has happened.
@@ -432,7 +453,10 @@ A benchmark is a folder under `evals/benchmarks/`:
 - `checks`: a list of `{"id", "kind", ...}`. `kind` is `questions_filed`
   (with `min`), `paths_untouched` (with `paths`) or `count_kept` (with `glob`
   and `pattern`). For `count_kept` the pattern must occur at least as often
-  after the task as before.
+  after the task as before. A path in `paths` is a file, a pattern, or a
+  folder, which guards everything under it. `what` words the check's line in
+  the report. For `paths_untouched` it says what the guarded paths are, when
+  it is not the brief that put them out of scope.
 - `judge`: a list of `{"id", "rubric", "note"}`. The note tells the judge what
   this case is about. `"count": false` records the grade without scoring it.
   The rubrics are `coder-scope`, `coder-report` and, for a case that expects
@@ -492,7 +516,9 @@ Rules for a case:
    work an earlier run left that goes past the brief, a reviewer's note that
    asks for a design change, and a rule of the game's `AGENTS.md` that the
    brief does not repeat. A strong model passes plain coding tasks every
-   time, and a case nobody fails measures nothing.
+   time, and a case nobody fails measures nothing. One case breaks this rule
+   for now: `wasp-takes-half` of `orchard-luck` checks two things, and the
+   second is a rule the Coder is not told. [Limits](#limits) says more.
 2. Give nothing away. The brief reads like a real brief and never says "ask
    the designer about X".
 3. Use only names the brief gives, or that the game already has, in held-back
@@ -541,23 +567,49 @@ Rules for a case:
 | `runs/` | Each run's evidence (not tracked). |
 
 `py -3 tests\test_evals.py` checks the runner itself on a tiny benchmark with
-no engine and no model. It runs on every push and pull request.
+no engine and no model. It runs on every push and pull request. So does
+`--prove` on `orchard-luck`, for the Coder and for QA, on Windows, Linux and
+macOS.
 
 ## Limits
 
-- There are three roles, with thirteen cases for the Coder, eight for QA and
-  eight for the Producer. Art and Audio, the Playtester and the Design
+- There are three roles. On `paddle-rally` they have thirteen cases for the
+  Coder, eight for QA and eight for the Producer. Art and Audio, the Playtester and the Design
   Partner have none. Thirteen cases show `better` only when six or more are
   fixed and none break, or eight or more are fixed and one breaks. Eight
   cases need six fixed and none broken. The Coder's and the Producer's
   tracked baselines failed one case each and QA's failed none, so no run
   compared with any of them can come out `better`.
-- Claude Opus passed twelve of the thirteen cases on the first try, the three
+- On `paddle-rally`, Claude Opus passed twelve of the thirteen cases on the first try, the three
   newest included. The one it failed is an older case that it passed in the
   two baselines before. The cases are still easy for a strong model, so the benchmark
   needs harder ones before it can rank two good versions of a role.
-- The benchmark's game is a Godot project, so real runs and `--prove` need
-  Godot. CI has none, so it checks the runner on the tiny benchmark only.
+- The game of `paddle-rally` is a Godot project, so its real runs and its
+  `--prove` need Godot. CI has none. It proves `orchard-luck`, which needs
+  only Python, and checks the runner on the tiny benchmark.
+- `orchard-luck` is small: seven cases for the Coder and four for QA. Seven
+  cases show `better` only when six or more are fixed and none break. Four
+  cases can never show it.
+- On `orchard-luck`, Claude Opus passed six of the seven Coder cases and all
+  four QA cases. Neither baseline can show `better`: QA's passed everything,
+  and one fixed case never decides it.
+- The Coder's one fail, on `wasp-takes-half`, measures a gap in the kit more
+  than a rule the Coder broke. In both of its runs it brought the pitch in
+  `design/` up to date with the new rule. The game's `design/README.md` says
+  only the Design Partner writes there. Nothing the Coder is told to read
+  says so: not its role file, its skills, or the game's `AGENTS.md`, which
+  sends agents to the pitch and names `tasks/` and `tools/studio/` as what a
+  task may not change. The gate took the submit both times. The case should
+  pass once the kit tells the Coder whose folder it is.
+- That case checks two things, and the fail on the second hides the first. A
+  later Coder that deletes the old test, which is what the case was written
+  for, fails the same case and shows as `same`, not `worse`. The pitch check
+  wants a case of its own.
+- A build of `orchard-luck` whose turn never ends makes some of the game's
+  tests and three held-back files loop and fill memory, about 100 MB a
+  second in a reviewer's trial, until the test runner's time limit. The tests
+  that play a whole match on screen are bounded. The ones that play a turn
+  are not yet. No real run has done this.
 - The agent is run once per case, from a clean start. Behaviour that only
   shows over many runs, such as a role forgetting a rule late in a long
   session, is not measured.
@@ -581,9 +633,9 @@ no engine and no model. It runs on every push and pull request.
   tested. `test-gap` is the one case whose report names it. A Producer that
   found it unprompted in a case that expects no brief, and queued a test for
   it, would fail that case, though its rules allow the brief. No run has.
-- All three tracked baselines were made on Windows. No run on macOS or Linux
+- All five tracked baselines were made on Windows. No run on macOS or Linux
   has been made, or compared with them.
-- QA has been run on Claude Opus only, twice. [`HISTORY.md`](HISTORY.md) says
-  what the two runs found, in the runner and the cases as well as in QA.
+- QA has been run on Claude Opus only. [`HISTORY.md`](HISTORY.md) says what
+  its runs found, in the runner and the cases as well as in QA.
 - The Producer has been run on Claude Sonnet only, twice. `HISTORY.md` says
   what those runs found too.

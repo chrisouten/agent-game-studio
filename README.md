@@ -893,9 +893,10 @@ What is not there yet, or not checked:
   skills are changed like the rest, but its `install-kit-skills-on-agents`
   skill sends the Game Manager to the kit's `skills` folder, which holds the
   Windows wording. The folders in `team.json` are the right ones.
-- **The benchmark runs on Windows only.** `evals/run_eval.py` itself
-  runs on any of the three, but the one benchmark the kit has is a Godot game
-  whose commands name `run.cmd`.
+- **Real eval runs have been made on Windows only.** `evals/run_eval.py`
+  itself runs on any of the three. The Godot benchmark's commands name
+  `run.cmd`. The plain Python one is proved on all three with a stand-in
+  agent, on every push.
 - **No real agent has run there.** Every check so far is a dry run with
   stand-in agents.
 - **Godot has not been run there.** `run.sh` for the Godot template is
@@ -1054,7 +1055,9 @@ questions it leaves. It compares the result with a saved run
 of an earlier commit and answers `better`, `same` or `worse`, with the cases
 that moved and a report to read. It needs an agent command in
 `kit.local.json` and Godot, and it uses your model plan. The saved run is the
-tracked baseline, or one you make yourself with `--save-baseline`.
+tracked baseline, or one you make yourself with `--save-baseline`. With
+`--bench orchard-luck`, the Coder and QA run on a second made-up game, a
+plain Python one that needs no Godot.
 [`evals/README.md`](evals/README.md) has the set-up, how to read the answer and
 how to add a case. [`evals/HISTORY.md`](evals/HISTORY.md) lists the runs made
 for past changes and what each found. Add yours to it in the same pull

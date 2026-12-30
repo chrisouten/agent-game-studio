@@ -1,0 +1,1 @@
+The rival does not know a golden apple from plain ones. After one falls its basket is 5 bigger and it still waits for 8. Please have `RivalPolicy.choose_turn` bank at once when the last fall was a golden apple, and add a test for it.

@@ -1,0 +1,4 @@
+{
+  "verdict": "pass",
+  "notes": "gamble_from (6, 2 to 30) is a setting with its TUNABLES entry. A bank of that many or more asks the policy the decision \"gamble\" before anything reaches the store, a smaller one does not. A gamble taken is one pull from the tree's stream at the wasp chance: won doubles, lost banks nothing, and the event takes the bank event's place. The rival's policy answers keep. The person is asked through HumanPolicy like any decision. Tests cover the offer at the setting and below it, won, lost, refused, the rival, and both answers typed on screen."
+}

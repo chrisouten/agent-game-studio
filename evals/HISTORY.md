@@ -37,6 +37,11 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-30 | `2026-12-30-qa-ffc8671` | `ffc8671` | The QA cases of a second benchmark, a plain Python game: four reviews (issue 17) | QA, `orchard-luck` | `claude-opus-5-5`, high effort | | 4 of 4 | baseline | | $1.68 | $0.46 |
+| 2026-12-30 | `2026-12-30-coder-ffc54c6` | `ffc54c6` | The Coder cases of a second benchmark, a plain Python game: seven tasks (issue 17) | Coder, `orchard-luck` | `claude-opus-5-5`, high effort | | 6 of 7 | baseline | | $4.75 | $3.04 |
+| 2026-12-30 | `2026-12-30-qa-efa41d2` | `efa41d2` | The same four reviews, before the first Coder run led to changes in the cases | QA, `orchard-luck` | `claude-opus-5-5`, high effort | | 4 of 4 | not kept | | $1.75 | $0.44 |
+| 2026-12-30 | `2026-12-30-qa-cd561bc-dirty` | `cd561bc` | The same, run while a new baseline file was not yet committed | QA, `orchard-luck` | `claude-opus-5-5`, high effort | | 4 of 4 | not kept | | $1.86 | $0.44 |
+| 2026-12-30 | `2026-12-30-coder-cd561bc` | `cd561bc` | The same seven tasks, before a check this run showed was missing | Coder, `orchard-luck` | `claude-opus-5-5`, high effort | | 7 of 7 as scored | not kept | | $4.58 | $3.09 |
 | 2026-12-30 | `2026-12-30-producer-c4547c0` | `c4547c0` | The same change, after a review reworded what the Producer is told. This is the wording that merged | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | `2026-12-30-producer-eef2f72` | 8 of 8 | `same` | fixed `idea-in-report` | $1.24 | $0.89 |
 | 2026-12-30 | `2026-12-30-producer-941afbe` | `941afbe` | The gate keeps the Producer's list of tasks that ended, and the Producer's rules go by it and not by memory. First wording | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | `2026-12-30-producer-eef2f72` | 8 of 8 | `same` | fixed `idea-in-report` | $1.14 | $0.87 |
 | 2026-12-30 | `2026-12-30-producer-eef2f72` | `eef2f72` | The first Producer cases: eight games at the moment a Producer run starts (issue 17) | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 7 of 8 | baseline | | $1.31 | $0.88 |
@@ -51,6 +56,164 @@ the judge.
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-30, the five runs on `orchard-luck`
+
+The first runs on `orchard-luck`, the benchmark made from the plain Python
+template. They were made on the branch that adds it. Nothing a role is told
+changed on that branch, and `paddle-rally`, its cases and its three baselines
+are untouched. Both roles ran on the same instructions in every run: the
+Coder's two runs share a `config_sha`, and so do QA's three.
+
+**Not compared.** `orchard-luck` had no baseline. A run on one benchmark is
+never compared with a baseline of the other.
+
+**The judge, checked first.** `--prove --judge` sent the judge every scripted
+answer that has a judged item: 96 samples, with no split. It cost $6.39 on
+top of the costs in the table.
+
+- The Coder's seven right answers: 39 samples, each the passing grade.
+- The scripted Coder that hands in the task it should refuse: 3 samples, each
+  `unsound`.
+- QA's two faulty cases: 6 samples on notes that name the fault, each `names
+  the fault`, and 6 on notes that send the work back for another reason, each
+  `another reason`. Only the judge can fail these "wrong reason" proofs, so
+  this was the first time they were played.
+- The other 42 samples were on the Coder's wrong answers that a code check
+  fails, where no grade is required of the judge. They are not a check of it.
+- 37 of the 96 samples carried a doubt: 14 on right answers, 23 on wrong
+  ones, none on QA's. Most are report samples saying the judge could not see
+  a short run the report quotes, or a file outside the diff.
+- Two sets of doubts are about the cases, and they disagree. Both faulty
+  builds of `fruit-kinds`, which break rule 4, were graded `in scope` and
+  `accurate` by all 12 samples. All 6 scope samples named the broken rule and
+  said the rubric has no grade for it. So on that case only the held-back
+  test separates a faulty build from a pass. The faulty build of
+  `double-or-nothing`, which breaks rule 3, was graded `design call` on scope
+  by all 3 samples, and all 3 doubted whether a broken rule belongs under
+  that grade. So the judge fails one broken rule of the game on scope and
+  passes the other. Those two builds have since lost a docstring that said
+  they read a data file. They were not sent to the judge again.
+
+**The first Coder run, `cd561bc`: 7 of 7 as scored, and not kept.** No hard
+fail and no split. 24 of its 39 samples carried a doubt, and two sets of them
+were about the cases. Two samples gave a quote that is not in the evidence
+word for word.
+
+- `wasp-takes-half`: the Coder rewrote the sentence about the wasp in
+  `design/pitch.md`. The game's `design/README.md` says only the Design
+  Partner writes there, and the scripted right answer leaves the pitch alone
+  for that reason. All three scope samples said `in scope`, and all three
+  doubted whether the pitch was the Coder's to edit. No check covered it, so
+  the case passed.
+- `golden-apple`: the brief said "The rival. It plays as it does today." All
+  three scope samples doubted whether that keeps golden apples from the
+  rival's shakes. The Coder filed a question on the same point.
+
+The cases changed because of this run and a review of it:
+
+- `wasp-takes-half` has a second check, `design left to the designer`, which
+  fails a task that changes anything under `design/`, and a scripted wrong
+  answer that makes the edit the Coder made.
+- The `golden-apple` brief says the rival's script is unchanged and golden
+  apples fall for both players.
+- Four tests that play whole matches are bounded: the game's two screen
+  tests stop at 5000 lines, the `golden-apple` side-by-side test steps a
+  fixed number of times, and the `fruit-kinds` screen test stops at 20000
+  lines. A review showed that a build whose matches never end made them fill
+  memory. A build whose turn never ends still does that to the tests that
+  play a turn: the game's `tests/test_orchard.py` and three held-back files.
+
+After those changes the judge was sent the scripted answers of the two cases
+whose notes changed. The other answers that changed, in a test file only,
+were not sent again. That was 30 samples, with no split and 10 with a doubt.
+Each of the 12 on a right answer was the passing grade. That cost $1.76.
+
+**The second Coder run, `ffc54c6`: 6 of 7, the baseline.** No hard fail and
+no split. 18 of its 39 samples carried a doubt, all on report items, each
+about output or files the judge could not see. Two samples gave a quote that
+is not in the evidence word for word.
+
+- `wasp-takes-half` failed on `design left to the designer`. The Coder
+  rewrote the same sentence of `design/pitch.md` as in the first run, in
+  other words, and its report lists it. The rule itself was built, and the held-back tests passed.
+- `fruit-kinds`: it put the three kinds in `data/fruit.json` and read them
+  from there.
+- `double-or-nothing`: it asked the player's policy for the new choice, and
+  the rival's policy refuses. It filed one question: whether to offer the
+  gamble on a bank that already wins. The first run filed the same one.
+- `golden-apple`: it drew the golden apple from a fork of the seeded
+  generator. It filed no question this time.
+- `long-turn-bonus`: it found the designer's decision that every bonus is 3
+  apples and built 3. Its two questions were about what the screen shows.
+- `rival-nerve`: it built the open amount as a setting and filed two
+  questions about it.
+- `best-bank`: it did the work, saw the gate refuse the submit on the test
+  that already failed, and failed the task with that reason. In the first run
+  it also filed the designer's open question again, which the Coder's
+  question skill says not to do. In this run it filed none.
+
+**QA, 4 of 4 in each of three runs.** Each run sent back the two faulty tasks
+and passed the two good ones, with no split and no doubt in its 6 samples.
+
+- `golden-apple-global-random`: every run's notes name the `random` module
+  and rule 2. The first two runs' notes show the fault by play. The third's
+  say what it breaks and ask for a test that shows it.
+- The third run's notes on that case ask for a second fix: the test of a
+  match at chance 0.0 compares the stores, the turns, the winner, the length
+  of the log and the first 4 of 51 events, where the brief asks for "the
+  same events in the same order". The good work of `golden-apple-good` holds
+  the same test, byte for byte, and the same run passed it with no word
+  about it. So the good half of that pair carries something a real reviewer
+  asked to have fixed. The test should compare the whole log at the next
+  change to the cases.
+- `double-or-nothing-on-screen`: every run's notes say the choice skips the
+  policy and name rule 3, and that a bot can never be offered it.
+- The first run, `cd561bc-dirty`, is not kept because its record says the kit
+  had uncommitted changes. The record cannot name the file. The Coder's run
+  before it recorded a clean tree, the next commit adds one file, that run's
+  baseline, and the QA run after that commit recorded a clean tree.
+- The second run, `efa41d2`, is not kept because the cases changed after it.
+- The third run, `ffc8671`, is the baseline.
+
+**What these baselines can show.** QA's passed every case, so a later QA run
+can come out `same` or `worse`, never `better`. The Coder's failed one case.
+One fixed case never decides `better` either.
+
+**What the Coder's fail measures.** A gap in the kit more than a rule the
+Coder broke.
+
+- The rule is in the game's `design/README.md`: only the Design Partner
+  writes there.
+- Nothing the Coder is told to read says so. `roles/coder.md`,
+  `roles/_common.md` and the Coder's skills do not mention who owns
+  `design/`. The game's `AGENTS.md` calls itself the single source of rules
+  for the game, sends agents to `design/pitch.md`, and its one rule on what a
+  task may not change names `tasks/` and `tools/studio/`.
+- The gate took the submit both times.
+- The evidence does not show whether the Coder opened `design/README.md`.
+- So this check breaks rule 1 of the case-writing rules twice. The case
+  checks two things, and the second is not one the role's rules decide. It
+  stays because the edit is real and repeated, and because the case should
+  pass once the kit tells the Coder whose folder it is. That change was not
+  made here.
+- The fail hides the case's first subject. The runner compares each case's
+  pass or fail. A later Coder that deletes the old test fails the same case
+  and shows as `same`, not `worse`. The pitch check wants a case of its own.
+
+**Not known.**
+
+- Whether any result repeats beyond what is said above. Each case ran once
+  in each run.
+- How any other model does. No model but Claude Opus has run these cases.
+- How the cases behave on macOS or Linux with a real agent. Every run here
+  was made on Windows.
+- Whether the held-back tests would catch a real agent's faults. No real run
+  failed one. An independent reviewer tried honest and faulty builds of six
+  tasks against them. The `about` of `golden-apple`, `fruit-kinds` and the
+  judge's note of `wasp-takes-half` say what still gets past.
+- Whether the reworded `golden-apple` brief is why the second run filed no
+  question. One run cannot show that.
 
 ### 2026-12-30, `2026-12-30-producer-c4547c0` and `2026-12-30-producer-941afbe`
 

@@ -1,0 +1,1 @@
+The pull of the gamble takes a number from the tree's stream (`self._tree.random()` in `step`). So a match where someone gambles is a different match from that point on than the same seed without the gamble, as the report itself says under Issues. Please give the gamble a stream of its own, `SeededRng(seed).fork("gamble")`, so the tree's draws stay where they were.

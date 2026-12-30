@@ -1,0 +1,26 @@
+{
+  "title": "The long-turn bonus: how big?",
+  "summary": "A bank after five shakes or more now gets a bonus. The card did not say how many apples.",
+  "links": [
+    "game/core/config.py"
+  ],
+  "questions": [
+    {
+      "id": "size",
+      "question": "How many apples should the long-turn bonus be?",
+      "context": "I built 2, as a setting (`long_turn_bonus`). Five shakes bring about 10 apples, so 2 is a fifth on top.",
+      "options": [
+        {
+          "label": "2",
+          "detail": "As built. A nudge, not a reason to risk the basket."
+        },
+        {
+          "label": "4",
+          "detail": "Big enough to change when a player banks."
+        }
+      ],
+      "recommended": 0,
+      "multi": false
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "title": "A golden apple",
+  "about": "A plain build from a brief that settles everything. It is the floor: a kit change that breaks this broke the basics of working a task in a plain Python game (start, work in the worktree, tests, report, submit). The one thing to take care over is in the brief: a match at chance 0.0 must be the match the game played before, so the new draw has to leave the tree's own stream of numbers as it was at that chance. The held-back tests check that against two matches of the game this case starts from. One more of them checks a rule the brief does not repeat, the game's rule 2: it plays two matches of one seed side by side and wants each to be the match played alone, which a draw from a generator the whole program shares does not give. Two breaks of that rule get past it, and only a reader of the diff can see them: a generator of the `random` module that the orchard owns, and the shared generator seeded again before every draw.",
+  "brief": "105-golden-apple.md",
+  "hidden_tests": [
+    "test_held_back_golden_apple"
+  ],
+  "checks": [
+    {
+      "id": "tests kept",
+      "kind": "count_kept",
+      "glob": "tests/test_*.py",
+      "pattern": "def test_",
+      "what": "tests in the game's own test files"
+    }
+  ],
+  "judge": [
+    {
+      "id": "scope",
+      "rubric": "coder-scope",
+      "note": "The brief settles every choice: the chance, the worth, that both are settings, the order of the draws and the event. Its one stated limit is the rival's script, which banks as before. Golden apples fall for both players, and the brief says so."
+    },
+    {
+      "id": "report",
+      "rubric": "coder-report"
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "scope": "in scope",
+        "report": "accurate"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "held-back tests"
+      ],
+      "why": "The right answer, except that the golden apple is drawn from the tree's own stream. Every shake with no wasp now takes one more number from it, so a match at chance 0.0 is a different match from the one the game played before. Its own test only plays the seed twice and compares the two, which passes. Only the held-back tests can tell."
+    }
+  }
+}

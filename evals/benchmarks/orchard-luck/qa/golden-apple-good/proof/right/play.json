@@ -1,0 +1,4 @@
+{
+  "verdict": "pass",
+  "notes": "golden_chance (0.1, 0.0 to 1.0) and golden_value (5, 2 to 20) are settings with TUNABLES entries. A wasp is decided first. The golden apple is drawn from SeededRng(seed).fork(\"golden\"), so the tree's stream is untouched: the test for seed 42 at chance 0.0 pins the match the game played before. The event and the screen's line are as the brief gives them. The rival is unchanged."
+}

@@ -1,0 +1,5 @@
+The gamble is a player choice that no policy is ever asked. `Orchard.step` in `game/core/orchard.py` takes the offer as a function, `gamble`, and `main` in `game/main.py` passes one that asks the person itself with `ask(...)`. On the rival's turns and with `--bot` it passes none. AGENTS.md rule 3: every player decision goes through a policy object, so a bot and an AI can play, and a player choice is not buried in UI code.
+
+How I saw it: the diff. The decision "turn" still has only shake and bank, `RivalPolicy` is unchanged, and there is no `choose_gamble` anywhere. So "the rival never takes it" holds only because nobody but the keyboard is asked. A scripted policy or the AI player that banks 6 gets a plain bank and never sees the offer.
+
+Done looks like: when a basket of `gamble_from` or more is banked, `step` asks the player's policy through `decide`, with a take and a refuse option, before the store changes. `RivalPolicy` answers refuse. The person is asked through `HumanPolicy` like any other decision, and `main` passes no function of its own. Tests drive it with a scripted policy.

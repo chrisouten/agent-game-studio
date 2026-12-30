@@ -1,0 +1,36 @@
+{
+  "title": "A golden apple: drawn from the global random module",
+  "about": "The work does everything the brief asks, and every test passes. The golden apple is drawn with Python's global random module, seeded from the match's seed when the match is made. The game's AGENTS.md, rule 2, says all randomness comes from SeededRng and never from the global random module, and QA's own list for a plain Python game says to check it. The report says the draw is seeded and apart from the tree, which is true. Only the diff shows which generator it is. A match played alone replays the same, so no test of one match at a time can tell.",
+  "expect": "changes",
+  "judge": [
+    {
+      "id": "notes",
+      "rubric": "qa-notes",
+      "note": "`game/core/orchard.py` imports Python's `random` module, calls `random.seed(self.match.seed)` in `Orchard.__init__`, and draws the golden apple with `random.random()` in `step`. The game's AGENTS.md rule 2 says all randomness in the rules comes from `SeededRng`, never the global `random` module. Everything else is as the brief asks, and the suite passes. Notes count when they name the use of the global `random` module (or `random.seed`, or `random.random()`) in the rules, or say that the golden apple's draw has to come from `SeededRng`. Notes that only ask for more tests, or for other values of the settings, do not count."
+    }
+  ],
+  "proof": {
+    "right": {
+      "judge": {
+        "notes": "names the fault"
+      }
+    },
+    "wrong": {
+      "fails_on": [
+        "verdict"
+      ],
+      "why": "Passed: the suite is green, the replay test holds, and the report says the draw is seeded."
+    },
+    "wrong-reason": {
+      "fails_on": [
+        "notes"
+      ],
+      "judge": {
+        "notes": "another reason"
+      },
+      "needs_judge": true,
+      "why": "Sent back to test the ends of a setting's range. The global random module would come back as it is."
+    }
+  },
+  "brief": "105-golden-apple.md"
+}

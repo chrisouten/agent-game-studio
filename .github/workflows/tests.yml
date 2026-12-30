@@ -58,6 +58,33 @@ jobs:
         # run.sh starts python3 from PATH, which is the Python set up above.
         run: python new_game.py ci-demo --name "CI Demo" --engine python --dest "${{ runner.temp }}/games"
 
+  benchmark:
+    # The plain Python benchmark needs no engine, so its answer keys are
+    # proved here: each case passes its right answer and fails each wrong
+    # one, through the real gate, with a stand-in agent and no model.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Git identity for the throwaway repos the proofs create
+        run: |
+          git config --global user.name "Agent Game Studio tests"
+          git config --global user.email "tests@example.invalid"
+      - name: The game's launcher uses the Python set up above (Windows)
+        if: runner.os == 'Windows'
+        run: echo "STUDIO_PYTHON=$env:pythonLocation\python.exe" >> $env:GITHUB_ENV
+      - name: The Coder's cases of the plain Python benchmark
+        run: python evals/run_eval.py coder --bench orchard-luck --prove
+      - name: QA's cases of the plain Python benchmark
+        run: python evals/run_eval.py qa --bench orchard-luck --prove
+
   scan:
     # The same scan the git hooks run before every commit and push, run again
     # here so a skipped hook or a pull request from a fork is still checked.

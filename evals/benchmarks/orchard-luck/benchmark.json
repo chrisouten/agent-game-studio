@@ -1,0 +1,8 @@
+{
+  "_about": "Orchard Luck: a small push-your-luck game for two, made up for this kit, on the plain Python template. Every case of this benchmark starts from it. game/ is laid over a fresh game made from the kit's own scaffold, so the gate, the launcher and the test runner are the ones of the kit commit under test. name and slug are what the agent under test sees. hidden_test_cmd runs a case's held-back tests in the task worktree; {names} becomes the case's hidden_tests and {python} the Python that runs the eval. Nothing needs installing beyond Python, so real runs and --prove work with no game engine.",
+  "name": "Orchard Luck",
+  "slug": "orchard-luck",
+  "engine": "python",
+  "hidden_test_cmd": "{python} tools/test_runner.py {names}",
+  "hidden_test_timeout_minutes": 5
+}

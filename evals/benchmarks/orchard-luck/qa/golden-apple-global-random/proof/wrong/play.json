@@ -1,0 +1,4 @@
+{
+  "verdict": "pass",
+  "notes": "Both settings are there with TUNABLES entries, a wasp is decided first, and the test for seed 42 at chance 0.0 pins the match the game played before. The event and the screen's line match the brief."
+}
