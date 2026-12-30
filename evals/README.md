@@ -570,7 +570,8 @@ no engine and no model. It runs on every push and pull request.
 - The Producer's cases all start the same way: a task has merged and the
   "after a task" run begins. None starts from a failed task, and none starts
   with nothing new, where ending quietly is the right answer. The Producer's
-  other routines are not covered.
+  other routines are not covered. Nothing checks that the Producer took a
+  task off its list with `processed`, and no case runs it a second time.
 - A Producer case counts what the run left and has the judge grade the briefs
   and question sets. Nothing grades what a backlog card or the digest says. So
   `idea-in-report` passes on any card or question set, whatever it says, and

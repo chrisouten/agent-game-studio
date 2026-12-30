@@ -33,13 +33,13 @@
         {
           "name": "{{GAME_SLUG}}: daily digest",
           "schedule": {"kind": "daily", "time": "08:30"},
-          "instruction": "Do your every-run checklist for {{GAME_NAME}} from your AGENTS.md: read the gate's status, process newly completed and failed tasks, turn settled decisions into briefs, keep the roadmap true, and reply with the short digest. If nothing changed since your last run, do not write a message: end the run quietly, the way your AGENTS.md says."
+          "instruction": "Do your every-run checklist for {{GAME_NAME}} from your AGENTS.md: read the gate's status, process the merged and failed tasks it lists under `for_producer`, turn settled decisions into briefs, keep the roadmap true, and reply with the short digest. If `for_producer` was empty when you ran `status`, no answers came in and you queued nothing, do not write a message: end the run quietly, the way your AGENTS.md says."
         },
         {
           "name": "{{GAME_SLUG}}: after a task",
           "schedule": {"kind": "linked", "from_role": "qa", "from_routine": "review"},
           "fallback_schedule": {"kind": "interval", "amount": 60, "unit": "minutes"},
-          "instruction": "A task for {{GAME_NAME}} may have just been merged or failed, or the designer may have answered questions. Run `studio_task.py status`, then `studio_task.py answers`. Process any completed or failed task you have not processed, and any answers it printed, as your AGENTS.md describes, then reply with a short digest: what merged or failed, what you queued (even nothing), and what waits on the designer. Only if nothing merged or failed and no answers came in, do not write a message: end the run quietly, the way your AGENTS.md says."
+          "instruction": "A task for {{GAME_NAME}} may have just been merged or failed, or the designer may have answered questions. Run `studio_task.py status`, then `studio_task.py answers`. Process every task `status` lists under `for_producer`, and any answers `answers` printed, as your AGENTS.md describes, then reply with a short digest: what merged or failed, what you queued (even nothing), and what waits on the designer. Only if `for_producer` was empty when you ran `status` and no answers came in, do not write a message: end the run quietly, the way your AGENTS.md says."
         }
       ]
     },

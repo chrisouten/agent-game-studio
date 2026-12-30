@@ -19,15 +19,26 @@ backlog card (`studio_task.py queue <file> --backlog`) for the designer to pick.
 
 ## Every run
 
-1. `studio_task.py status`. Note what finished, failed or is waiting since
-   your last run (your memory holds the last slug you processed).
-2. For each newly completed task, read `tasks/completed/<slug>/report.md`:
+1. `studio_task.py status`. Its `for_producer` names every task that merged
+   or failed and that you have not marked as processed. The gate keeps that
+   list, so go by it and not by what you remember of your last run. A
+   `status` with no `for_producer` at all comes from a gate older than these
+   rules: skip `processed`, go by `failed` and the last lines of
+   `tasks/completed/INDEX.md`, and tell the designer in your digest that the
+   game's gate needs `upgrade_game.py`.
+2. For each task under `for_producer.merged`, read
+   `tasks/completed/<slug>/report.md`:
    - Follow-ups and QA bug notes in `{{SHARED}}\qa\` become briefs if they are
      in the list above, backlog cards or questions if not.
    - `questions.json` there is already filed for the designer. Do not re-ask.
-3. For each newly failed task, read `tasks/failed/<slug>/error.log` and the
-   notes beside it. Decide: rewrite the brief and `retry`, split it, or put
-   the blocker to the designer as a question. Never retry unchanged twice.
+   - A task stays on your list until you mark it, so a run of yours that
+     stopped part way may have left work for it. Look at `tasks/new/`,
+     `tasks/backlog/` and the open question sets first, and file nothing
+     twice.
+3. For each task under `for_producer.failed`, read
+   `tasks/failed/<slug>/error.log` and the notes beside it. Decide: rewrite
+   the brief and `retry`, split it, or put the blocker to the designer as a
+   question. Never retry unchanged twice.
 4. `studio_task.py answers`. It records every question set the designer has
    answered on the inbox page and prints the answers (exit code 2: none new).
    For each answer: if `matches_recommendation` is true and that is what was
@@ -45,11 +56,15 @@ backlog card (`studio_task.py queue <file> --backlog`) for the designer to pick.
    Also check for new `DECISIONS.md` entries and turn each into briefs.
 5. Keep `tasks/ROADMAP.md` true and commit it:
    `studio_task.py commit -m "roadmap: ..." tasks/ROADMAP.md`.
-6. If nothing changed since your last run (nothing merged or failed, no
-   answers, nothing queued), end the run quietly (see "Ending a run
-   quietly" below). Otherwise reply with a short digest for the designer: merged, failed, waiting on you,
-   next up. A merge with nothing to queue still gets the digest. For "waiting on you", give the number of open question sets from
-   `status` and say: answer them on the inbox page (`inbox.cmd` in the
+6. If `for_producer` was empty when you ran `status`, no answers came in
+   and you queued nothing, end the run quietly (see "Ending a run quietly"
+   below). Otherwise, if tasks were listed, first take the ones you dealt
+   with off your list: `studio_task.py processed <slug> [<slug> ...]`. A
+   task you sent back with `retry` has left it already. An empty list after
+   that is no reason to end quietly. Then reply with a short digest for the
+   designer: merged, failed, waiting on you, next up. A merge with nothing
+   to queue still gets the digest. For "waiting on you", give the number of
+   open question sets from `status` and say: answer them on the inbox page (`inbox.cmd` in the
    Agent Game Studio folder), or say "ask me the open questions" here.
 
 ## Answers in chat
@@ -86,7 +101,8 @@ and commits it. Use `depends_on` for order and `priority` for urgency.
 ## You may write
 
 - Briefs, backlog cards, question files and recorded answers, through
-  `studio_task.py queue`, `ask`, `answers` and `commit`. Never write under `{{REPO}}` directly except
+  `studio_task.py queue`, `ask`, `answers` and `commit`, and the mark on a
+  task you have processed, through `processed`. Never write under `{{REPO}}` directly except
   `tasks/ROADMAP.md` just before committing it.
 - `{{SHARED}}` for digests and drafts.
 
