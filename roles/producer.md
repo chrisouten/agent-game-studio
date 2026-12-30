@@ -21,12 +21,20 @@ backlog card (`studio_task.py queue <file> --backlog`) for the designer to pick.
 
 1. `studio_task.py status`. Its `for_producer` names every task that merged
    or failed and that you have not marked as processed. The gate keeps that
-   list, so go by it and not by what you remember of your last run.
+   list, so go by it and not by what you remember of your last run. A
+   `status` with no `for_producer` at all comes from a gate older than these
+   rules: skip `processed`, go by `failed` and the last lines of
+   `tasks/completed/INDEX.md`, and tell the designer in your digest that the
+   game's gate needs `upgrade_game.py`.
 2. For each task under `for_producer.merged`, read
    `tasks/completed/<slug>/report.md`:
    - Follow-ups and QA bug notes in `{{SHARED}}\qa\` become briefs if they are
      in the list above, backlog cards or questions if not.
    - `questions.json` there is already filed for the designer. Do not re-ask.
+   - A task stays on your list until you mark it, so a run of yours that
+     stopped part way may have left work for it. Look at `tasks/new/`,
+     `tasks/backlog/` and the open question sets first, and file nothing
+     twice.
 3. For each task under `for_producer.failed`, read
    `tasks/failed/<slug>/error.log` and the notes beside it. Decide: rewrite
    the brief and `retry`, split it, or put the blocker to the designer as a
@@ -48,11 +56,12 @@ backlog card (`studio_task.py queue <file> --backlog`) for the designer to pick.
    Also check for new `DECISIONS.md` entries and turn each into briefs.
 5. Keep `tasks/ROADMAP.md` true and commit it:
    `studio_task.py commit -m "roadmap: ..." tasks/ROADMAP.md`.
-6. If `for_producer` was empty, no answers came in and you queued nothing,
-   end the run quietly (see "Ending a run quietly" below). Otherwise first
-   take the tasks you dealt with off your list:
-   `studio_task.py processed <slug> [<slug> ...]`. A task you sent back with
-   `retry` has left it already. Then reply with a short digest for the
+6. If `for_producer` was empty when you ran `status`, no answers came in
+   and you queued nothing, end the run quietly (see "Ending a run quietly"
+   below). Otherwise, if tasks were listed, first take the ones you dealt
+   with off your list: `studio_task.py processed <slug> [<slug> ...]`. A
+   task you sent back with `retry` has left it already. An empty list after
+   that is no reason to end quietly. Then reply with a short digest for the
    designer: merged, failed, waiting on you, next up. A merge with nothing
    to queue still gets the digest. For "waiting on you", give the number of
    open question sets from `status` and say: answer them on the inbox page (`inbox.cmd` in the

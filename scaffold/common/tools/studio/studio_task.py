@@ -1450,10 +1450,16 @@ def for_producer():
     for kind, folder, when in (("merged", COMPLETED, "finished_at"), ("failed", FAILED, "failed_at")):
         found = []
         for d in (folder.iterdir() if folder.exists() else ()):
+            record_file = d / "state.json"
+            if not record_file.is_file():
+                continue  # INDEX.md, a question set's folder
+            # A record another program has open is an error and is not read as "not listed":
+            # an empty list tells the Producer that nothing ended.
+            text = _when_free(lambda: record_file.read_text(encoding="utf-8"))
             try:
-                record = json.loads((d / "state.json").read_text(encoding="utf-8"))
-            except Exception:
-                continue  # INDEX.md, a question set's folder, a record that cannot be read
+                record = json.loads(text)
+            except ValueError:
+                continue
             if isinstance(record, dict) and record.get("for_producer") is True:
                 found.append((str(record.get(when) or ""), d.name))
         out[kind] = [name for _, name in sorted(found)]
@@ -1463,36 +1469,49 @@ def for_producer():
 def cmd_processed(cfg, args):
     """The Producer has dealt with these tasks: take them off its list."""
     todo = for_producer()
-    where = {s: COMPLETED for s in todo["merged"]}
-    where.update({s: FAILED for s in todo["failed"]})
-    ended = {d.name for folder in (COMPLETED, FAILED) if folder.exists()
-             for d in folder.iterdir() if (d / "state.json").is_file()}
+    # A name can be in both folders after a merge that broke part way: both records go.
+    where = {}
+    for folder, names in ((COMPLETED, todo["merged"]), (FAILED, todo["failed"])):
+        for name in names:
+            where.setdefault(name, []).append(folder / name / "state.json")
     slugs = list(dict.fromkeys(args.slugs))
     # A task sent back with `retry` is queued again and off the list: naming it is no mistake.
-    unknown = [s for s in slugs if s not in ended and s not in all_task_names()]
+    known = all_task_names()
+    unknown = [s for s in slugs if s not in known]
     if unknown:
         raise Refused("No task named " + ", ".join(unknown[:6]) + ". `studio_task.py status` lists the ones "
                       "that wait for you under for_producer. Nothing was marked.")
-    marked, paths = [], []
-    for slug in (s for s in slugs if s in where):
-        record_file = where[slug] / slug / "state.json"
-        record = json.loads(record_file.read_text(encoding="utf-8"))
-        record.update(for_producer=False, producer_processed_at=now_utc().isoformat())
-        record_file.write_text(json.dumps(record, indent=2), encoding="utf-8")
-        marked.append(slug)
-        paths.append(record_file.relative_to(REPO).as_posix())
+    marked = [s for s in slugs if s in where]
     not_listed = [s for s in slugs if s not in where]
+    before = {f: _when_free(f.read_bytes) for s in marked for f in where[s]}
+    paths = [f.relative_to(REPO).as_posix() for f in before]
     if paths:
-        # Only these records: anything else under tasks/ is not this command's to commit.
-        git(["add", "--"] + paths)
-        git(["commit", "-m", "processed: " + ", ".join(marked), "--"] + paths)
+        try:
+            for record_file, raw in before.items():
+                record = json.loads(raw.decode("utf-8"))
+                record.update(for_producer=False, producer_processed_at=now_utc().isoformat())
+                _when_free(lambda: record_file.write_text(json.dumps(record, indent=2), encoding="utf-8"))
+            # Only these records: anything else under tasks/ is not this command's to commit.
+            git(["add", "--"] + paths)
+            git(["commit", "-m", "processed: " + ", ".join(marked), "--"] + paths)
+        except Exception as e:
+            # A mark that is written and not committed would take the task off the list and leave
+            # the checkout changed. Put the records back, so the task stays listed and a rerun works.
+            for record_file, raw in before.items():
+                _when_free(lambda: record_file.write_bytes(raw))
+            git(["reset", "-q", "--"] + paths, check=False)
+            if "index.lock" in str(e):
+                raise Refused("Git was busy with another command of this game. Nothing was marked. "
+                              "Run `processed` again.", code=2)
+            raise
         log("Producer processed: " + ", ".join(marked))
     left = for_producer()
     out = {"ok": True, "action": "processed", "marked": marked, "not_listed": not_listed, "for_producer": left,
+           "push": push(cfg) if paths else None,
            "message": (f"Marked {len(marked)} as processed." if marked else "Nothing to mark.")
                       + (f" Not on your list, so left as they were: {', '.join(not_listed)}." if not_listed else "")
                       + (f" Still on your list: {', '.join(left['merged'] + left['failed'])}."
-                         if left["merged"] or left["failed"] else " Your list is empty.")}
+                         if left["merged"] or left["failed"] else " Nothing else is on your list.")}
     return out
 
 

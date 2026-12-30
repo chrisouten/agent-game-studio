@@ -318,7 +318,8 @@ What it enforces, in code:
   last run. `status` prints it under `for_producer`, and
   `processed <slug>...` takes tasks off it. A task sent back with `retry`
   leaves it too. Tasks that ended before a game had this version of the gate
-  are never listed.
+  are never listed, and that includes one the Producer had not got to when
+  the gate was upgraded.
 
 ## Harnesses
 
@@ -970,9 +971,9 @@ a busy game, pause the queue (`tasks\STOP`) and wait for the task in
 progress to end.
 
 While it works, `start`, `submit`, `verdict`, `finish` and `fail` wait for it.
-The gate's other commands do not. A `queue`, `ask`, `answers` or `commit` at
-the same moment makes its own commit, and if git stays busy for more than a
-few seconds the upgrade gives up.
+The gate's other commands do not. A `queue`, `ask`, `answers`, `commit` or
+`processed` at the same moment makes its own commit, and if git stays busy
+for more than a few seconds the upgrade gives up.
 
 **What it leaves.** One commit on the game's base branch, made the way
 [By hand](#by-hand) describes. It reaches the remote with the gate's next
@@ -991,6 +992,10 @@ and takes any `AGENTS.md` that starts with a role's own first line, so give it
 the folder your harness keeps its agents' workspaces under. That line is the
 game's name and the role, so another game with the same name is listed too.
 The slug can be left out when the studio's list of games has the repo.
+
+Upgrade the gate before you bring the role files up to date. The Producer's
+rules go by the list `status` prints under `for_producer`, and a gate from
+before that list prints none.
 
 This part only reports. To bring a team up to date on the runner, run
 `setup_team.py` again. On OpenBot, render the role files again and copy each

@@ -36,9 +36,10 @@ progress or the game holds its lock, when the checkout is not on the base
 branch, when tools/studio/ or the index has uncommitted changes, and when
 the kit's own copy of the gate has uncommitted changes. While it works it
 holds the gate's turn marker, which start, submit, verdict, finish and fail
-wait for. The gate's other commands (queue, ask, answers, commit, retry) do
-not wait: one that runs at the same moment makes its own commit, and if git
-is busy for more than a few seconds the upgrade gives up. It commits on the
+wait for. The gate's other commands (queue, ask, answers, commit, retry,
+processed) do not wait: one that runs at the same moment makes its own
+commit, and if git is busy for more than a few seconds the upgrade gives up.
+It commits on the
 base branch the way a person does (README, "By hand"), and turns the hooks
 on for that checkout if they are off. If anything fails, the files are put
 back, and the message says so or says what could not be.
@@ -95,7 +96,7 @@ def git(folder, *args, env=None, data=None):
 
 def git_patient(folder, *args, env=None):
     """A git command that changes the index. Another command in the game (the
-    gate's queue, ask, answers or commit) may hold the index for a moment, so
+    gate's queue, ask, answers, commit or processed) may hold the index for a moment, so
     try again for a few seconds before giving up."""
     deadline = time.monotonic() + PATIENCE
     while True:

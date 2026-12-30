@@ -56,9 +56,10 @@ the judge.
 Made on the branch that has the gate keep the Producer's list. A task's own
 record is marked when it merges or fails, `status` prints the tasks the
 Producer has not processed under `for_producer`, and a new command,
-`processed`, takes them off that list. The note below gives the reason: the
-role said "your memory holds the last slug you processed", and the command
-the eval starts gives the Producer no memory.
+`processed`, takes them off that list. The note below gives a possible
+cause of its quiet endings, which this change removes: the role said "your
+memory holds the last slug you processed", and the command the eval starts
+gives the Producer no memory.
 
 **What the Producer is told changed.** Steps 1, 2, 3 and 6 of its role file
 and a line under "You may write" go by `for_producer`, and so do both of its
@@ -69,11 +70,13 @@ cases, the rubrics and the grader are the baseline's: `case_set_sha` and
 **The verdict is `same`.** 8 of 8 against the baseline's 7 of 8. One case
 was fixed, `idea-in-report`, and none broke. One fixed case never decides a
 verdict, and the note below says to expect an unchanged kit to move one case
-in some runs. `idea-in-report` is the case that moved between the two
-earlier runs. Here the Producer filed a backlog card for the idea,
+in some runs. `idea-in-report` is one of the two cases that moved between
+the two earlier runs. Here the Producer filed a backlog card for the idea,
 `135-serve-ball-blink`. So this run does not show that the change made the
-Producer better. No hard fails, no judge item split and no doubt in any of
-the 18 samples.
+Producer better. No hard fails and no judge item split in the 18 samples.
+The three samples on `half-open`'s question set all graded it `asks the
+open point`, and all three gave the same doubt: the set offers "No top
+speed" after the designer said "A cap, yes".
 
 **What the run shows.** No run ended quietly. In all eight the gate's log
 has one `processed` line, and it names the one task that had merged. The two

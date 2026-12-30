@@ -511,11 +511,14 @@ def main():
             g.gate("submit")
             return g.gate("verdict", "pass", "--notes", "ok")
 
-        def todo():
-            return g.gate("status").get("for_producer")
+        def todo(out=None):
+            # A gate that prints no list at all must fail these checks, not stop the run.
+            listed = (out or g.gate("status")).get("for_producer")
+            ok = isinstance(listed, dict) and all(isinstance(listed.get(k), list) for k in ("merged", "failed"))
+            return listed if ok else {"merged": ["(no for_producer)"], "failed": ["(no for_producer)"]}
 
         first = todo()
-        check(isinstance(first, dict) and "100-first" in first.get("merged", []) and "155-again" in first["merged"]
+        check("100-first" in first["merged"] and "155-again" in first["merged"]
               and first["merged"].index("100-first") < first["merged"].index("155-again"),
               f"`status` names every merged task the Producer has not processed, oldest first: {first}")
         out = g.gate("processed", *first["merged"], *first["failed"])
@@ -527,7 +530,7 @@ def main():
         check(ends("160-merges").get("action") == "done" and ends("165-fails", "fail").get("action") == "failed",
               "one more task merges and one fails")
         out = g.gate("status")
-        check(out["for_producer"] == {"merged": ["160-merges"], "failed": ["165-fails"]}
+        check(todo(out) == {"merged": ["160-merges"], "failed": ["165-fails"]}
               and "for the Producer to process: 1 merged, 1 failed" in out["message"],
               f"a task that merges and one that fails are both on the list: {out.get('for_producer')}")
         check(g.git(["status", "--porcelain"]).stdout.strip() == "", "the list is in the tasks' own committed records")
@@ -541,7 +544,7 @@ def main():
         stray.parent.mkdir(parents=True, exist_ok=True)
         stray.write_text("x", encoding="utf-8")
         out = g.gate("processed", "160-merges")
-        check(out.get("marked") == ["160-merges"] and out["for_producer"] == {"merged": [], "failed": ["165-fails"]},
+        check(out.get("marked") == ["160-merges"] and todo(out) == {"merged": [], "failed": ["165-fails"]},
               f"one task is marked and the other stays on the list: {out.get('message')}")
         check(g.git(["log", "-1", "--format=%s"]).stdout.strip() == "processed: 160-merges"
               and g.git(["show", "--name-only", "--format=", "HEAD"]).stdout.split() == ["tasks/completed/160-merges/state.json"]
@@ -555,7 +558,7 @@ def main():
 
         out = g.gate("processed", "165-fails")
         status = g.gate("status")
-        check(out.get("marked") == ["165-fails"] and status["for_producer"]["failed"] == [] and "165-fails" in status["failed"],
+        check(out.get("marked") == ["165-fails"] and todo(status)["failed"] == [] and "165-fails" in status["failed"],
               "a failed task leaves the list when it is marked, and stays a failed task")
         g.gate("retry", "165-fails")
         check(ends("165-fails", "fail").get("action") == "failed" and todo()["failed"] == ["165-fails"],
@@ -577,6 +580,34 @@ def main():
         out = g.gate("processed", "165-fails")
         check(todo() == {"merged": [], "failed": []} and out.get("ok") and out.get("marked") == [],
               "a record from before the gate kept the list is never on it")
+
+        # Oldest first is by when a task ended, not by its name.
+        ends("175-ends-first"); ends("170-ends-second")
+        ends("185-fails-first", "fail"); ends("180-fails-second", "fail")
+        check(todo() == {"merged": ["175-ends-first", "170-ends-second"], "failed": ["185-fails-first", "180-fails-second"]},
+              f"the list is in the order the tasks ended, whatever their names: {todo()}")
+
+        # Git busy with another command: the mark is not left written and uncommitted,
+        # which would take the task off the list and leave the checkout changed.
+        record = g.repo / "tasks" / "completed" / "175-ends-first" / "state.json"
+        as_it_was = record.read_bytes()
+        index_lock = g.repo / ".git" / "index.lock"
+        index_lock.write_text("", encoding="utf-8")
+        out = g.gate("processed", "175-ends-first", "185-fails-first")
+        index_lock.unlink()
+        check(out["_code"] == 2 and "again" in out.get("message", "") and record.read_bytes() == as_it_was
+              and g.git(["status", "--porcelain"]).stdout.strip() == ""
+              and todo()["merged"] == ["175-ends-first", "170-ends-second"],
+              f"with git busy `processed` marks nothing, leaves the records as they were and says to run it again: {out.get('message')}")
+        out = g.gate("processed", "175-ends-first", "185-fails-first")
+        check(out.get("marked") == ["175-ends-first", "185-fails-first"]
+              and todo(out) == {"merged": ["170-ends-second"], "failed": ["180-fails-second"]},
+              "and the same command works once git is free")
+        g.gate("retry", "185-fails-first"); g.gate("retry", "180-fails-second")
+        ends("185-fails-first"); ends("180-fails-second")
+        out = g.gate("processed", "170-ends-second", "185-fails-first", "180-fails-second")
+        check(len(out.get("marked") or []) == 3 and todo() == {"merged": [], "failed": []},
+              "the list is empty again once everything is marked")
         check(g.git(["status", "--porcelain"]).stdout.strip() == "", "main is clean after the Producer's list")
 
         print("== ask, commit, lock-run")
