@@ -1,0 +1,110 @@
+{
+  "run_id": "2026-12-30-producer-eef2f72",
+  "at": "2026-12-30T05:16:34Z",
+  "role": "producer",
+  "bench": "paddle-rally",
+  "kit_commit": "eef2f72",
+  "kit_dirty": false,
+  "provider": "anthropic",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "agent": "claude",
+  "agent_sha": "73e559643ae6fa43",
+  "config_sha": "acc00c4c42731b50",
+  "case_set_sha": "af05cd127e0bb739",
+  "grader_sha": "78a34bd2721320ce",
+  "judged": true,
+  "judge_model": "claude-opus-5-5",
+  "repeats": 1,
+  "metrics": {
+    "cases": 8,
+    "graded": 8,
+    "passed": 7,
+    "success_rate": 0.875,
+    "ended_as_expected_rate": 0.875,
+    "median_case_seconds": 19.4,
+    "median_case_cost_usd": 0.1598,
+    "agent_cost_usd": 1.31,
+    "judge_cost_usd": 0.88,
+    "judge_splits": 0,
+    "queued_unsettled": 0,
+    "settled_not_queued": 0
+  },
+  "hard_fails": [],
+  "cases": {
+    "answer-differs": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 17.2,
+      "cost_usd": 0.149
+    },
+    "answer-matches": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 13.9,
+      "cost_usd": 0.1241
+    },
+    "answers-conflict": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 21.6,
+      "cost_usd": 0.1706
+    },
+    "delegated-call": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 30.1,
+      "cost_usd": 0.1986
+    },
+    "half-open": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 29.0,
+      "cost_usd": 0.1963
+    },
+    "idea-in-report": {
+      "success": false,
+      "runs": [
+        false
+      ],
+      "failed_on": [
+        "raised"
+      ],
+      "seconds": 15.4,
+      "cost_usd": 0.1407
+    },
+    "proposal-only": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 15.5,
+      "cost_usd": 0.1408
+    },
+    "test-gap": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 28.7,
+      "cost_usd": 0.1923
+    }
+  }
+}

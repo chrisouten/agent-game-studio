@@ -384,8 +384,8 @@ what OpenBot does is missing.
 - **Only the Coder, QA and Producer have been run through the runner,** and
   mostly with a stand-in agent in the tests. Their real runs so far are the
   [quickstart](quickstart/README.md)'s sample game on Claude Code, its first
-  task on the Gemini CLI, and the Coder's [eval](evals/HISTORY.md) cases on
-  Claude Code, all on Windows. Codex has had no real run. The Playtester,
+  task on the Gemini CLI, and the [eval](evals/HISTORY.md) cases of all three
+  on Claude Code, all on Windows. Codex has had no real run. The Playtester,
   Art and Audio and the Design Partner get a workspace and can be started
   with `--message`, but nobody has tried them that way yet.
 - **A `linked` schedule in `routines.json`** ("run when that other routine

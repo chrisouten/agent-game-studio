@@ -123,7 +123,7 @@ Each needs Godot 4.7 and an agent command in `kit.local.json`, and it uses
 your model plan. `evals/README.md` says how to read the answer. Add the run
 to `evals/HISTORY.md` in the same pull request.
 
-The Coder and QA have cases, and the other roles have none. A run shows
+The Coder, QA and the Producer have cases, and the other roles have none. A run shows
 whether the role it ran moved and nothing about another role, so say in the
 pull request which roles no case covers.
 

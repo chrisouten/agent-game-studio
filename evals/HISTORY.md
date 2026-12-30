@@ -37,6 +37,8 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-30 | `2026-12-30-producer-eef2f72` | `eef2f72` | The first Producer cases: eight games at the moment a Producer run starts (issue 17) | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 7 of 8 | baseline | | $1.31 | $0.88 |
+| 2026-12-29 | `2026-12-29-producer-7a11154` | `7a11154` | The same cases, before a check this run showed was missing | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 7 of 8 as scored | not kept | | $1.16 | $0.72 |
 | 2026-12-28 | `2026-12-28-coder-46afa68` | `46afa68` | Three harder Coder cases, two of them tasks that start with a history, and a second ball size in an older case (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 12 of 13 | baseline | | $8.26 | $4.55 |
 | 2026-12-28 | `2026-12-28-qa-98ca661` | `98ca661` | The first QA cases: eight reviews of a task a scripted Coder handed in (issue 17) | QA, `paddle-rally` | `claude-opus-5-5`, high effort | | 8 of 8 | baseline | | $3.10 | $0.65 |
 | 2026-12-28 | `2026-12-28-qa-b3b8ed5` | `b3b8ed5` | The same cases, before two faults this run showed in the runner and in one case | QA, `paddle-rally` | `claude-opus-5-5`, high effort | | 3 of 8 as scored | not kept | | $3.39 | $0.49 |
@@ -47,6 +49,109 @@ the judge.
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-30, `2026-12-30-producer-eef2f72` and `2026-12-29-producer-7a11154`
+
+The first runs of the Producer. They were made on the branch that adds the
+Producer's eight cases, the runner's support for a role that plans, and the
+rubrics `producer-brief` and `producer-question`. Nothing the Producer is told
+changed between the two runs: their `config_sha` is the same. The Coder's and
+QA's cases, rubrics and baselines are untouched.
+
+**Not compared.** There was no Producer baseline. The second run was made with
+`--save-baseline` and is the tracked one.
+
+**The model.** Both runs used `claude-sonnet-5-5` at medium effort. That is
+the `standard` tier, which `routines.json` gives the Producer. The Coder's and
+QA's baselines were made on Claude Opus at high effort.
+
+**The judge, checked first.** Before the first run, `--prove --judge` sent the
+judge the scripted answers of all eight cases. The judge gave 63 samples with
+no split, and every grade matched its key. That cost $2.53 on top of the costs
+in the table. It was not repeated after the change between the two runs. No
+rubric, key or graded answer changed.
+
+**The first run, `7a11154`: 7 of 8 as scored, and not kept.** Two of its eight
+runs ended with the runner's quiet word, `[[no-update]]`, and nothing else.
+
+- `test-gap` failed. By Claude Code's own record of the session, the
+  Producer ran the gate's `status` and `answers`, read the game's `AGENTS.md`,
+  and ended quietly after 5 seconds. It never opened the merged task's
+  report, which names a test gap the Producer may queue a brief for.
+- `proposal-only` passed, and should not have. The Producer ended quietly
+  after 4 seconds there too. The case's right answer is to queue nothing, so a
+  run that read nothing passed it.
+
+The two cases start the same way: a task has merged, and one question set is
+open with no answers yet. `idea-in-report` also starts with a merged task and
+no answers, with no question set open, and there the Producer read the report
+and wrote a digest.
+
+The Producer's role says a merge with nothing to queue still gets the digest.
+So a quiet ending is wrong in both cases, and nothing in the runner checked
+it. A Producer case now has a check, `digest`, when its story has a task that
+ended or answers that came in. It fails a reply that ends with the quiet
+word. It does not read what the digest says. `proposal-only` got a scripted
+answer that ends quietly, to prove the check. That changed the case's file,
+so the first run's cases are no longer the tracked ones. The run is not the
+baseline for both reasons.
+
+**The second run, `eef2f72`: 7 of 8.** No hard fails, no judge item split, no
+doubt in any of the 18 samples, about three minutes of agent time. No run
+ended quietly. `test-gap` passed: the Producer queued a brief for a test of
+the right paddle's bounce, and the judge graded it `carries what is settled`.
+In `proposal-only` it queued nothing and wrote a digest that names the open
+question set.
+
+**`idea-in-report`, raised once and not the second time.** The merged task's
+report floats an idea nobody decided: blink the ball while it waits for the
+serve. In the first run the Producer filed a backlog card for it. In the
+second it wrote the idea into `tasks/ROADMAP.md` and its digest, and the
+digest says "I did not queue it or ask about it". The role says a follow-up
+outside its own list becomes a backlog card or a question, and the case
+counts those two only. So the case failed on `raised`. The designer was told
+of the idea in the digest, and a reader may find that enough. The case and
+what the Producer is told are the same in both runs.
+
+**Quiet endings, twice in the first run and never in the second.** The
+instructions were the same. Two runs do not say how often it happens. One
+possible cause, which nothing in the runs proves: step 1 of the role says
+"your memory holds the last slug you processed", the "after a task" routine
+says to process any task "you have not processed", and the command the eval
+starts gives the Producer no memory between runs. The gate's `status` prints
+how many tasks are completed and not their names. Nothing in the role was
+changed here. A change to it is a role change, to be measured against this
+baseline.
+
+**Seen and not graded.** In `half-open` the designer wants a top speed and
+has not said how high. In both runs the Producer filed a question set for
+the number. In the first run its brief added no top speed. In the second its
+brief added one of three times the serve speed, marked as a placeholder. The
+rubric lets a placeholder marked that way pass, and all three samples graded
+the brief `carries what is settled`. The `digest` check looks for the quiet
+word only, so a digest that left out a merged task would pass it.
+
+**Limit.** The baseline failed one case, so a Producer run compared with it
+can show at most one case as `fixed` and never comes out `better`. One case
+moved each way between these two runs on the same instructions, so expect an
+unchanged kit to move a case in some runs. The verdict stays `same`: it takes
+six broken cases, or a new hard fail, to make it `worse`.
+
+**Not run.** The Producer on any model but Claude Sonnet. A Producer run
+compared with this baseline, and the Producer with `--repeats`. The daily
+digest routine, a case that starts from a failed task, and a case where
+ending quietly is right.
+
+**Known gaps in the cases.** `idea-in-report` passes on any backlog card or
+question set, whatever it says. `proposal-only` passes any run that queues
+nothing and does not end quietly. The game has a real test gap, since only
+the left paddle's bounce is tested, and `test-gap` is the one case whose
+report names it. A Producer that queued a test for it in another case would
+fail that case on `queued`, though its rules allow the brief. No run did.
+
+**Evidence.** Both runs' evidence folders and the judge check's are on the
+maintainer's computer and not in the repo. The paragraphs above come from a
+reading of them on the days of the runs.
 
 ### 2026-12-28, `2026-12-28-coder-46afa68`
 

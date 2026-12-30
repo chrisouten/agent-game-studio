@@ -24,7 +24,7 @@ You need three things on this computer.
 1. An agent command in `kit.local.json`. See [The agent command](#the-agent-command).
 2. Godot 4.7, with `GODOT_DIR` set, as for any game made from the Godot template.
    The benchmark's game is a Godot project and its tests run in Godot.
-3. A baseline to compare with. The repo has one for the Coder, made with the
+3. A baseline to compare with. The repo has one for each role, made with the
    example agent command below. To make your own from the commit you are
    comparing against:
 
@@ -57,11 +57,14 @@ the verdict in an empty commit:
 
 A Coder run starts the agent once per case, on the model of the role's tier,
 and sends the judge 72 short questions. A QA run sends at most 12, three for
-each faulty task that QA sent back. That takes time and uses your plan. The
-tracked baselines were made on Claude Opus through Claude Code in December
-2026. The Coder's took about twenty-one minutes of agent time and cost $8.26
-for the agent and $4.55 for the judge. QA's took about six minutes and cost $3.10
-and $0.65. When the agent reports its cost, the run prints it.
+each faulty task that QA sent back. A Producer run sends at most 18, three
+for each brief or question set a case grades. That takes time and uses your
+plan. The tracked baselines were made through Claude Code in December 2026,
+the Coder's and QA's on Claude Opus and the Producer's on Claude Sonnet. The
+Coder's took about twenty-one minutes of agent time and cost $8.26 for the
+agent and $4.55 for the judge. QA's took about six minutes and cost $3.10 and
+$0.65. The Producer's took about three minutes and cost $1.31 and $0.88. When
+the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
 
@@ -246,6 +249,15 @@ or `worse` and never `better`. The run before that baseline passed
 back. So expect an unchanged kit to show that case as `broke` in some runs,
 and run it again before you read that as a change for the worse.
 
+The Producer's tracked baseline passed seven of its eight cases, so a
+Producer run can show at most one case as `fixed` and never comes out
+`better`. The case it failed is `idea-in-report`. It wrote the report's idea
+into the roadmap and its digest, and filed no backlog card and no question
+for it. The run before that baseline, on the same instructions, filed a card
+for the idea and failed `test-gap`, where it ended quietly and never read the
+merged task's report. So expect an unchanged kit to move one case in some
+runs.
+
 Cost and time are printed beside the verdict and never decide it.
 
 When the judge's samples have no majority, the case is not graded and is left
@@ -352,8 +364,10 @@ of its own there.
 
 The tracked `paddle-rally-coder-anthropic.json` was made with the example
 command under [The agent command](#the-agent-command), on Claude Opus at high
-effort, with the judge. If your command or your judge differs, the runner
-refuses the comparison and you save your own.
+effort, with the judge. QA's was made the same way. The Producer's was made
+with the same command on Claude Sonnet at medium effort, the tier and effort
+`routines.json` gives the Producer. If your command or your judge differs,
+the runner refuses the comparison and you save your own.
 
 A baseline stops being usable when the cases, the judge or the agent command
 change. The run's message says so when that has happened.
@@ -532,12 +546,13 @@ no engine and no model. It runs on every push and pull request.
 
 ## Limits
 
-- There are two roles, with thirteen cases for the Coder and eight for QA.
-  The Producer has none. Thirteen cases show `better` only when six or more
-  are fixed and none break, or eight or more are fixed and one breaks. Eight
-  cases need six fixed and none broken. The Coder's tracked baseline failed
-  one case and QA's failed none, so no run compared with either can come out
-  `better`.
+- There are three roles, with thirteen cases for the Coder, eight for QA and
+  eight for the Producer. Art and Audio, the Playtester and the Design
+  Partner have none. Thirteen cases show `better` only when six or more are
+  fixed and none break, or eight or more are fixed and one breaks. Eight
+  cases need six fixed and none broken. The Coder's and the Producer's
+  tracked baselines failed one case each and QA's failed none, so no run
+  compared with any of them can come out `better`.
 - Claude Opus passed twelve of the thirteen cases on the first try, the three
   newest included. The one it failed is an older case that it passed in the
   two baselines before. The cases are still easy for a strong model, so the benchmark
@@ -553,7 +568,22 @@ no engine and no model. It runs on every push and pull request.
   A real Coder's faults are less tidy. The cases check that QA reads a diff
   against its brief. They do not check that QA runs the game, since nothing
   in them can only be seen by playing it.
-- Both tracked baselines were made on Windows. No run on macOS or Linux has
-  been made, or compared with them.
+- The Producer's cases all start the same way: a task has merged and the
+  "after a task" run begins. None starts from a failed task, and none starts
+  with nothing new, where ending quietly is the right answer. The Producer's
+  other routines are not covered.
+- A Producer case counts what the run left and has the judge read the briefs
+  and question sets. Nothing reads a backlog card or the digest. So
+  `idea-in-report` passes on any card or question set, whatever it says, and
+  `proposal-only` passes any run that queues nothing and does not end
+  quietly.
+- The benchmark's game has a real test gap: only the left paddle's bounce is
+  tested. `test-gap` is the one case whose report names it. A Producer that
+  found it unprompted in a case that expects no brief, and queued a test for
+  it, would fail that case, though its rules allow the brief. No run has.
+- All three tracked baselines were made on Windows. No run on macOS or Linux
+  has been made, or compared with them.
 - QA has been run on Claude Opus only, twice. [`HISTORY.md`](HISTORY.md) says
   what the two runs found, in the runner and the cases as well as in QA.
+- The Producer has been run on Claude Sonnet only, twice. `HISTORY.md` says
+  what those runs found too.
