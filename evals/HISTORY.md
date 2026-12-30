@@ -37,7 +37,8 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-30 | `2026-12-30-producer-941afbe` | `941afbe` | The gate keeps the Producer's list of tasks that ended, and the Producer's rules go by it and not by memory | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | `2026-12-30-producer-eef2f72` | 8 of 8 | `same` | fixed `idea-in-report` | $1.14 | $0.87 |
+| 2026-12-30 | `2026-12-30-producer-c4547c0` | `c4547c0` | The same change, after a review reworded what the Producer is told. This is the wording that merged | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | `2026-12-30-producer-eef2f72` | 8 of 8 | `same` | fixed `idea-in-report` | $1.24 | $0.89 |
+| 2026-12-30 | `2026-12-30-producer-941afbe` | `941afbe` | The gate keeps the Producer's list of tasks that ended, and the Producer's rules go by it and not by memory. First wording | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | `2026-12-30-producer-eef2f72` | 8 of 8 | `same` | fixed `idea-in-report` | $1.14 | $0.87 |
 | 2026-12-30 | `2026-12-30-producer-eef2f72` | `eef2f72` | The first Producer cases: eight games at the moment a Producer run starts (issue 17) | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 7 of 8 | baseline | | $1.31 | $0.88 |
 | 2026-12-29 | `2026-12-29-producer-7a11154` | `7a11154` | The same cases, before a check this run showed was missing | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 7 of 8 as scored | not kept | | $1.16 | $0.72 |
 | 2026-12-28 | `2026-12-28-coder-46afa68` | `46afa68` | Three harder Coder cases, two of them tasks that start with a history, and a second ball size in an older case (issue 17) | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 12 of 13 | baseline | | $8.26 | $4.55 |
@@ -51,65 +52,93 @@ the judge.
 
 ## Notes
 
-### 2026-12-30, `2026-12-30-producer-941afbe`
+### 2026-12-30, `2026-12-30-producer-c4547c0` and `2026-12-30-producer-941afbe`
 
-Made on the branch that has the gate keep the Producer's list. A task's own
-record is marked when it merges or fails, `status` prints the tasks the
-Producer has not processed under `for_producer`, and a new command,
-`processed`, takes them off that list. The note below gives a possible
-cause of its quiet endings, which this change removes: the role said "your
-memory holds the last slug you processed", and the command the eval starts
-gives the Producer no memory.
+Both were made on the branch that has the gate keep the Producer's list. A
+task's own record is marked when it merges or fails, `status` prints the
+tasks the Producer has not processed under `for_producer`, and a new
+command, `processed`, takes them off that list. The note below gives a
+possible cause of its quiet endings, which this change removes: the role
+said "your memory holds the last slug you processed", and the command the
+eval starts gives the Producer no memory.
 
-**What the Producer is told changed.** Steps 1, 2, 3 and 6 of its role file
-and a line under "You may write" go by `for_producer`, and so do both of its
-routines' instructions. The `config_sha` differs from the baseline's. The
-cases, the rubrics and the grader are the baseline's: `case_set_sha` and
-`grader_sha` are the same.
+**What the Producer is told changed, twice.** For the first run, steps 1, 2,
+3 and 6 of its role file, a line under "You may write" and both routines'
+instructions went by `for_producer`. A review of the change then reworded
+them, and the second run was made on that wording, which is the one that
+merged:
 
-**The verdict is `same`.** 8 of 8 against the baseline's 7 of 8. One case
-was fixed, `idea-in-report`, and none broke. One fixed case never decides a
-verdict, and the note below says to expect an unchanged kit to move one case
-in some runs. `idea-in-report` is one of the two cases that moved between
-the two earlier runs. Here the Producer filed a backlog card for the idea,
-`135-serve-ball-blink`. So this run does not show that the change made the
-Producer better. No hard fails and no judge item split in the 18 samples.
-The three samples on `half-open`'s question set all graded it `asks the
-open point`, and all three gave the same doubt: the set offers "No top
-speed" after the designer said "A cap, yes".
+- "was empty when you ran `status`" in step 6 and in both routines, where
+  the first wording could be read after `processed` had emptied the list.
+- A task still on the list may have work a stopped run left for it, so
+  look before filing anything twice.
+- What to do when `status` prints no `for_producer`, which is a gate from
+  before the list.
 
-**What the run shows.** No run ended quietly. In all eight the gate's log
-has one `processed` line, and it names the one task that had merged. The two
-cases that ended quietly on 2026-12-29 both got a digest: `test-gap` in 18
-seconds, with a brief for the right paddle's bounce test, and
-`proposal-only` in 13 seconds, with nothing queued.
+Each run's `config_sha` differs from the baseline's and from the other's.
+The cases, the rubrics and the grader are the baseline's: `case_set_sha` and
+`grader_sha` are the same in all three.
 
-**What it does not show.**
+**The verdict is `same`, both times.** Each run passed 8 of 8 against the
+baseline's 7 of 8, with `idea-in-report` fixed and nothing broken. One fixed
+case never decides a verdict, and the note below says to expect an unchanged
+kit to move one case in some runs. `idea-in-report` is one of the two cases
+that moved between the two earlier runs. So these runs do not show that the
+change made the Producer better. In the first run the Producer filed a
+backlog card for the idea, `135-serve-ball-blink`. In the second it filed a
+question set, `serve-blink`.
+
+**The judge.** 18 samples in each run, no hard fails and no item split.
+In the first run the three samples on `half-open`'s question set all graded
+it `asks the open point`, and all three gave the same doubt: the set offers
+"No top speed" after the designer said "A cap, yes". No sample in the second
+run gave a doubt.
+
+**What the runs show.** No run ended quietly, in 16 of 16. In each one the
+gate's log has one `processed` line, and it names the one task that had
+merged. The two cases that ended quietly on 2026-12-29 got a digest both
+times. `test-gap` took 18 and 20 seconds and queued a brief for the right
+paddle's bounce test. `proposal-only` took 13 and 12 seconds and queued
+nothing.
+
+**What they do not show.**
 
 - That quiet endings after a merge are gone. The baseline run had none on
-  the old instructions, and the run before it had two. That is three runs.
+  the old instructions, and the run before it had two of eight.
 - That a second run ends quietly. Every case starts with nothing processed
   and runs the Producer once. No case runs it again with an empty list.
+- What happens around a run that stops part way. A run that stops after it
+  queued and before `processed` leaves the task on the list, and the next
+  run starts on it again. The role now says to look for what is already
+  filed. No case tests that. A run that stops after `processed` and before
+  its reply loses that digest.
 - What a Producer that skips `processed` costs. The task would stay on its
   list, and each timed run would report it again. No run skipped it. The
-  grader does not check for the mark, and the count above comes from a
+  grader does not check for the mark, and the counts above come from a
   reading of the gate's logs.
-- Anything about a real team's woken run. The gate starts that run with the
-  line "Task <slug> was merged." The eval's prompt has no such line, here or
-  in the baseline.
+- Anything about a real team's woken run. There the gate passes the reason
+  "Task <slug> was merged." and the runner puts it in the prompt. The eval's
+  prompt has no such line, here or in the baseline.
 
-**Cost and time.** $1.14 for the agent against the baseline's $1.31, and 169
-seconds against 171.
+**Seen and not graded.** In `delegated-call`, second run, the Producer's
+digest says it could not withdraw the queued brief that tests the old call,
+so its new brief depends on that one and replaces its test. The judge
+graded the new brief `carries what is settled` in all three samples.
+
+**Cost and time.** The agent cost $1.14 and $1.24 against the baseline's
+$1.31. It took 169 and 190 seconds against 171.
 
 **Not run.** The Producer on any model but Claude Sonnet, or with
 `--repeats`. A case that starts from a failed task. The daily digest
-routine. The OpenBot harness, where an agent has a memory of its own. The
+routine, whose instruction changed too. The OpenBot harness, where an agent
+has a memory of its own. A game whose gate is older than the role file. The
 list's own rules (a task that fails, one sent back with `retry`, a record
-from an older gate) are covered by `tests/test_gate.py` and by no model run.
+from an older gate, git busy) are covered by `tests/test_gate.py` and by no
+model run.
 
-**Evidence.** The run's evidence folder is on the maintainer's computer and
-not in the repo. The paragraphs above come from a reading of it on the day
-of the run.
+**Evidence.** Both runs' evidence folders are on the maintainer's computer
+and not in the repo. The paragraphs above come from a reading of them on the
+day of the runs.
 
 ### 2026-12-30, `2026-12-30-producer-eef2f72` and `2026-12-29-producer-7a11154`
 
