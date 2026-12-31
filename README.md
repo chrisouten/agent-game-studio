@@ -1067,9 +1067,9 @@ needs no run.
 
 The Coder, QA and the Producer have cases, and the other roles have none. Thirteen cases show
 `better` only when six or more are fixed and none break, or eight or more are
-fixed and one breaks. The Coder's tracked baseline failed one case and QA's
-failed none, so a run compared with either cannot come out `better`. Read
-which cases moved.
+fixed and one breaks. The Coder's tracked baseline failed one case, and QA's
+and the Producer's failed none, so a run compared with any of them cannot
+come out `better`. Read which cases moved.
 
 ## The old name
 

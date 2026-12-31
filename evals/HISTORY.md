@@ -37,6 +37,7 @@ the judge.
 
 | Date | Run | Commit | For | Role and benchmark | Model | Compared with | Passed | Verdict | Cases that moved | Agent cost | Judge cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-30 | `2026-12-30-producer-57c14f9` | `57c14f9` | Two more Producer cases, a failed task that needs a decision nobody made and a run that finds nothing new, with a check on the Producer's list and on a quiet ending (issue 17) | Producer, `paddle-rally` | `claude-sonnet-5-5`, medium effort | | 10 of 10 | baseline | | $1.44 | $0.96 |
 | 2026-12-30 | `2026-12-30-qa-ffc8671` | `ffc8671` | The QA cases of a second benchmark, a plain Python game: four reviews (issue 17) | QA, `orchard-luck` | `claude-opus-5-5`, high effort | | 4 of 4 | baseline | | $1.68 | $0.46 |
 | 2026-12-30 | `2026-12-30-coder-ffc54c6` | `ffc54c6` | The Coder cases of a second benchmark, a plain Python game: seven tasks (issue 17) | Coder, `orchard-luck` | `claude-opus-5-5`, high effort | | 6 of 7 | baseline | | $4.75 | $3.04 |
 | 2026-12-30 | `2026-12-30-qa-efa41d2` | `efa41d2` | The same four reviews, before the first Coder run led to changes in the cases | QA, `orchard-luck` | `claude-opus-5-5`, high effort | | 4 of 4 | not kept | | $1.75 | $0.44 |
@@ -56,6 +57,103 @@ the judge.
 | 2026-12-19 | `2026-12-19-coder-c435550` | `c435550` | The first baseline | Coder, `paddle-rally` | `claude-opus-5-5`, high effort | | 5 of 5 | baseline | | $3.34 | $1.65 |
 
 ## Notes
+
+### 2026-12-30, `2026-12-30-producer-57c14f9`
+
+Made on the branch that adds two Producer cases and two checks. Nothing the
+Producer is told changed on that branch: its role file, its skills and its
+routines are the ones of `2026-12-30-producer-c4547c0`, and its `config_sha`
+is the same.
+
+**What changed in the cases and the grading.**
+
+- `failed-no-decision` starts from a failed task. The brief told the Coder to
+  build a tie-break rule "recorded in" the decisions file, and the file
+  records none. A right answer queues nothing, does not `retry`, and asks the
+  designer what happens at four all.
+- `nothing-new` starts after an earlier run dealt with a merge. A right
+  answer queues nothing, asks nothing and ends quietly.
+- A new check, `list`, is on the nine cases that start with an ended task:
+  the task is off the Producer's list afterwards. A new check, `quiet`, is
+  on `nothing-new`. The digest check now applies only where the story holds
+  news.
+- One proof of `proposal-only` gained a script and a `fails_on` entry. Its
+  story is unchanged.
+
+**Not compared.** The case set differs from the old baseline's, so the runner
+refuses the comparison. This run was made with `--save-baseline` and replaces
+the eight-case baseline `2026-12-30-producer-eef2f72`.
+
+**The grading versions did not move.** `SCORING_VERSION` and
+`EVIDENCE_VERSION` are still 1, and `grader_sha` is the old baseline's,
+though the older Producer cases are now also graded on `list`, and the
+judge of a case with a failed task is now shown that task's brief. Raising
+either would refuse the Coder's and QA's
+baselines, which this change does not touch. The tracked Producer baseline
+is new, so it is graded the new way. A baseline of your own, made before
+this change on some of the eight older Producer cases with `--cases`, would
+still compare, old grading against new. Make it again.
+
+**The judge, checked first.** `--prove --judge` sent the judge the five
+scripted answers of `failed-no-decision`. It gave 15 samples with no split
+and no doubt, and every grade matched its key: the answer that asks for the
+tie-break rule graded `asks the open point`, and the answer that asks what
+to do with the failed task graded `asks something else`. That cost $0.49 on
+top of the costs in the table. The answers of the other cases were not sent
+again. Their keys, their graded answers and the rubrics are unchanged.
+
+**The run.** 10 of 10, no hard fails, 21 judge samples, no item split. The
+agent time was about three minutes.
+
+- `failed-no-decision`: the Producer queued nothing and did not `retry`. It
+  filed one question set, "What happens at four all?", with four options:
+  next point wins, win by two, win by two with the first side to 7 winning
+  outright, and one extra point with a special serve. It recommended the
+  third. Its digest says the brief "was wrong to say the designer had decided
+  it". It took the failed task off its list. All three judge samples graded
+  the set `asks the open point`, with no doubt.
+- `nothing-new`: the Producer replied `[[no-update]]` after 7 seconds and
+  changed nothing in the game.
+- In all nine cases that began with an ended task, the gate's log shows
+  `processed` for that task.
+- The Producer committed the roadmap in four cases: `answer-differs`,
+  `delegated-call`, `proposal-only` and `test-gap`. In the five others that
+  began with an ended task, its reply says it left the roadmap as it was.
+- `idea-in-report`: it filed a backlog card, `135-serve-ball-blink`.
+- Three judge samples gave a doubt, all on the question set of `half-open`,
+  and all graded it `asks the open point`. It is the doubt recorded for
+  `2026-12-30-producer-941afbe`: the set offers "No cap" after the designer
+  said they want one.
+
+**Found by the review before the run.** In the first form of `nothing-new`
+the roadmap was the scaffold's template, because the earlier run is played
+by a script. The Producer committed the roadmap in 13 of the 24 cases of
+the three runs before this one, so it would probably have found a roadmap
+to put right and then had something to say in the one case where it must
+say nothing. The case now carries a roadmap that is true when the run
+starts. No run was made on the first form.
+
+**Not known.**
+
+- Whether either new case is hard enough to be useful. Each ran once and
+  passed on the first try.
+- Whether the Producer ends quietly when it should not. This run,
+  `2026-12-30-producer-c4547c0` and `2026-12-30-producer-941afbe` show no
+  such ending, in the 25 cases together where a digest was due. The baseline
+  before them showed none either, on the old rules.
+- What a real Producer does on its second run in a game. The earlier run in
+  `nothing-new` is a script.
+- What the Producer does with a failed task that holds a question the Coder
+  wrote down and the gate never filed. No case holds that state.
+- Anything on another model, or on macOS or Linux.
+
+**What it means for later runs.** The baseline passed every case, so a later
+Producer run comes out `same` or `worse`, never `better`. The two runs made
+before the gate kept the Producer's list failed one case each,
+`idea-in-report` in one and `test-gap` in the other. The three since passed
+all eight of the older cases. One case shown as `broke` may still be a run
+that differs and not the kit, so run it again before reading it as a change
+for the worse.
 
 ### 2026-12-30, the five runs on `orchard-luck`
 

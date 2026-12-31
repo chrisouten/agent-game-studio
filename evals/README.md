@@ -85,7 +85,7 @@ and uses your plan. The tracked baselines were made through Claude Code in Decem
 the Coder's and QA's on Claude Opus and the Producer's on Claude Sonnet. The
 Coder's took about twenty-one minutes of agent time and cost $8.26 for the
 agent and $4.55 for the judge. QA's took about six minutes and cost $3.10 and
-$0.65. The Producer's took about three minutes and cost $1.31 and $0.88. When
+$0.65. The Producer's took about three minutes and cost $1.44 and $0.96. When
 the agent reports its cost, the run prints it.
 
 To check the benchmark itself, with no model at all:
@@ -276,13 +276,13 @@ or `worse` and never `better`. The run before that baseline passed
 back. So expect an unchanged kit to show that case as `broke` in some runs,
 and run it again before you read that as a change for the worse.
 
-The Producer's tracked baseline passed seven of its eight cases, so a
-Producer run can show at most one case as `fixed` and never comes out
-`better`. The case it failed is `idea-in-report`. It wrote the report's idea
-into the roadmap and its digest, and filed no backlog card and no question
-for it. The run before that baseline, on the same instructions, filed a card
-for the idea and failed `test-gap`, where it ended quietly after the merge.
-So expect an unchanged kit to move one case in some runs.
+The Producer's tracked baseline passed all ten of its cases, so a Producer
+run can show no case as `fixed` and never comes out `better`. Two earlier
+runs on eight of these cases, made before the gate kept the Producer's list,
+failed one case each: `idea-in-report` in one and `test-gap` in the other.
+The three runs since passed all eight. One case shown as `broke` may still
+be a run that differs and not the kit, so run it again before you read it as
+a change for the worse.
 
 Cost and time are printed beside the verdict and never decide it.
 
@@ -596,9 +596,9 @@ macOS.
   Coder, eight for QA and ten for the Producer. Art and Audio, the Playtester and the Design
   Partner have none. Thirteen cases show `better` only when six or more are
   fixed and none break, or eight or more are fixed and one breaks. Ten cases
-  need the same. Eight cases need six fixed and none broken. The Coder's and the Producer's
-  tracked baselines failed one case each and QA's failed none, so no run
-  compared with any of them can come out `better`.
+  need the same. Eight cases need six fixed and none broken. The Coder's
+  tracked baseline failed one case, and QA's and the Producer's failed none,
+  so no run compared with any of them can come out `better`.
 - On `paddle-rally`, Claude Opus passed twelve of the thirteen cases on the first try, the three
   newest included. The one it failed is an older case that it passed in the
   two baselines before. The cases are still easy for a strong model, so the benchmark
@@ -679,5 +679,5 @@ macOS.
   has been made, or compared with them.
 - QA has been run on Claude Opus only. [`HISTORY.md`](HISTORY.md) says what
   its runs found, in the runner and the cases as well as in QA.
-- The Producer has been run on Claude Sonnet only, twice. `HISTORY.md` says
+- The Producer has been run on Claude Sonnet only, five times. `HISTORY.md` says
   what those runs found too.
