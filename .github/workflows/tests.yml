@@ -18,9 +18,9 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # The same steps take about 6 minutes on Linux, 10 on macOS and 15 to 20
-    # on Windows. At a 20 minute limit the Windows job was cancelled partway
-    # through the eval suite with nothing failing, so Windows gets longer.
+    # Windows runs these steps about three times slower than Linux. At the
+    # end of December 2026 its job was cancelled at a 20 minute limit, in the
+    # upgrade test, with nothing failing. So Windows gets longer.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 35 || 20 }}
     steps:
       - uses: actions/checkout@v4
