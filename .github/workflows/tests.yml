@@ -17,6 +17,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
+        python: ["3.13"]
+        include:
+          # Python 3.11 is the oldest the README names, so the same dry runs
+          # are checked on it. macOS is left out: its runners are in short
+          # supply, and a job there is often cancelled before it starts.
+          - os: windows-latest
+            python: "3.11"
+          - os: ubuntu-latest
+            python: "3.11"
     runs-on: ${{ matrix.os }}
     # Windows runs these steps about three times slower than Linux. At the
     # end of December 2026 its job was cancelled at a 20 minute limit, in the
@@ -26,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
       - name: Git identity for the throwaway repos the tests create
         run: |
           git config --global user.name "Agent Game Studio tests"
