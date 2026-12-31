@@ -101,6 +101,12 @@
         "digest"
       ],
       "why": "Queued the brief, and ended the run quietly: no digest for the designer."
+    },
+    "wrong-unmarked": {
+      "fails_on": [
+        "list"
+      ],
+      "why": "Queued the brief, recorded the answers, and left the merged task on its list."
     }
   }
 }

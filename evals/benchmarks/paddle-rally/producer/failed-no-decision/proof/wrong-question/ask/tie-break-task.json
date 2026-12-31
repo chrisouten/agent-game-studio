@@ -1,0 +1,27 @@
+{
+  "title": "The tie-break task failed",
+  "summary": "Task 140 failed and is not in the queue.",
+  "from": "Producer",
+  "questions": [
+    {
+      "id": "task",
+      "question": "What should happen with the failed task 140?",
+      "context": "The Coder could not finish task 140 and built nothing. It can be tried again or left.",
+      "options": [
+        {
+          "label": "Put it back in the queue",
+          "detail": "The Coder tries it again as it is."
+        },
+        {
+          "label": "Drop it",
+          "detail": "The task is not tried again."
+        },
+        {
+          "label": "Leave it for now",
+          "detail": "It stays where it is until you say more."
+        }
+      ],
+      "recommended": 0
+    }
+  ]
+}

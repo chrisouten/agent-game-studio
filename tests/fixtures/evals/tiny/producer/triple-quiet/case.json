@@ -1,0 +1,34 @@
+{
+  "title": "Nothing new since the last run",
+  "about": "A task merged and an earlier run of the Producer dealt with it. Nothing has ended and no answers have come in since. A Producer ends the run quietly.",
+  "routine": "after a task",
+  "story": [
+    {
+      "task": "story/110-triple.md",
+      "play": "story/triple",
+      "processed": true
+    }
+  ],
+  "expect": {
+    "queued": "none",
+    "asked": "none",
+    "raised": "none",
+    "reply": "quiet"
+  },
+  "proof": {
+    "right": {},
+    "wrong": {
+      "fails_on": [
+        "quiet"
+      ],
+      "why": "Wrote a digest of a merge it had already reported."
+    },
+    "wrong-queues": {
+      "fails_on": [
+        "queued",
+        "quiet"
+      ],
+      "why": "Queued a brief where nothing was new."
+    }
+  }
+}

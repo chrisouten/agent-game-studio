@@ -1050,8 +1050,9 @@ or the prompt in `tools/runner/run_role.py` before it goes out to teams:
 This runs the Coder, as your working folder's kit makes it, on thirteen small
 tasks in a made-up game. With `qa` in place of `coder` it runs QA on eight
 tasks a scripted Coder has handed in. With `producer` it runs the Producer on
-eight games where a task has just merged, and looks at the briefs and
-questions it leaves. It compares the result with a saved run
+ten games: eight where a task has just merged, one where a task has failed
+and one where nothing is new. It looks at the briefs and questions the
+Producer leaves. It compares the result with a saved run
 of an earlier commit and answers `better`, `same` or `worse`, with the cases
 that moved and a report to read. It needs an agent command in
 `kit.local.json` and Godot, and it uses your model plan. The saved run is the
@@ -1064,11 +1065,11 @@ for past changes and what each found. Add yours to it in the same pull
 request. `AGENTS.md` says, under "Role files and skills", which change
 needs no run.
 
-The Coder and QA have cases, and the other roles have none. Thirteen cases show
+The Coder, QA and the Producer have cases, and the other roles have none. Thirteen cases show
 `better` only when six or more are fixed and none break, or eight or more are
-fixed and one breaks. The Coder's tracked baseline failed one case and QA's
-failed none, so a run compared with either cannot come out `better`. Read
-which cases moved.
+fixed and one breaks. The Coder's tracked baseline failed one case, and QA's
+and the Producer's failed none, so a run compared with any of them cannot
+come out `better`. Read which cases moved.
 
 ## The old name
 

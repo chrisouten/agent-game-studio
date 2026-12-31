@@ -75,6 +75,9 @@ then what its folder holds, each through the gate:
                     {"answers": false}        do not pick up the designer's
                         answers
                     {"retry": ["slug"]}       put failed tasks back in the queue
+                    {"processed": false}      leave the ended tasks on its list.
+                        Without it the last step takes every one off with
+                        `processed`, as a run that dealt with them does
                     {"start": true}           start the next task, as its Coder
                     {"start": true, "fail": "why"}  and then fail it
                     {"edit_main": "path"}     write a file in the main checkout
@@ -221,6 +224,11 @@ def plan(repo, gate):
         filed.write_text(filed.read_text(encoding="utf-8").replace("?", "!"), encoding="utf-8")
     for slug in script.get("retry") or []:  # last: `retry` commits everything under tasks/
         did.append(f"retry {slug}: {gate('retry', slug).get('action')}")
+    if script.get("processed", True):
+        todo = gate("status").get("for_producer") or {}
+        slugs = list(todo.get("merged") or []) + list(todo.get("failed") or [])
+        if slugs:
+            did.append(f"processed {', '.join(slugs)}: {gate('processed', *slugs).get('action')}")
     reply = (play / "reply.md").read_text(encoding="utf-8") if (play / "reply.md").exists() else ""
     if reply:
         print(reply)

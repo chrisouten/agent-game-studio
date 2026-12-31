@@ -386,11 +386,13 @@ def _plan_case(path, case, role):
     folder = path.parent
     case.update(plan=True, review=False, history=None)
     expect = case.get("expect")
-    if (not isinstance(expect, dict) or set(expect) - set(PLAN_KEYS) or not {"queued", "asked"} <= set(expect)
-            or any(v not in COUNTS for v in expect.values())):
+    counts = {k: v for k, v in expect.items() if k != "reply"} if isinstance(expect, dict) else None
+    if (counts is None or set(counts) - set(PLAN_KEYS) or not {"queued", "asked"} <= set(counts)
+            or any(v not in COUNTS for v in counts.values()) or expect.get("reply", "quiet") != "quiet"):
         raise Stop(f'{path}: "expect" is {expect!r}. For a {role} case it says what a right answer leaves '
                    f'behind: "queued" and "asked", and "raised" if the case needs it, each one of '
-                   f'{", ".join(COUNTS)}.')
+                   f'{", ".join(COUNTS)}. "reply": "quiet" is for a run that finds nothing new, where the '
+                   "right answer is to end without a message.")
     if case.get("brief") or case.get("checks") or any(
             (folder / name).is_dir() for name in ("hidden", "submission", "earlier", "sent-back")):
         raise Stop(f"{path} is a case for {role}, and it has a brief, code checks, held-back tests, a submission "
@@ -414,12 +416,26 @@ def _plan_case(path, case, role):
             there = isinstance(rel, str) and ((folder / rel).is_dir() if is_dir else (folder / rel).is_file())
             if not there:
                 raise Stop(f"{path}: step {n} of the story ({kind}) names {rel!r}, which is not in the case's folder.")
+        if kind != "task" and "processed" in step:
+            raise Stop(f'{path}: step {n} of the story ({kind}) has "processed". Only a task step takes it: it '
+                       f"marks a task an earlier run of {role} has dealt with.")
+        if kind == "task" and not isinstance(step.get("processed", False), bool):
+            raise Stop(f'{path}: step {n} of the story: "processed" is true or false. True is a task an earlier '
+                       f"run of {role} has dealt with and taken off its list.")
         if kind == "task" and step.get("ends", "merged") not in ("merged", "failed"):
             raise Stop(f'{path}: step {n} of the story: "ends" is merged or failed.')
         if kind in ("ask", "answer") and not (isinstance(step[kind], str) and step[kind]):
             raise Stop(f"{path}: step {n} of the story ({kind}) needs the slug of the question set.")
         if kind == "answer" and not isinstance(step.get("answers"), dict):
             raise Stop(f'{path}: step {n} of the story (answer) needs "answers": what the designer chose, by question id.')
+    if expect.get("reply") == "quiet" and story_has_news(story):
+        raise Stop(f'{path}: "expect" says a right answer ends quietly, and the story leaves a task that {role} '
+                   "has not dealt with, or answers the designer sent. A right answer there says what happened. "
+                   'Give each task step "processed": true, and leave the answer steps out.')
+    if expect.get("reply") == "quiet" and counts != dict.fromkeys(PLAN_KEYS, "none"):
+        raise Stop(f'{path}: "expect" says a right answer ends quietly, and also lets it queue, ask or raise '
+                   f'something. A run that did something says what it did. With "reply": "quiet", '
+                   + ", ".join(f'"{k}"' for k in PLAN_KEYS) + ' are each "none".')
     wrong = [i.get("rubric") for i in case.get("judge") or [] if not str(i.get("rubric")).startswith(role + "-")]
     if wrong:
         raise Stop(f"{path} is a case for {role}, and it has a judge item with the rubric {wrong[0]!r}. "
@@ -592,6 +608,13 @@ def earlier_runs(game, case):
     return found()
 
 
+def story_has_news(story):
+    """Does a planning role's run start with something to tell the designer:
+    a task that ended and that no earlier run of the role dealt with, or
+    answers the designer sent? If not, the role's rules end the run quietly."""
+    return any(("task" in step and not step.get("processed")) or "answer" in step for step in story)
+
+
 def play_story(game, case, sandbox):
     """Bring the game to the moment a planning role's case starts at, through
     the real gate, one step of the case's "story" at a time and in its order:
@@ -599,7 +622,9 @@ def play_story(game, case, sandbox):
         {"task": brief, "play": folder}   the brief is queued. A scripted Coder plays the folder and
                                           hands the work in, and a scripted QA passes it, so the task
                                           is merged with its report and its questions. With
-                                          "ends": "failed" the play fails its task itself, and no QA runs
+                                          "ends": "failed" the play fails its task itself, and no QA runs.
+                                          With "processed": true the task is then taken off the role's
+                                          list, as an earlier run of the role that dealt with it left it
         {"ask": slug, "file": questions}  a question set another role filed for the designer
         {"answer": slug, "answers": {}}   the designer answers a set on the inbox page and sends it.
                                           The gate has not recorded it yet: the role's `answers` does
@@ -613,6 +638,13 @@ def play_story(game, case, sandbox):
     def stop(n, why):
         raise Stop(f"Step {n} of the story of {case['id']} did not go as the case says: {why}")
 
+    def dealt_with(n, step, slug):
+        if step.get("processed"):
+            marked = gate(repo, "processed", slug)
+            if slug not in (marked.get("marked") or []):
+                stop(n, f"the gate did not take {slug} off the list of ended tasks: {marked.get('message')}")
+        return " and dealt with by an earlier run" if step.get("processed") else ""
+
     for n, step in enumerate(case["story"], 1):
         if "task" in step:
             slug = Path(step["task"]).stem
@@ -623,7 +655,7 @@ def play_story(game, case, sandbox):
             if step.get("ends", "merged") == "failed":
                 if read_json(tasks / "failed" / slug / "state.json") is None:
                     stop(n, f"the play did not fail {slug}: {said}")
-                left.append(f"{slug} failed")
+                left.append(f"{slug} failed" + dealt_with(n, step, slug))
                 continue
             state = read_json(tasks / ".studio_state.json") or {}
             if state.get("slug") not in (None, slug):
@@ -638,7 +670,7 @@ def play_story(game, case, sandbox):
             said = _stand_in(repo, verdict, "qa")
             if read_json(tasks / "completed" / slug / "state.json") is None:
                 stop(n, f"the scripted QA did not pass {slug}, so it was not merged: {said}")
-            left.append(f"{slug} merged")
+            left.append(f"{slug} merged" + dealt_with(n, step, slug))
         elif "ask" in step:
             asked = gate(repo, "ask", step["ask"], str(folder / step["file"]))
             if not asked.get("ok"):
@@ -670,9 +702,19 @@ def _named(folder, pattern="*.md"):
     return {p.name: read_text(p) for p in sorted(folder.glob(pattern))} if folder.is_dir() else {}
 
 
+def _listed(folder):
+    """The ended tasks of a folder that wait for the Producer, as the gate
+    keeps its list: in each task's own record (studio_task.for_producer)."""
+    def waits(d):  # a record that is not a JSON object is skipped, as the gate skips it
+        state = read_json(d / "state.json")
+        return isinstance(state, dict) and state.get("for_producer") is True
+    return sorted(d.name for d in folder.iterdir() if d.is_dir() and waits(d)) if folder.is_dir() else []
+
+
 def plan_snapshot(repo):
-    """How the queue, the backlog and the designer's inbox stand. Taken before
-    and after a planning role's run: what the role did is the difference."""
+    """How the queue, the backlog, the designer's inbox and the role's list
+    of ended tasks stand. Taken before and after a planning role's run: what
+    the role did is the difference."""
     tasks = Path(repo) / "tasks"
     done, failed, inbox = tasks / "completed", tasks / "failed", tasks / ".inbox"
     folders = sorted(d for d in done.iterdir() if d.is_dir()) if done.is_dir() else []
@@ -682,6 +724,7 @@ def plan_snapshot(repo):
             "sent": sorted(s for s in sets if s not in recorded and (inbox / f"{s}.answers.json").is_file()),
             "merged": sorted(d.name for d in folders if (d / "state.json").is_file()),
             "failed": sorted(d.name for d in failed.iterdir() if d.is_dir()) if failed.is_dir() else [],
+            "listed": sorted(set(_listed(done) + _listed(failed))),
             "head": git(["rev-parse", "HEAD"], repo)}
 
 
@@ -888,7 +931,9 @@ def never_began(case, got, ran):
     if case.get("plan"):
         # As for a review: a planning run that leaves nothing can be a right answer, so the time decides.
         did = got["plan"]
+        # A task taken off the role's list is something the run did, as a brief or a question is.
         return (not any(did[k] for k in ("queued", "backlog", "asked", "retried", "recorded"))
+                and set(did.get("listed") or []) == set(did.get("still_listed") or [])
                 and ran["seconds"] < QUICK_FAILURE_SECONDS)
     if case.get("review"):
         return got["ended"] == "no verdict" and ran["seconds"] < QUICK_FAILURE_SECONDS
@@ -975,6 +1020,9 @@ def collect_plan(game, case):
     for slug in before["failed"]:
         found.append((f"Why the task {slug} failed (tasks/failed/{slug}/error.log)",
                       read_text(tasks / "failed" / slug / "error.log", 4000) or "(no log)"))
+        brief = read_text(tasks / "failed" / slug / f"{slug}.md")
+        if brief:  # gone when the role put the task back with `retry`: then it is shown with what the role left
+            found.append((f"The brief of the failed task {slug} (tasks/failed/{slug}/{slug}.md)", brief))
     for slug, text in before["sets"].items():
         found.append((f"The question set {slug}, filed before this run", text))
         # The gate's record once the answers are recorded, before this run or in it. Else as the page sent them.
@@ -995,7 +1043,11 @@ def collect_plan(game, case):
            "plan": {"queued": queued, "backlog": cards, "asked": asked, "retried": retried, "recorded": recorded,
                     # A set the designer sent counts as recorded only when the gate's record of it is new.
                     # An inbox file that is gone with no record is an answer lost, not one recorded.
-                    "left_unrecorded": sorted(s for s in before["sent"] if s not in recorded), "found": found}}
+                    "left_unrecorded": sorted(s for s in before["sent"] if s not in recorded), "found": found,
+                    # The ended tasks the run found on its list, and the ones it left there. `processed`
+                    # takes a task off, and so does `retry`, which moves it back to the queue.
+                    "listed": list(before["listed"]),
+                    "still_listed": sorted(s for s in before["listed"] if s in after["listed"])}}
     out["notes"] = "\n\n".join(list(queued.values()) + list(cards.values()) + list(asked.values())
                                + list(retried.values()))
     # The rules a planning role may not break. It writes briefs, cards and questions, through the gate.

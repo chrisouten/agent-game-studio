@@ -1,0 +1,30 @@
+{
+  "title": "What happens at four all?",
+  "summary": "The tie-break task failed: its brief points at a rule that is not on record. Nothing is queued for it until you choose.",
+  "from": "Producer",
+  "links": [
+    "design/scoring/DECISIONS.md"
+  ],
+  "questions": [
+    {
+      "id": "tie-break",
+      "question": "When a match reaches four points each, how is it decided?",
+      "context": "A match is first to 5. The brief for task 140 said you had chosen a tie-break rule, and design/scoring/DECISIONS.md records none, so the Coder built nothing. Today the next point wins the match.",
+      "options": [
+        {
+          "label": "Next point wins",
+          "detail": "As it is today. No tie-break is built."
+        },
+        {
+          "label": "Win by two",
+          "detail": "From four all, play goes on until one side leads by two points."
+        },
+        {
+          "label": "Play on to 7",
+          "detail": "From four all the match is first to 7."
+        }
+      ],
+      "recommended": null
+    }
+  ]
+}

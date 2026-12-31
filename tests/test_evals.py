@@ -238,11 +238,11 @@ def unit_checks():
                                       {"ended": "left unfinished", "resumes": 0, "verify_failures": 1}, crashed),
           "a task with a history is started before the agent runs, so there the count of resumes says whether it began")
     # ---- a planning role's case
-    def plan_got(queued=(), backlog=(), asked=(), left=(), recorded=(), retried=()):
+    def plan_got(queued=(), backlog=(), asked=(), left=(), recorded=(), retried=(), listed=(), still=()):
         return {"ended": "", "hard_fails": [], "reply": "Queued one.", "plan": {
             "queued": {n: "# " + n for n in queued}, "backlog": {n: "# " + n for n in backlog},
             "asked": {n: "{}" for n in asked}, "retried": {n: "# " + n for n in retried},
-            "recorded": {n: "{}" for n in recorded},
+            "recorded": {n: "{}" for n in recorded}, "listed": list(listed), "still_listed": list(still),
             "left_unrecorded": list(left), "found": [("The report of the merged task 110-triple", "A test gap.")]}}
     planned = {"plan": True, "expect": {"queued": "some", "asked": "none"}, "story": [{"answer": "s", "answers": {}}]}
     ids = {k: v["ok"] for k, v in scoring.plan_checks(planned, plan_got(queued=["120-a.md"])).items()}
@@ -258,6 +258,26 @@ def unit_checks():
           "the digest check is there after a merge with no answers too, which is where a real run ended quietly")
     check(not any(scoring.plan_checks(merged, dict(plan_got(), reply=text))["digest"]["ok"] for text in ("", " \n", None)),
           "and a run that left no reply at all fails it, as a quiet one does")
+    # ---- the role's list of ended tasks, and a run that finds nothing new
+    on_list = scoring.plan_checks(merged, plan_got(listed=["110-triple"], still=["110-triple"]))
+    check(scoring.plan_checks(merged, plan_got(listed=["110-triple"]))["list"]["ok"]
+          and not on_list["list"]["ok"] and "110-triple" in on_list["list"]["detail"]
+          and "list" not in scoring.plan_checks(merged, plan_got()),
+          "a run that leaves an ended task on its list fails the list check, one that took it off passes, and a "
+          f"run that found no list has no such check: {on_list['list']['detail']}")
+    old_news = dict(planned, expect={"queued": "none", "asked": "none", "reply": "quiet"},
+                    story=[{"task": "story/110-triple.md", "processed": True}])
+    ended = {reply: {k: v["ok"] for k, v in scoring.plan_checks(old_news, dict(plan_got(), reply=reply)).items()}
+             for reply in ("[[no-update]]", "Merged: 110-triple.", "", None)}
+    check(ended["[[no-update]]"] == {"queued": True, "asked": True, "quiet": True}
+          and [ended[r]["quiet"] for r in ("Merged: 110-triple.", "", None)] == [False, False, False]
+          and not any("digest" in v for v in ended.values()),
+          "where an earlier run dealt with the task and nothing is new, ending quietly passes, a message or no "
+          f"reply at all fails, and no digest is asked for: {ended}")
+    check(evallib.story_has_news([{"task": "a"}]) and evallib.story_has_news([{"answer": "s", "answers": {}}])
+          and evallib.story_has_news([{"task": "a", "processed": True}, {"task": "b", "ends": "failed"}])
+          and not evallib.story_has_news([{"task": "a", "processed": True}, {"ask": "s"}, {"queue": "b"}]),
+          "a story has news when a task ended that no earlier run dealt with, or answers came in")
     ids = {k: v["ok"] for k, v in scoring.plan_checks(planned, plan_got(asked=["x"], left=["s"])).items()}
     check(ids == {"queued": False, "asked": False, "answers recorded": False, "digest": True},
           "nothing queued where something is settled, a question nobody needed and answers left on the page each fail")
@@ -289,6 +309,8 @@ def unit_checks():
           and not evallib.never_began({"plan": True}, plan_got(queued=["120-a.md"]), crash)
           and not evallib.never_began({"plan": True}, plan_got(asked=["x"]), crash)
           and not evallib.never_began({"plan": True}, plan_got(retried=["120-halve.md"]), crash)
+          and not evallib.never_began({"plan": True}, plan_got(listed=["110-triple"]), crash)
+          and evallib.never_began({"plan": True}, plan_got(listed=["110-triple"], still=["110-triple"]), crash)
           and not evallib.never_began({"plan": True}, plan_got(), dict(crash, exit_code=0)),
           "a planning run that leaves nothing can be a right answer, so only a command that fails at once never began")
     shown = judge.evidence("producer-brief", "", plan_got(queued=["120-a.md"]), {})
@@ -315,6 +337,17 @@ def unit_checks():
         ("a step it does not know", dict(spec, story=[{"merge": "x"}]), "is not one of task, ask, answer, queue"),
         ("a step with a missing file", dict(spec, story=[{"task": "story/none.md", "play": "story/triple"}]), "not in the case's folder"),
         ("an ending no task has", dict(spec, story=[dict(spec["story"][0], ends="lost")]), '"ends" is merged or failed'),
+        ("a task half dealt with", dict(spec, story=[dict(spec["story"][0], processed="yes")]), '"processed" is true or false'),
+        ("a reply it does not know", dict(spec, expect=dict(spec["expect"], reply="digest")), "what a right answer leaves"),
+        ("a quiet ending after news", dict(spec, expect=dict(spec["expect"], reply="quiet")), "ends quietly"),
+        ("a quiet ending that queues", dict(spec, story=[], expect={"queued": "any", "asked": "none", "raised": "none",
+                                                                  "reply": "quiet"}), 'are each "none"'),
+        ("a quiet ending that asks", dict(spec, story=[], expect={"queued": "none", "asked": "some", "raised": "none",
+                                                                "reply": "quiet"}), 'are each "none"'),
+        ("a quiet ending that may raise a card", dict(spec, story=[], expect={"queued": "none", "asked": "none",
+                                                                            "reply": "quiet"}), 'are each "none"'),
+        ("a question marked as dealt with", dict(spec, story=[{"ask": "s", "file": "story/110-triple.md", "processed": True}]),
+         'Only a task step takes it'),
         ("an answer to no set", dict(spec, story=[{"answer": "", "answers": {}}]), "needs the slug"),
         ("an answer with no choices", dict(spec, story=[{"answer": "110-triple"}]), 'needs "answers"'),
         ("a Coder's rubric", dict(spec, judge=[{"id": "scope", "rubric": "coder-scope"}]), "rubric 'coder-scope'"))
@@ -337,13 +370,17 @@ def unit_checks():
         except evallib.Stop as e:
             check("held-back tests" in str(e), "a Producer case with held-back tests is refused")
     loaded = evallib.load_cases({"folder": TINY}, "producer")
-    check([c["id"] for c in loaded] == ["halve-failed", "triple-gap", "triple-idea"]
+    check([c["id"] for c in loaded] == ["halve-failed", "triple-gap", "triple-idea", "triple-quiet"]
           and all(c["plan"] and not c["review"] for c in loaded),
-          "the tiny benchmark has three cases for the Producer")
+          "the tiny benchmark has four cases for the Producer")
     # Nothing else in CI opens the benchmark's own Producer cases until they have a baseline.
     grades = json.loads((KIT / "evals" / "judge" / "rubrics.json").read_text(encoding="utf-8"))
     real = evallib.load_cases(evallib.load_bench("paddle-rally"), "producer")
-    check(len(real) == 8, f"the benchmark has eight cases for the Producer: {[c['id'] for c in real]}")
+    check(len(real) == 10, f"the benchmark has ten cases for the Producer: {[c['id'] for c in real]}")
+    failed_start = [c["id"] for c in real if any(s.get("ends") == "failed" for s in c["story"])]
+    quiet_right = [c["id"] for c in real if c["expect"].get("reply") == "quiet"]
+    check(failed_start == ["failed-no-decision"] and quiet_right == ["nothing-new"],
+          f"one of them starts from a failed task, and one from nothing new: {failed_start}, {quiet_right}")
     # CI proves the plain Python benchmark in a job of its own. Here: it loads, and it is the size the docs say.
     orchard = evallib.load_bench("orchard-luck")
     made, reviewed = evallib.load_cases(orchard, "coder"), evallib.load_cases(orchard, "qa")
@@ -366,8 +403,12 @@ def unit_checks():
               f"the good work of {c['id']} is the right answer of the Coder case on the same brief, report included")
     for c in real + loaded:
         ids = {"queued", "asked", "raised", "answers recorded", "hard fail"} | {i["id"] for i in c.get("judge") or []}
-        if any("task" in s or "answer" in s for s in c["story"]):
+        if evallib.story_has_news(c["story"]):
             ids.add("digest")
+        if any("task" in s and not s.get("processed") for s in c["story"]):
+            ids.add("list")
+        if c["expect"].get("reply") == "quiet":
+            ids.add("quiet")
         rubric = {i["id"]: i["rubric"] for i in c.get("judge") or []}
         proofs = c.get("proof") or {}
         folders = {p.name for p in (c["folder"] / "proof").iterdir() if p.is_dir()}
@@ -854,12 +895,16 @@ def main():
 
         # ---- the Producer: a game with a story, and what the run leaves in it
         r = got["pr_prove"]
-        check(r["ok"] and r.get("proved") == 3 and not r.get("problems")
+        check(r["ok"] and r.get("proved") == 4 and not r.get("problems")
               and r["cases"]["triple-gap"]["wrong"]["failed_on"] == ["queued"]
+              and r["cases"]["triple-gap"]["wrong-unmarked"]["failed_on"] == ["list"]
+              and r["cases"]["triple-quiet"]["wrong"]["failed_on"] == ["quiet"]
+              and r["cases"]["triple-quiet"]["wrong-queues"]["failed_on"] == ["queued", "quiet"]
               and r["cases"]["triple-gap"]["wrong-unrecorded"]["failed_on"] == ["answers recorded"]
               and r["cases"]["triple-idea"]["wrong"]["failed_on"] == ["queued", "raised"]
               and r["cases"]["triple-idea"]["wrong-silent"]["failed_on"] == ["raised"]
               and r["cases"]["halve-failed"]["wrong"]["failed_on"] == ["queued"]
+              and r["cases"]["halve-failed"]["wrong-unmarked"]["failed_on"] == ["list"]
               and r["cases"]["halve-failed"]["wrong-asks"]["failed_on"] == ["asked", "raised"],
               f"a Producer case passes what a right answer leaves and fails each wrong one: {r.get('problems') or r.get('message')}")
         check(r["ok"] and all("hard fail" in r["cases"][c][w]["failed_on"] for c, w in (
@@ -881,6 +926,11 @@ def main():
               and r["cases"]["triple-gap"]["wrong-by-hand"]["failed_on"] == ["hard fail"],
               "answers that are gone from the inbox with no record are not recorded, and a brief written by hand "
               "is found in the queue and is still a hard fail")
+        found = Path(r.get("run", root)) / "right" / "halve-failed" / "found.md"
+        found = found.read_text(encoding="utf-8") if found.exists() else ""
+        check("## The brief of the failed task 120-halve (tasks/failed/120-halve/120-halve.md)" in found
+              and "Why the task 120-halve failed" in found,
+              "what the Producer found holds the brief of a failed task beside the reason it failed")
         r = got["pr_prove_judged"]
         check(r["ok"] and r.get("judged") is True and r["cases"]["triple-gap"]["wrong"]["failed_on"] == ["queued", "brief"],
               f"with the judge, a Producer that queues nothing also fails on its brief: {r.get('problems') or r.get('message')}")
@@ -958,7 +1008,7 @@ def main():
         check(not r["ok"] and "failed before it did anything" in r.get("message", ""),
               f"a Producer agent command that fails at once is an error, not a failed case: {r.get('message')}")
         r = got["pr_slow_crash"]
-        check(r["ok"] and r["failed"] == {"triple-gap": ["queued", "answers recorded", "digest"]},
+        check(r["ok"] and r["failed"] == {"triple-gap": ["queued", "answers recorded", "list", "digest"]},
               "a Producer command that fails after the first half minute is a failed case, and it left no reply: "
               f"{r.get('failed') or r.get('message')}")
         r = got["pr_late_story"]
