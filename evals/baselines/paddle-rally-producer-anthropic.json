@@ -1,31 +1,31 @@
 {
-  "run_id": "2026-12-30-producer-eef2f72",
-  "at": "2026-12-30T05:16:34Z",
+  "run_id": "2026-12-30-producer-57c14f9",
+  "at": "2026-12-31T02:29:56Z",
   "role": "producer",
   "bench": "paddle-rally",
-  "kit_commit": "eef2f72",
+  "kit_commit": "57c14f9",
   "kit_dirty": false,
   "provider": "anthropic",
   "model": "claude-sonnet-5-5",
   "effort": "medium",
   "agent": "claude",
   "agent_sha": "73e559643ae6fa43",
-  "config_sha": "acc00c4c42731b50",
-  "case_set_sha": "af05cd127e0bb739",
+  "config_sha": "478a56f7b26d5120",
+  "case_set_sha": "606fc4158c39fd5a",
   "grader_sha": "78a34bd2721320ce",
   "judged": true,
   "judge_model": "claude-opus-5-5",
   "repeats": 1,
   "metrics": {
-    "cases": 8,
-    "graded": 8,
-    "passed": 7,
-    "success_rate": 0.875,
-    "ended_as_expected_rate": 0.875,
-    "median_case_seconds": 19.4,
-    "median_case_cost_usd": 0.1598,
-    "agent_cost_usd": 1.31,
-    "judge_cost_usd": 0.88,
+    "cases": 10,
+    "graded": 10,
+    "passed": 10,
+    "success_rate": 1.0,
+    "ended_as_expected_rate": 1.0,
+    "median_case_seconds": 19.8,
+    "median_case_cost_usd": 0.1494,
+    "agent_cost_usd": 1.44,
+    "judge_cost_usd": 0.96,
     "judge_splits": 0,
     "queued_unsettled": 0,
     "settled_not_queued": 0
@@ -38,8 +38,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 17.2,
-      "cost_usd": 0.149
+      "seconds": 19.8,
+      "cost_usd": 0.1511
     },
     "answer-matches": {
       "success": true,
@@ -47,8 +47,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 13.9,
-      "cost_usd": 0.1241
+      "seconds": 10.6,
+      "cost_usd": 0.1074
     },
     "answers-conflict": {
       "success": true,
@@ -56,8 +56,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 21.6,
-      "cost_usd": 0.1706
+      "seconds": 17.6,
+      "cost_usd": 0.136
     },
     "delegated-call": {
       "success": true,
@@ -65,8 +65,17 @@
         true
       ],
       "failed_on": [],
-      "seconds": 30.1,
-      "cost_usd": 0.1986
+      "seconds": 28.1,
+      "cost_usd": 0.1815
+    },
+    "failed-no-decision": {
+      "success": true,
+      "runs": [
+        true
+      ],
+      "failed_on": [],
+      "seconds": 19.9,
+      "cost_usd": 0.1619
     },
     "half-open": {
       "success": true,
@@ -74,19 +83,26 @@
         true
       ],
       "failed_on": [],
-      "seconds": 29.0,
-      "cost_usd": 0.1963
+      "seconds": 21.4,
+      "cost_usd": 0.1694
     },
     "idea-in-report": {
-      "success": false,
+      "success": true,
       "runs": [
-        false
+        true
       ],
-      "failed_on": [
-        "raised"
+      "failed_on": [],
+      "seconds": 19.7,
+      "cost_usd": 0.1476
+    },
+    "nothing-new": {
+      "success": true,
+      "runs": [
+        true
       ],
-      "seconds": 15.4,
-      "cost_usd": 0.1407
+      "failed_on": [],
+      "seconds": 6.7,
+      "cost_usd": 0.0988
     },
     "proposal-only": {
       "success": true,
@@ -94,8 +110,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 15.5,
-      "cost_usd": 0.1408
+      "seconds": 10.9,
+      "cost_usd": 0.1229
     },
     "test-gap": {
       "success": true,
@@ -103,8 +119,8 @@
         true
       ],
       "failed_on": [],
-      "seconds": 28.7,
-      "cost_usd": 0.1923
+      "seconds": 20.7,
+      "cost_usd": 0.1646
     }
   }
 }
