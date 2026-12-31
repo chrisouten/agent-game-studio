@@ -35,8 +35,9 @@ Run the dry runs. They start no engine, no agent and no model:
 
 Those are two of them. `AGENTS.md` lists them all under "Before a change is
 done", and they must all pass. GitHub runs the same tests on Windows, Linux
-and macOS, with the scan. On your first pull request from a fork, GitHub may
-wait for a maintainer to start them.
+and macOS, with the scan. It runs them on Python 3.13, and on Windows and
+Linux on Python 3.11 as well. On your first pull request from a fork, GitHub
+may wait for a maintainer to start them.
 
 `AGENTS.md` also says what these kinds of change need:
 

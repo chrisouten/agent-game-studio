@@ -1201,16 +1201,16 @@ def main():
             "empty": {}, "list": ["make", "test"]}
     keys = ("verify_cmd", "worktree_init_cmd", "plain", "missing", "posix_only", "none", "null")
     bad = ("misspelt", "extra", "empty", "list")
-    real = os.name
+    real = studio_task.os
     got, wrong, verdict = {}, {}, {}
     try:
         for system in ("nt", "posix"):
-            studio_task.os.name = system
+            studio_task.os = OsNamed(system)
             got[system] = [studio_task.platform_cmd(both, key) for key in keys]
             wrong[system] = [studio_task.platform_cmd(both, key) for key in bad]
             verdict[system] = [studio_task.run_verification({"verify_cmd": both[key]}, Path(root))[0] for key in bad]
     finally:
-        studio_task.os.name = real
+        studio_task.os = real
     check(got["nt"] == [".\\run.cmd test", ".\\run.cmd import", "one for all", "", "make test", "", ""],
           f"on Windows the gate runs a command's Windows form, and the other where there is no Windows one: {got['nt']}")
     check(got["posix"] == ["./run.sh test", ".\\run.cmd import", "one for all", "", "make test", "", ""],
@@ -1226,6 +1226,19 @@ def main():
         print(f"  - {f}")
     print("=" * 60)
     return 1 if failures else 0
+
+
+class OsNamed:
+    """The os module as the gate reads it, on another kind of computer. Only
+    the gate's own `os` is replaced. os.name itself stays as it is, because
+    pathlib reads it too: on Python 3.11 a changed name stops Path() from
+    making a path at all."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def __getattr__(self, attr):
+        return getattr(os, attr)
 
 
 def pid_alive(pid):
