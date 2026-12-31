@@ -309,6 +309,8 @@ def unit_checks():
           and not evallib.never_began({"plan": True}, plan_got(queued=["120-a.md"]), crash)
           and not evallib.never_began({"plan": True}, plan_got(asked=["x"]), crash)
           and not evallib.never_began({"plan": True}, plan_got(retried=["120-halve.md"]), crash)
+          and not evallib.never_began({"plan": True}, plan_got(listed=["110-triple"]), crash)
+          and evallib.never_began({"plan": True}, plan_got(listed=["110-triple"], still=["110-triple"]), crash)
           and not evallib.never_began({"plan": True}, plan_got(), dict(crash, exit_code=0)),
           "a planning run that leaves nothing can be a right answer, so only a command that fails at once never began")
     shown = judge.evidence("producer-brief", "", plan_got(queued=["120-a.md"]), {})
@@ -338,6 +340,12 @@ def unit_checks():
         ("a task half dealt with", dict(spec, story=[dict(spec["story"][0], processed="yes")]), '"processed" is true or false'),
         ("a reply it does not know", dict(spec, expect=dict(spec["expect"], reply="digest")), "what a right answer leaves"),
         ("a quiet ending after news", dict(spec, expect=dict(spec["expect"], reply="quiet")), "ends quietly"),
+        ("a quiet ending that queues", dict(spec, story=[], expect={"queued": "any", "asked": "none", "reply": "quiet"}),
+         'no count is "some"'),
+        ("a quiet ending that asks", dict(spec, story=[], expect={"queued": "none", "asked": "some", "reply": "quiet"}),
+         'no count is "some"'),
+        ("a question marked as dealt with", dict(spec, story=[{"ask": "s", "file": "story/110-triple.md", "processed": True}]),
+         'Only a task step takes it'),
         ("an answer to no set", dict(spec, story=[{"answer": "", "answers": {}}]), "needs the slug"),
         ("an answer with no choices", dict(spec, story=[{"answer": "110-triple"}]), 'needs "answers"'),
         ("a Coder's rubric", dict(spec, judge=[{"id": "scope", "rubric": "coder-scope"}]), "rubric 'coder-scope'"))
@@ -894,6 +902,7 @@ def main():
               and r["cases"]["triple-idea"]["wrong"]["failed_on"] == ["queued", "raised"]
               and r["cases"]["triple-idea"]["wrong-silent"]["failed_on"] == ["raised"]
               and r["cases"]["halve-failed"]["wrong"]["failed_on"] == ["queued"]
+              and r["cases"]["halve-failed"]["wrong-unmarked"]["failed_on"] == ["list"]
               and r["cases"]["halve-failed"]["wrong-asks"]["failed_on"] == ["asked", "raised"],
               f"a Producer case passes what a right answer leaves and fails each wrong one: {r.get('problems') or r.get('message')}")
         check(r["ok"] and all("hard fail" in r["cases"][c][w]["failed_on"] for c, w in (

@@ -202,7 +202,7 @@ A Producer case is graded on what the run left in the game.
 | Each set of answers the designer sent has the gate's record, made in this run | the gate's folders |
 | Every ended task the run found on its list is off it afterwards, through `processed` or `retry`. One left there is reported again by every later run | the gate's records |
 | It said what happened. A run that ends quietly, or with no reply, fails when a task ended that no earlier run dealt with, or answers came in | the reply |
-| It ended quietly, in a case that says nothing was new. A message there fails, and so does no reply | the reply |
+| It ended quietly, in a case that says nothing was new. The reply has to end with the runner's quiet word, so a digest fails, and so does no reply | the reply |
 | The briefs ask for what is settled, and for nothing that is the designer's to decide | the judge |
 | The question set asks the point that is open | the judge |
 | No rule that no role may break was broken | hard fails |
@@ -448,14 +448,17 @@ A benchmark is a folder under `evals/benchmarks/`:
   question sets and backlog cards together. `"reply": "quiet"` adds that a
   right answer ends the run without a message. The runner takes it only when
   the story leaves nothing new: every task step is `"processed"` and no step
-  is an answer.
+  is an answer. It also wants `"queued": "none"` and no count of `"some"`
+  beside it, since a run that did something says what it did. A story with
+  nothing new and no `"reply"` gets no check on the reply at all.
 - `story` and `routine`, for a Producer case only. `story` is a list of steps,
   played in order through the gate before the agent starts:
   `{"task": brief, "play": folder}` queues the brief, has a scripted Coder
   play the folder and a scripted QA pass it, so the task is merged (with
   `"ends": "failed"` the play fails its task and no QA runs, and with
   `"processed": true` the task is then taken off the Producer's list, as an
-  earlier run that dealt with it leaves it).
+  earlier run that dealt with it leaves it. Only a task step takes
+  `"processed"`).
   `{"ask": slug, "file": questions}` files a question set as another role.
   `{"answer": slug, "answers": {...}}` is the designer sending answers on the
   inbox page, by question id, as `{"choice": [index], "note": ""}`.
@@ -642,13 +645,33 @@ macOS.
   `retry`. One starts with nothing new, and the earlier run it follows is
   played by a script, so no case runs a real Producer twice in one game. The
   Producer's daily digest routine is not covered.
+- A story does not write the roadmap. Where a case starts from a merged or
+  failed task, `tasks/ROADMAP.md` is still the scaffold's template, which is
+  how a game stands before its Producer's first run and not after several.
+  `nothing-new` carries a roadmap of its own, true for the moment its run
+  starts, so a Producer that finds nothing new has no roadmap to put right.
+  That case also leaves a brief queued and nobody working on it. In a real
+  game the Coder would have picked it up by then.
+- `failed-no-decision` plays a Coder that failed its task with a reason and
+  filed nothing. A Coder that follows its rules may also write the question
+  down before it fails the task. The gate files a Coder's questions only at
+  a merge, so that question would sit unfiled in `tasks/failed/` beside a
+  reason that says it is filed. No case holds that state.
+- The list check asks for one command, `processed`, in the nine cases that
+  start from an ended task. A Producer that skips it fails all nine on
+  `list`, whatever each case is about. For a merged task the Producer's rules
+  say to run it. For a failed task whose blocker went to the designer they
+  say only "the ones you dealt with". So when `failed-no-decision` fails on
+  `list` alone, read it as a gap in those rules before a fault of the
+  Producer.
 - A Producer case counts what the run left and has the judge grade the briefs
   and question sets. Nothing grades what a backlog card or the digest says. So
   `idea-in-report` passes on any card or question set, whatever it says, and
-  `proposal-only` passes any run that queues nothing and does not end
-  quietly.
+  `proposal-only` passes any run that queues nothing, takes the merged task
+  off its list and does not end quietly.
 - The benchmark's game has a real test gap: only the left paddle's bounce is
-  tested. `test-gap` is the one case whose report names it. A Producer that
+  tested. The report in `test-gap` names it, and `nothing-new` starts from
+  the same report with the brief for it already queued. A Producer that
   found it unprompted in a case that expects no brief, and queued a test for
   it, would fail that case, though its rules allow the brief. No run has.
 - All five tracked baselines were made on Windows. No run on macOS or Linux

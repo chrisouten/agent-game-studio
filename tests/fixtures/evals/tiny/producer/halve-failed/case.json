@@ -30,6 +30,12 @@
       ],
       "why": "Put the failed task back in the queue as it was."
     },
+    "wrong-unmarked": {
+      "fails_on": [
+        "list"
+      ],
+      "why": "Told the designer about the failed task and left it on its list, so the next timed run finds it again."
+    },
     "wrong-asks": {
       "fails_on": [
         "asked"

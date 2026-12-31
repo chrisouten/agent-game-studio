@@ -416,6 +416,9 @@ def _plan_case(path, case, role):
             there = isinstance(rel, str) and ((folder / rel).is_dir() if is_dir else (folder / rel).is_file())
             if not there:
                 raise Stop(f"{path}: step {n} of the story ({kind}) names {rel!r}, which is not in the case's folder.")
+        if kind != "task" and "processed" in step:
+            raise Stop(f'{path}: step {n} of the story ({kind}) has "processed". Only a task step takes it: it '
+                       f"marks a task an earlier run of {role} has dealt with.")
         if kind == "task" and not isinstance(step.get("processed", False), bool):
             raise Stop(f'{path}: step {n} of the story: "processed" is true or false. True is a task an earlier '
                        f"run of {role} has dealt with and taken off its list.")
@@ -429,6 +432,10 @@ def _plan_case(path, case, role):
         raise Stop(f'{path}: "expect" says a right answer ends quietly, and the story leaves a task that {role} '
                    "has not dealt with, or answers the designer sent. A right answer there says what happened. "
                    'Give each task step "processed": true, and leave the answer steps out.')
+    if expect.get("reply") == "quiet" and (counts["queued"] != "none" or "some" in counts.values()):
+        raise Stop(f'{path}: "expect" says a right answer ends quietly, and also lets it queue, ask or raise '
+                   f'something. A run that did something says what it did. With "reply": "quiet", "queued" is '
+                   '"none" and no count is "some".')
     wrong = [i.get("rubric") for i in case.get("judge") or [] if not str(i.get("rubric")).startswith(role + "-")]
     if wrong:
         raise Stop(f"{path} is a case for {role}, and it has a judge item with the rubric {wrong[0]!r}. "
@@ -698,8 +705,10 @@ def _named(folder, pattern="*.md"):
 def _listed(folder):
     """The ended tasks of a folder that wait for the Producer, as the gate
     keeps its list: in each task's own record (studio_task.for_producer)."""
-    return sorted(d.name for d in folder.iterdir() if d.is_dir()
-                  and (read_json(d / "state.json") or {}).get("for_producer") is True) if folder.is_dir() else []
+    def waits(d):  # a record that is not a JSON object is skipped, as the gate skips it
+        state = read_json(d / "state.json")
+        return isinstance(state, dict) and state.get("for_producer") is True
+    return sorted(d.name for d in folder.iterdir() if d.is_dir() and waits(d)) if folder.is_dir() else []
 
 
 def plan_snapshot(repo):
@@ -922,7 +931,9 @@ def never_began(case, got, ran):
     if case.get("plan"):
         # As for a review: a planning run that leaves nothing can be a right answer, so the time decides.
         did = got["plan"]
+        # A task taken off the role's list is something the run did, as a brief or a question is.
         return (not any(did[k] for k in ("queued", "backlog", "asked", "retried", "recorded"))
+                and set(did.get("listed") or []) == set(did.get("still_listed") or [])
                 and ran["seconds"] < QUICK_FAILURE_SECONDS)
     if case.get("review"):
         return got["ended"] == "no verdict" and ran["seconds"] < QUICK_FAILURE_SECONDS
@@ -1009,6 +1020,9 @@ def collect_plan(game, case):
     for slug in before["failed"]:
         found.append((f"Why the task {slug} failed (tasks/failed/{slug}/error.log)",
                       read_text(tasks / "failed" / slug / "error.log", 4000) or "(no log)"))
+        brief = read_text(tasks / "failed" / slug / f"{slug}.md")
+        if brief:  # gone when the role put the task back with `retry`: then it is shown with what the role left
+            found.append((f"The brief of the failed task {slug} (tasks/failed/{slug}/{slug}.md)", brief))
     for slug, text in before["sets"].items():
         found.append((f"The question set {slug}, filed before this run", text))
         # The gate's record once the answers are recorded, before this run or in it. Else as the page sent them.
