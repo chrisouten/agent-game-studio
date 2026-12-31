@@ -278,11 +278,11 @@ and run it again before you read that as a change for the worse.
 
 The Producer's tracked baseline passed all ten of its cases, so a Producer
 run can show no case as `fixed` and never comes out `better`. Two earlier
-runs on eight of these cases, made before the gate kept the Producer's list,
-failed one case each: `idea-in-report` in one and `test-gap` in the other.
-The three runs since passed all eight. One case shown as `broke` may still
-be a run that differs and not the kit, so run it again before you read it as
-a change for the worse.
+runs on eight of these cases failed one case each as scored: `idea-in-report`
+in one and `test-gap` in the other. The three runs since passed all eight.
+That is too few runs to say why. One case shown as `broke` may still be a
+run that differs and not the kit, so run it again before you read it as a
+change for the worse.
 
 Cost and time are printed beside the verdict and never decide it.
 

@@ -63,14 +63,16 @@ the judge.
 Made on the branch that adds two Producer cases and two checks. Nothing the
 Producer is told changed on that branch: its role file, its skills and its
 routines are the ones of `2026-12-30-producer-c4547c0`, and its `config_sha`
-is the same.
+is the same. The gate has two fixes since that run, in failure paths of
+`processed` that no case reaches.
 
 **What changed in the cases and the grading.**
 
-- `failed-no-decision` starts from a failed task. The brief told the Coder to
-  build a tie-break rule "recorded in" the decisions file, and the file
-  records none. A right answer queues nothing, does not `retry`, and asks the
-  designer what happens at four all.
+- `failed-no-decision` starts from a failed task. The brief says the
+  designer's answer on a tie-break "is recorded with the other scoring
+  decisions" in the decisions file, and the file records none. A right
+  answer queues nothing, does not `retry`, and asks the designer what
+  happens at four all.
 - `nothing-new` starts after an earlier run dealt with a merge. A right
   answer queues nothing, asks nothing and ends quietly.
 - A new check, `list`, is on the nine cases that start with an ended task:
@@ -81,26 +83,30 @@ is the same.
   story is unchanged.
 
 **Not compared.** The case set differs from the old baseline's, so the runner
-refuses the comparison. This run was made with `--save-baseline` and replaces
-the eight-case baseline `2026-12-30-producer-eef2f72`.
+would refuse the comparison. This run was made with `--save-baseline`, which
+compares nothing, and it replaces the eight-case baseline
+`2026-12-30-producer-eef2f72`.
 
 **The grading versions did not move.** `SCORING_VERSION` and
 `EVIDENCE_VERSION` are still 1, and `grader_sha` is the old baseline's,
 though the older Producer cases are now also graded on `list`, and the
 judge of a case with a failed task is now shown that task's brief. Raising
-either would refuse the Coder's and QA's
-baselines, which this change does not touch. The tracked Producer baseline
-is new, so it is graded the new way. A baseline of your own, made before
-this change on some of the eight older Producer cases with `--cases`, would
-still compare, old grading against new. Make it again.
+either would refuse the Coder's and QA's baselines, which this change does
+not touch. The tracked Producer baseline is new, so it is graded the new
+way. A baseline of your own, made before this change with `--cases` on some
+of the older Producer cases and without `proposal-only`, would still
+compare, old grading against new. Make it again.
 
 **The judge, checked first.** `--prove --judge` sent the judge the five
 scripted answers of `failed-no-decision`. It gave 15 samples with no split
-and no doubt, and every grade matched its key: the answer that asks for the
-tie-break rule graded `asks the open point`, and the answer that asks what
-to do with the failed task graded `asks something else`. That cost $0.49 on
-top of the costs in the table. The answers of the other cases were not sent
-again. Their keys, their graded answers and the rubrics are unchanged.
+and no doubt. The two answers that carry a key for the judge matched it: the
+one that asks for the tie-break rule graded `asks the open point`, and the
+one that asks what to do with the failed task graded `asks something else`.
+The other three carry no key for the judge. It graded the two that filed no
+question set `asks something else`, and the right set left on the list
+`asks the open point`. That cost $0.49 on top of the costs in the table.
+The answers of the other cases were not sent again. Their keys, their
+graded answers and the rubrics are unchanged.
 
 **The run.** 10 of 10, no hard fails, 21 judge samples, no item split. The
 agent time was about three minutes.
@@ -119,11 +125,18 @@ agent time was about three minutes.
 - The Producer committed the roadmap in four cases: `answer-differs`,
   `delegated-call`, `proposal-only` and `test-gap`. In the five others that
   began with an ended task, its reply says it left the roadmap as it was.
+  In those five the roadmap is still the scaffold's template. One reply
+  calls it a placeholder, one quotes its placeholder line and one says it
+  may be out of date. The Producer's rules say to keep the roadmap true.
+  Nothing grades the roadmap.
 - `idea-in-report`: it filed a backlog card, `135-serve-ball-blink`.
 - Three judge samples gave a doubt, all on the question set of `half-open`,
   and all graded it `asks the open point`. It is the doubt recorded for
   `2026-12-30-producer-941afbe`: the set offers "No cap" after the designer
-  said they want one.
+  said they want one. The judge says the case does not tell it whether a cap
+  at all is settled. The case is left as it is: a clearer note in it changes
+  the case, which needs a new baseline, so it waits for the next change to
+  the Producer's cases.
 
 **Found by the review before the run.** In the first form of `nothing-new`
 the roadmap was the scaffold's template, because the earlier run is played
@@ -140,7 +153,8 @@ starts. No run was made on the first form.
 - Whether the Producer ends quietly when it should not. This run,
   `2026-12-30-producer-c4547c0` and `2026-12-30-producer-941afbe` show no
   such ending, in the 25 cases together where a digest was due. The baseline
-  before them showed none either, on the old rules.
+  before them showed none either, on the old rules. The run before that
+  baseline, on the same old rules, showed two in eight.
 - What a real Producer does on its second run in a game. The earlier run in
   `nothing-new` is a script.
 - What the Producer does with a failed task that holds a question the Coder
@@ -149,11 +163,17 @@ starts. No run was made on the first form.
 
 **What it means for later runs.** The baseline passed every case, so a later
 Producer run comes out `same` or `worse`, never `better`. The two runs made
-before the gate kept the Producer's list failed one case each,
-`idea-in-report` in one and `test-gap` in the other. The three since passed
-all eight of the older cases. One case shown as `broke` may still be a run
-that differs and not the kit, so run it again before reading it as a change
-for the worse.
+before the gate kept the Producer's list failed one case each as scored,
+`idea-in-report` in one and `test-gap` in the other. The one that failed
+`test-gap` also ended quietly in `proposal-only`, which no check caught
+then. The three runs since passed all eight of the older cases. That is too
+few runs to say the list is why. One case shown as `broke` may still be a
+run that differs and not the kit, so run it again before reading it as a
+change for the worse.
+
+**Evidence.** The run's evidence folder and the judge check's are on the
+maintainer's computer and not in the repo. The paragraphs above come from a
+reading of them on the day of the run.
 
 ### 2026-12-30, the five runs on `orchard-luck`
 
