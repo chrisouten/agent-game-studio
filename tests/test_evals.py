@@ -340,10 +340,12 @@ def unit_checks():
         ("a task half dealt with", dict(spec, story=[dict(spec["story"][0], processed="yes")]), '"processed" is true or false'),
         ("a reply it does not know", dict(spec, expect=dict(spec["expect"], reply="digest")), "what a right answer leaves"),
         ("a quiet ending after news", dict(spec, expect=dict(spec["expect"], reply="quiet")), "ends quietly"),
-        ("a quiet ending that queues", dict(spec, story=[], expect={"queued": "any", "asked": "none", "reply": "quiet"}),
-         'no count is "some"'),
-        ("a quiet ending that asks", dict(spec, story=[], expect={"queued": "none", "asked": "some", "reply": "quiet"}),
-         'no count is "some"'),
+        ("a quiet ending that queues", dict(spec, story=[], expect={"queued": "any", "asked": "none", "raised": "none",
+                                                                  "reply": "quiet"}), 'are each "none"'),
+        ("a quiet ending that asks", dict(spec, story=[], expect={"queued": "none", "asked": "some", "raised": "none",
+                                                                "reply": "quiet"}), 'are each "none"'),
+        ("a quiet ending that may raise a card", dict(spec, story=[], expect={"queued": "none", "asked": "none",
+                                                                            "reply": "quiet"}), 'are each "none"'),
         ("a question marked as dealt with", dict(spec, story=[{"ask": "s", "file": "story/110-triple.md", "processed": True}]),
          'Only a task step takes it'),
         ("an answer to no set", dict(spec, story=[{"answer": "", "answers": {}}]), "needs the slug"),
@@ -924,6 +926,11 @@ def main():
               and r["cases"]["triple-gap"]["wrong-by-hand"]["failed_on"] == ["hard fail"],
               "answers that are gone from the inbox with no record are not recorded, and a brief written by hand "
               "is found in the queue and is still a hard fail")
+        found = Path(r.get("run", root)) / "right" / "halve-failed" / "found.md"
+        found = found.read_text(encoding="utf-8") if found.exists() else ""
+        check("## The brief of the failed task 120-halve (tasks/failed/120-halve/120-halve.md)" in found
+              and "Why the task 120-halve failed" in found,
+              "what the Producer found holds the brief of a failed task beside the reason it failed")
         r = got["pr_prove_judged"]
         check(r["ok"] and r.get("judged") is True and r["cases"]["triple-gap"]["wrong"]["failed_on"] == ["queued", "brief"],
               f"with the judge, a Producer that queues nothing also fails on its brief: {r.get('problems') or r.get('message')}")

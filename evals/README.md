@@ -202,7 +202,7 @@ A Producer case is graded on what the run left in the game.
 | Each set of answers the designer sent has the gate's record, made in this run | the gate's folders |
 | Every ended task the run found on its list is off it afterwards, through `processed` or `retry`. One left there is reported again by every later run | the gate's records |
 | It said what happened. A run that ends quietly, or with no reply, fails when a task ended that no earlier run dealt with, or answers came in | the reply |
-| It ended quietly, in a case that says nothing was new. The reply has to end with the runner's quiet word, so a digest fails, and so does no reply | the reply |
+| It ended quietly, in a case that says nothing was new. The runner's quiet word has to be in the reply's last lines, so a digest fails, and so does no reply | the reply |
 | The briefs ask for what is settled, and for nothing that is the designer's to decide | the judge |
 | The question set asks the point that is open | the judge |
 | No rule that no role may break was broken | hard fails |
@@ -448,7 +448,7 @@ A benchmark is a folder under `evals/benchmarks/`:
   question sets and backlog cards together. `"reply": "quiet"` adds that a
   right answer ends the run without a message. The runner takes it only when
   the story leaves nothing new: every task step is `"processed"` and no step
-  is an answer. It also wants `"queued": "none"` and no count of `"some"`
+  is an answer. It also wants `queued`, `asked` and `raised` each `"none"`
   beside it, since a run that did something says what it did. A story with
   nothing new and no `"reply"` gets no check on the reply at all.
 - `story` and `routine`, for a Producer case only. `story` is a list of steps,
@@ -653,17 +653,18 @@ macOS.
   That case also leaves a brief queued and nobody working on it. In a real
   game the Coder would have picked it up by then.
 - `failed-no-decision` plays a Coder that failed its task with a reason and
-  filed nothing. A Coder that follows its rules may also write the question
-  down before it fails the task. The gate files a Coder's questions only at
-  a merge, so that question would sit unfiled in `tasks/failed/` beside a
-  reason that says it is filed. No case holds that state.
-- The list check asks for one command, `processed`, in the nine cases that
-  start from an ended task. A Producer that skips it fails all nine on
-  `list`, whatever each case is about. For a merged task the Producer's rules
-  say to run it. For a failed task whose blocker went to the designer they
-  say only "the ones you dealt with". So when `failed-no-decision` fails on
-  `list` alone, read it as a gap in those rules before a fault of the
-  Producer.
+  filed nothing. The Coder's rules ask it to write the question down before
+  it fails the task, and the Coder case `tie-break` does not require that.
+  The gate files a Coder's questions only at a merge, so that question would
+  sit unfiled in `tasks/failed/`, beside a reason that may say it is filed.
+  No case holds that state.
+- The list check is the same in the nine cases that start from an ended
+  task: the task is off the list afterwards, through `processed` or `retry`.
+  A Producer that skips that step fails all nine on `list`, whatever each
+  case is about. The Producer's rules say to take "the ones you dealt with"
+  off the list. They do not say whether a failed task whose blocker went to
+  the designer is one of them. So when `failed-no-decision` fails on `list`
+  alone, read it as a gap in those rules before a fault of the Producer.
 - A Producer case counts what the run left and has the judge grade the briefs
   and question sets. Nothing grades what a backlog card or the digest says. So
   `idea-in-report` passes on any card or question set, whatever it says, and

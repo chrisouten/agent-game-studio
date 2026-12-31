@@ -18,11 +18,14 @@ See `AGENTS.md`. Nothing here overrides it.
 
 ## 2. Next
 
-1. Done: first to 7 (task `120-first-to-seven`). A match is first to 7
-   points, and the score line shows the target.
-2. Queued: a test for a hit by the right paddle (brief
-   `125-test-right-paddle-hit`). It closes a test gap that the report of task
-   120 names. It needs no decision from the designer.
-3. Waiting on the designer: how the opponent moves when it is level with the
-   ball (question set `playtest-opponent`). Nothing is queued for it until
-   the answer is in.
+1. A test for a hit by the right paddle (brief `125-test-right-paddle-hit`,
+   queued). It closes a test gap that the report of task 120 names. It needs
+   no decision from the designer.
+2. How the opponent moves when it is level with the ball. This waits on the
+   designer (question set `playtest-opponent`). Nothing is queued for it
+   until the answer is in.
+
+## 3. Done
+
+- First to 7 (task `120-first-to-seven`). A match is first to 7 points, and
+  the score line shows the target.

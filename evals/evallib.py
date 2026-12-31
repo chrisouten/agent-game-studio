@@ -432,10 +432,10 @@ def _plan_case(path, case, role):
         raise Stop(f'{path}: "expect" says a right answer ends quietly, and the story leaves a task that {role} '
                    "has not dealt with, or answers the designer sent. A right answer there says what happened. "
                    'Give each task step "processed": true, and leave the answer steps out.')
-    if expect.get("reply") == "quiet" and (counts["queued"] != "none" or "some" in counts.values()):
+    if expect.get("reply") == "quiet" and counts != dict.fromkeys(PLAN_KEYS, "none"):
         raise Stop(f'{path}: "expect" says a right answer ends quietly, and also lets it queue, ask or raise '
-                   f'something. A run that did something says what it did. With "reply": "quiet", "queued" is '
-                   '"none" and no count is "some".')
+                   f'something. A run that did something says what it did. With "reply": "quiet", '
+                   + ", ".join(f'"{k}"' for k in PLAN_KEYS) + ' are each "none".')
     wrong = [i.get("rubric") for i in case.get("judge") or [] if not str(i.get("rubric")).startswith(role + "-")]
     if wrong:
         raise Stop(f"{path} is a case for {role}, and it has a judge item with the rubric {wrong[0]!r}. "
