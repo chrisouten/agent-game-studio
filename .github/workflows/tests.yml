@@ -18,7 +18,10 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # Windows runs these steps about three times slower than Linux. At the
+    # end of December 2026 its job was cancelled at a 20 minute limit, in the
+    # upgrade test, with nothing failing. So Windows gets longer.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 35 || 20 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
