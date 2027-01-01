@@ -783,9 +783,9 @@ def main():
         told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: {len(huge)}\r\n", huge)
         check(told == 413, f"a body over the size limit is dropped unparsed, and the client is told it was too large (got {told})")
         started = time.monotonic()
-        told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: -5\r\n", b"", wait=0)
+        told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: -1\r\n", b"", wait=0)
         check(told == 400 and time.monotonic() - started < 5,
-              f"a length below zero is refused at once, where the server used to wait for the client to hang up (got {told})")
+              f"a length of -1 is refused at once, where the server used to read until the client hung up (got {told})")
         patient = inbox_server.BODY_WAIT
         inbox_server.BODY_WAIT = 0.5
         try:
