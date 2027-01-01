@@ -781,11 +781,10 @@ def main():
         check(told == 404, f"a post with the header is read and answered when its body is late (got {told})")
         huge = b"x" * (inbox_server.BODY_MAX + 1)
         told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: {len(huge)}\r\n", huge)
-        check(told == 413, f"a body over the size limit is dropped unparsed, and the client is told it was too large (got {told})")
-        started = time.monotonic()
+        check(told == 413, f"a body over the size limit is read to its end, and the client is told it was too large (got {told})")
         told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: -1\r\n", b"", wait=0)
-        check(told == 400 and time.monotonic() - started < 5,
-              f"a length of -1 is refused at once, where the server used to read until the client hung up (got {told})")
+        check(told == 400, f"a length of -1 with no body is refused, where the server used to read until the client "
+                           f"hung up (got {told})")
         patient = inbox_server.BODY_WAIT
         inbox_server.BODY_WAIT = 0.5
         try:

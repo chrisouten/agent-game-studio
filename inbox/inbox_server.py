@@ -54,7 +54,7 @@ AUTOMATION = Path(os.environ.get("OPENBOT_AUTOMATION_DIR")
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 STATUS_TTL = 10  # seconds a game's gate status is reused
 BODY_MAX = 1_000_000      # bytes of a post's body this server takes
-BODY_WAIT = 15            # seconds it waits for a post's body to arrive
+BODY_WAIT = 15            # seconds it waits for the next piece of a post's body
 DISCARD_MAX = 16_000_000  # the most it reads of a body that is too large, only to drop it
 _status = {}
 # Sends are answered at once; the Producer is told a little later, in one
