@@ -512,19 +512,22 @@ def repo_file(game_id, rel):
 
 
 def always_answered(handle):
-    """Wrap do_GET or do_POST so the request is answered whatever goes wrong.
-    An error the handler did not expect closed the connection with no answer,
-    and the page could only say the inbox was not answering. A file on disk
-    with a shape the gate never writes is enough to cause one. So is an error
-    raised while one of the handler's own refusals is being sent. Such an
-    error is answered with a 500 that says what was raised and where."""
+    """Wrap do_GET or do_POST so the request is answered when the handler
+    raises an error it did not expect. Such an error closed the connection
+    with no answer, and the page could only say the inbox was not answering.
+    A file on disk with a shape the gate never writes is enough to cause one.
+    So is an error raised while one of the handler's own refusals is being
+    sent. It is answered with a 500 that says what was raised and where."""
     def answered(self):
         try:
             handle(self)
         except Exception as e:
-            if sys.stderr:
-                traceback.print_exc()
-            if self.answer_started:  # part of an answer is out, and a second one can't follow it
+            try:
+                if sys.stderr:
+                    traceback.print_exc()
+            except Exception:  # a log that can't be written must not cost the answer
+                pass
+            if self.answer_started:  # send has begun an answer, and a second one can't follow it
                 return
             at = traceback.extract_tb(e.__traceback__)[-1]
             message = (f"The inbox hit an error it did not expect ({type(e).__name__}: {str(e)[:300]}, at "
@@ -537,7 +540,7 @@ def always_answered(handle):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "StudioInbox/1"
-    answer_started = False  # true once this request's answer has begun to go out
+    answer_started = False  # true once send has begun this request's answer
 
     def log_message(self, *args):
         pass
