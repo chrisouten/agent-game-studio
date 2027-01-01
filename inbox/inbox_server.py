@@ -53,6 +53,9 @@ AUTOMATION = Path(os.environ.get("OPENBOT_AUTOMATION_DIR")
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 STATUS_TTL = 10  # seconds a game's gate status is reused
+BODY_MAX = 1_000_000      # bytes of a post's body this server takes
+BODY_WAIT = 15            # seconds it waits for a post's body to arrive
+DISCARD_MAX = 16_000_000  # the most it reads of a body that is too large, only to drop it
 _status = {}
 # Sends are answered at once; the Producer is told a little later, in one
 # message for everything sent in that time. OpenBot allows 30 requests an hour
@@ -565,18 +568,43 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, OSError) as e:
             self.send_json({"ok": False, "message": str(e)}, 400)
 
+    def read_body(self):
+        """The post's body, read whole before anything is refused. A connection
+        closed with part of the request unread is reset on Windows, and so is
+        one whose body arrives after the answer. The client then gets the reset
+        where it was owed the answer."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0:
+            raise Problem("Bad Content-Length.", 400)
+        self.connection.settimeout(BODY_WAIT)  # a body that never comes must not hold this thread for good
+        try:
+            if length > BODY_MAX:
+                left = min(length, DISCARD_MAX)
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 65536))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+                raise Problem("Too large.", 413)
+            return self.rfile.read(length)
+        except TimeoutError:
+            raise Problem("The rest of the request did not arrive.", 408)
+        finally:
+            self.connection.settimeout(None)
+
     def do_POST(self):
         try:
+            raw = self.read_body()
             self.local_only()
             # A custom header and a JSON body: a page on another site can't send these.
             origin = self.headers.get("Origin")
             if self.headers.get("X-Studio-Inbox") != "1" or (
                     origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost")):
                 raise Problem("Refused.", 403)
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > 1_000_000:
-                raise Problem("Too large.", 413)
-            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            body = json.loads(raw.decode("utf-8") or "{}")
             path = urlparse(self.path).path
             if path == "/api/save":
                 self.send_json(save(body))

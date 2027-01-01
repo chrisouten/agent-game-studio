@@ -695,6 +695,7 @@ def main():
 
         sys.path.insert(0, str(KIT / "inbox"))
         import inbox_server
+        import socket
         import threading
         import urllib.error
         import urllib.request
@@ -748,6 +749,50 @@ def main():
         code, _ = http(f"/file/{gid}/../../etc/passwd"); check(code in (400, 404), "paths outside the repo are refused")
         code, _ = http("/api/save", {"game": gid, "slug": "look-1", "answers": {}}, headers={"Content-Type": "application/json"})
         check(code == 403, "a post without the inbox header is refused")
+
+        def late(headers, body, wait=0.2):
+            """A post whose body leaves the client some time after its headers, as a busy computer sends it. Gives the
+            status the client then read, or the name of the error it got."""
+            s = socket.create_connection(srv.server_address, timeout=10)
+            try:
+                s.sendall(("POST /api/save HTTP/1.1\r\nContent-Type: application/json\r\n" + headers + "\r\n").encode())
+                time.sleep(wait)
+                data = b""
+                try:
+                    s.sendall(body)
+                    time.sleep(wait)
+                    while chunk := s.recv(65536):
+                        data += chunk
+                except OSError as e:
+                    return type(e).__name__
+                return int(data.split()[1]) if data.startswith(b"HTTP/") else data[:40]
+            finally:
+                s.close()
+
+        post = json.dumps({"game": gid, "slug": "look-1", "answers": {}}).encode()
+        mine = "Host: 127.0.0.1\r\n"
+        told = late(f"{mine}Content-Length: {len(post)}\r\n", post)
+        check(told == 403, f"and it is told so when its body arrives late: the body is read before the refusal, "
+                           f"where Windows used to reset the connection (got {told})")
+        told = late(f"Host: evil.example\r\nX-Studio-Inbox: 1\r\nContent-Length: {len(post)}\r\n", post)
+        check(told == 403, f"so is a post sent to another host name (got {told})")
+        nobody = json.dumps({"game": gid, "slug": "no-such-set"}).encode()
+        told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: {len(nobody)}\r\n", nobody)
+        check(told == 404, f"a post with the header is read and answered when its body is late (got {told})")
+        huge = b"x" * (inbox_server.BODY_MAX + 1)
+        told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: {len(huge)}\r\n", huge)
+        check(told == 413, f"a body over the size limit is dropped unparsed, and the client is told it was too large (got {told})")
+        started = time.monotonic()
+        told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: -5\r\n", b"", wait=0)
+        check(told == 400 and time.monotonic() - started < 5,
+              f"a length below zero is refused at once, where the server used to wait for the client to hang up (got {told})")
+        patient = inbox_server.BODY_WAIT
+        inbox_server.BODY_WAIT = 0.5
+        try:
+            told = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: 50\r\n", b"", wait=0)
+        finally:
+            inbox_server.BODY_WAIT = patient
+        check(told == 408, f"a body that never arrives is given up on, and the client is told (got {told})")
         code, _ = http("/api/state", headers={"Host": "evil.example"}); check(code == 403, "another host name is refused")
         code, _ = http("/api/save", {"game": gid, "slug": "look-1", "answers": {"q1": {"choice": [0]}}, "send": False})
         check(code == 200 and (g.repo / "tasks/.inbox/look-1.draft.json").exists(), "a draft is saved")
