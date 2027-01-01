@@ -750,12 +750,12 @@ def main():
         code, _ = http("/api/save", {"game": gid, "slug": "look-1", "answers": {}}, headers={"Content-Type": "application/json"})
         check(code == 403, "a post without the inbox header is refused")
 
-        def late(headers, body, wait=0.2):
+        def late(headers, body, wait=0.2, path="/api/save"):
             """A post whose body leaves the client some time after its headers, as a busy computer sends it. Gives the
             status the client then read, or the name of the error it got."""
             s = socket.create_connection(srv.server_address, timeout=10)
             try:
-                s.sendall(("POST /api/save HTTP/1.1\r\nContent-Type: application/json\r\n" + headers + "\r\n").encode())
+                s.sendall((f"POST {path} HTTP/1.1\r\nContent-Type: application/json\r\n" + headers + "\r\n").encode())
                 time.sleep(wait)
                 data = b""
                 try:
@@ -792,9 +792,28 @@ def main():
         finally:
             inbox_server.BODY_WAIT = patient
         check(told == 408, f"a body that never arrives is given up on, and the client is told (got {told})")
+
+        def odd(body, path="/api/save"):
+            """A post with the inbox header and this body, sent in one go."""
+            return late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: {len(body)}\r\n", body, wait=0, path=path)
+
+        told = {raw.decode(): odd(raw) for raw in (b"[]", b"5", b'"x"', b"null", b"true", b"[{}]")}
+        check(all(t == 400 for t in told.values()),
+              f"a body that is JSON but not an object is refused with an answer, where the server used to close "
+              f"the connection with none (got {told})")
+        told = {path: odd(b"[]", path) for path in ("/api/unsend", "/api/pause")}
+        check(all(t == 400 for t in told.values()), f"so it is on the other posts (got {told})")
+        told = {name: odd(raw) for name, raw in (("a list", b"[" * 100000 + b"]" * 100000),
+                                                 ("a list in an object", b'{"a":' + b"[" * 100000 + b"]" * 100000 + b"}"))}
+        check(all(t == 400 for t in told.values()), f"a body nested too deep to read is refused with an answer (got {told})")
         code, _ = http("/api/state", headers={"Host": "evil.example"}); check(code == 403, "another host name is refused")
         code, _ = http("/api/save", {"game": gid, "slug": "look-1", "answers": {"q1": {"choice": [0]}}, "send": False})
         check(code == 200 and (g.repo / "tasks/.inbox/look-1.draft.json").exists(), "a draft is saved")
+        told = odd(json.dumps({"game": gid, "slug": "look-1", "send": False, "answers": {
+            "q1": {"choice": 5, "note": "kept"}, "q2": {"choice": True}}}).encode())
+        kept = (json.loads((g.repo / "tasks/.inbox/look-1.draft.json").read_text(encoding="utf-8")) or {}).get("answers")
+        check(told == 200 and kept == {"q1": {"choice": [], "note": "kept"}},
+              f"a choice that is not a list counts as no choice, and the post is answered (got {told}, saved {kept})")
         code, raw = http("/api/save", {"game": gid, "slug": "look-1", "answers": {"q1": {"choice": [0]}}, "send": True})
         check(code == 400 and b"q2" in raw, "sending needs every question answered")
         code, _ = http("/api/save", {"game": gid, "slug": "look-1", "send": True, "answers": {

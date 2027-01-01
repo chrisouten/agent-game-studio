@@ -445,7 +445,7 @@ def clean_answers(questions, answers, complete):
         a = answers.get(qid) if isinstance(answers.get(qid), dict) else {}
         n = len(q.get("options") or [])
         choice = []
-        for c in a.get("choice") or []:
+        for c in a.get("choice") if isinstance(a.get("choice"), list) else []:
             if isinstance(c, int) and not isinstance(c, bool) and 0 <= c < n and c not in choice:
                 choice.append(c)
         if not q.get("multi"):
@@ -604,7 +604,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-Studio-Inbox") != "1" or (
                     origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost")):
                 raise Problem("Refused.", 403)
-            body = json.loads(raw.decode("utf-8") or "{}")
+            try:
+                body = json.loads(raw.decode("utf-8") or "{}")
+            except RecursionError:
+                raise Problem("The body is nested too deep.", 400)
+            if not isinstance(body, dict):
+                raise Problem("The body must be a JSON object.", 400)
             path = urlparse(self.path).path
             if path == "/api/save":
                 self.send_json(save(body))
