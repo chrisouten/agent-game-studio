@@ -750,12 +750,12 @@ def main():
         code, _ = http("/api/save", {"game": gid, "slug": "look-1", "answers": {}}, headers={"Content-Type": "application/json"})
         check(code == 403, "a post without the inbox header is refused")
 
-        def late(headers, body, wait=0.2):
+        def late(headers, body, wait=0.2, path="/api/save", whole=False):
             """A post whose body leaves the client some time after its headers, as a busy computer sends it. Gives the
             status the client then read, or the name of the error it got."""
             s = socket.create_connection(srv.server_address, timeout=10)
             try:
-                s.sendall(("POST /api/save HTTP/1.1\r\nContent-Type: application/json\r\n" + headers + "\r\n").encode())
+                s.sendall((f"POST {path} HTTP/1.1\r\nContent-Type: application/json\r\n" + headers + "\r\n").encode())
                 time.sleep(wait)
                 data = b""
                 try:
@@ -765,6 +765,8 @@ def main():
                         data += chunk
                 except OSError as e:
                     return type(e).__name__
+                if whole:
+                    return data
                 return int(data.split()[1]) if data.startswith(b"HTTP/") else data[:40]
             finally:
                 s.close()
@@ -792,9 +794,37 @@ def main():
         finally:
             inbox_server.BODY_WAIT = patient
         check(told == 408, f"a body that never arrives is given up on, and the client is told (got {told})")
+
+        def odd(body, path="/api/save"):
+            """A post with the inbox header and this body, sent in one go. Gives the status and the message the
+            client read, or says that no answer came."""
+            data = late(f"{mine}X-Studio-Inbox: 1\r\nContent-Length: {len(body)}\r\n", body, wait=0, path=path, whole=True)
+            if not isinstance(data, bytes) or not data.startswith(b"HTTP/"):
+                return f"no answer ({data!r})"
+            try:
+                said = json.loads(data.split(b"\r\n\r\n", 1)[1]).get("message") or ""
+            except (ValueError, IndexError, AttributeError):
+                said = ""
+            return f"{data.split()[1].decode()} {said}".strip()
+
+        not_object, too_deep = "400 The body must be a JSON object.", "400 The body is nested too deep."
+        told = {raw.decode(): odd(raw) for raw in (b"[]", b"5", b'"x"', b"null", b"true", b"[{}]")}
+        check(all(t == not_object for t in told.values()),
+              f"a body that is JSON but not an object is refused and told why, where the server used to close "
+              f"the connection with no answer (got {told})")
+        told = {path: odd(b"[]", path) for path in ("/api/unsend", "/api/pause")}
+        check(all(t == not_object for t in told.values()), f"so it is on the other posts (got {told})")
+        told = {name: odd(raw) for name, raw in (("a list", b"[" * 100000 + b"]" * 100000),
+                                                 ("a list in an object", b'{"a":' + b"[" * 100000 + b"]" * 100000 + b"}"))}
+        check(all(t == too_deep for t in told.values()), f"a body nested too deep to read is refused and told why (got {told})")
         code, _ = http("/api/state", headers={"Host": "evil.example"}); check(code == 403, "another host name is refused")
         code, _ = http("/api/save", {"game": gid, "slug": "look-1", "answers": {"q1": {"choice": [0]}}, "send": False})
         check(code == 200 and (g.repo / "tasks/.inbox/look-1.draft.json").exists(), "a draft is saved")
+        told = odd(json.dumps({"game": gid, "slug": "look-1", "send": False, "answers": {
+            "q1": {"choice": 5, "note": "kept"}, "q2": {"choice": True}}}).encode())
+        kept = (inbox_server.read_json(g.repo / "tasks/.inbox/look-1.draft.json") or {}).get("answers")
+        check(told == "200" and kept == {"q1": {"choice": [], "note": "kept"}},
+              f"a choice that is not a list counts as no choice, and the post is answered (got {told}, saved {kept})")
         code, raw = http("/api/save", {"game": gid, "slug": "look-1", "answers": {"q1": {"choice": [0]}}, "send": True})
         check(code == 400 and b"q2" in raw, "sending needs every question answered")
         code, _ = http("/api/save", {"game": gid, "slug": "look-1", "send": True, "answers": {
@@ -895,6 +925,14 @@ def main():
               "Resume removes the file and says why the Coder was not started")
         out = g.gate("next"); check(out.get("action") == "start", "a resumed game hands out the next task")
         code, _ = http("/api/pause", {"game": "nope", "paused": True}); check(code == 404, "an unknown game can't be paused")
+        told = odd(b"[]", "/api/quit")
+        try:
+            up = http("/api/ping")[0] == 200
+        except OSError:
+            up = False
+        check(told == not_object and up,
+              f"a quit with a body that is not an object is refused, and the server keeps running "
+              f"(got {told}, still running: {up})")
         srv.shutdown()
 
         print("== the gate wakes the next role")
