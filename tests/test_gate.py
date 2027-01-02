@@ -695,6 +695,8 @@ def main():
 
         sys.path.insert(0, str(KIT / "inbox"))
         import inbox_server
+        import contextlib
+        import io
         import socket
         import threading
         import urllib.error
@@ -925,6 +927,135 @@ def main():
               "Resume removes the file and says why the Coder was not started")
         out = g.gate("next"); check(out.get("action") == "start", "a resumed game hands out the next task")
         code, _ = http("/api/pause", {"game": "nope", "paused": True}); check(code == 404, "an unknown game can't be paused")
+
+        # A second game, made up here, with files of a shape the gate never writes. The real game's stay whole.
+        hurt = root / "hurt"
+        hurt_cfg, hurt_ask = hurt / "tools/studio/studio.config.json", hurt / "tasks/completed/ask-1/questions.json"
+        hurt_sent = hurt / "tasks/.inbox/ask-1.answers.json"
+        for f in (hurt_cfg, hurt_ask, hurt_sent):
+            f.parent.mkdir(parents=True)
+        good_cfg = json.dumps({"project_name": "Hurt", "harness": "none"})
+        good_ask = json.dumps({"title": "T", "questions": [{"id": "q1", "options": ["a", "b"]}]})
+        hurt_cfg.write_text(good_cfg, encoding="utf-8")
+
+        def got(path):
+            """A GET's status and message, or that no answer came."""
+            try:
+                code, raw = http(path)
+            except OSError as e:
+                return f"no answer ({type(e).__name__})"
+            try:
+                said = json.loads(raw).get("message") or ""
+            except (ValueError, AttributeError):
+                said = ""
+            return f"{code} {said}".strip()
+
+        def hurt_post(send=False, answers=None, path="/api/save"):
+            return odd(json.dumps({"game": "hurt", "slug": "ask-1", "send": send, "paused": False,
+                                   "answers": answers or {}}).encode(), path)
+
+        def says(told, error, where):
+            return (told.startswith(f"500 The inbox hit an error it did not expect ({error}")
+                    and "at inbox_server.py line " in told and f", in {where})" in told)
+
+        def hit(ask, error, where):
+            """One request to the damaged game. Gives whether its answer says what went wrong and where,
+            whether the server printed the traceback while it answered, and the answer."""
+            seen = io.StringIO()
+            with contextlib.redirect_stderr(seen):
+                told = ask()
+            return (says(told, error, where),
+                    "Traceback (most recent call last)" in seen.getvalue() and error in seen.getvalue(), told)
+
+        def save_note():
+            return hurt_post(answers={"q1": {"note": "n"}})
+
+        class Broken:  # a log that can't be written, such as a pipe whose reader has gone
+            def write(self, text):
+                raise OSError("the log is gone")
+
+            def flush(self):
+                pass
+
+        printed = {}
+        try:
+            hurt_ask.write_text('{"questions": ["x"]}', encoding="utf-8")
+            good, printed["a save"], told = hit(save_note, "AttributeError", "clean_answers")
+            check(good, f"a save to a set whose questions are not objects is answered with what went wrong and where, "
+                        f"where the server used to close the connection with no answer (got {told})")
+            hurt_ask.write_text(good_ask, encoding="utf-8")
+            told = save_note()
+            check(told == "200", f"with the file put right the same save goes through (got {told})")
+            (hurt / "tasks/.inbox/ask-1.draft.json").unlink(missing_ok=True)
+            hurt_sent.write_text("[1]", encoding="utf-8")
+            state_hit = hit(lambda: got("/api/state"), "AttributeError", "describe_set")
+            back_hit = hit(lambda: hurt_post(path="/api/unsend"), "AttributeError", "unsend")
+            printed["the state"], printed["a take-back"] = state_hit[1], back_hit[1]
+            check(state_hit[0] and back_hit[0], f"so are the page's state and a take-back when the sent answers are a list "
+                                                f"(got {state_hit[2]} and {back_hit[2]})")
+            hurt_sent.unlink()
+            hurt_cfg.write_text("[1]", encoding="utf-8")
+            hits = {name: hit(ask, "AttributeError", "games") for name, ask in (
+                ("the state with a bad config", lambda: got("/api/state")),
+                ("a media file", lambda: got("/media/hurt/x.png")), ("a pause", lambda: hurt_post(path="/api/pause")))}
+            printed.update({name: h[1] for name, h in hits.items()})
+            check(all(h[0] for h in hits.values()), f"and every request that lists the games when a game's config is a list "
+                                                   f"(got { {name: h[2] for name, h in hits.items()} })")
+            hurt_cfg.write_text(good_cfg, encoding="utf-8")
+            hurt_ask.write_text('{"questions": [{"id": "\\ud800", "options": ["a"]}]}', encoding="utf-8")
+            good, printed["a refusal that can't be sent"], told = hit(lambda: hurt_post(send=True), "UnicodeEncodeError", "send")
+            check(good, f"an error raised while a refusal is being sent is answered too (got {told})")
+            check(len(printed) == 7 and all(printed.values()),
+                  f"each of the seven leaves its traceback where the server was started (printed: {printed})")
+            hurt_ask.write_text('{"questions": ["x"]}', encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stderr(None), contextlib.redirect_stdout(out):  # started with no window
+                told = save_note()
+            check(says(told, "AttributeError", "clean_answers") and out.getvalue() == "",
+                  f"with nowhere to print it still answers, and prints nothing (got {told}, printed {out.getvalue()[:80]!r})")
+            with contextlib.redirect_stderr(Broken()):
+                told = save_note()
+            check(says(told, "AttributeError", "clean_answers"), f"and when the log can't be written (got {told})")
+        finally:
+            shutil.rmtree(hurt, ignore_errors=True)
+        told = got("/api/state")
+        check(not hurt.exists() and told == "200",
+              f"the damaged game is removed, and the page's state is served (got {told}, still there: {hurt.exists()})")
+
+        class Wire:  # the least of a request that the server's own send needs. It records each answer begun.
+            answer_started = False
+            send = inbox_server.Handler.send
+
+            def __init__(self, breaks):
+                self.begun, self.breaks, self.wfile = [], breaks, io.BytesIO()
+
+            def send_response(self, status):
+                self.begun.append(status)
+
+            def send_header(self, key, value):
+                pass
+
+            def end_headers(self):
+                if self.breaks:
+                    raise RuntimeError("the answer broke off")
+
+        def fails_first(self):
+            raise KeyError("boom")
+
+        def fails_midway(self):
+            self.send(200, b"x", "text/plain")
+
+        first, midway = Wire(False), Wire(True)
+        with contextlib.redirect_stderr(io.StringIO()):
+            for wire, handler in ((first, fails_first), (midway, fails_midway)):
+                try:
+                    inbox_server.always_answered(handler)(wire)
+                except Exception as e:  # a server with no such wrapper fails the check below, and the suite goes on
+                    wire.begun.append(type(e).__name__)
+        check(first.begun == [500] and midway.begun == [200],
+              f"an error before any answer gets a 500, and one after send has begun an answer gets no second answer "
+              f"(before: {first.begun}, after: {midway.begun})")
+
         told = odd(b"[]", "/api/quit")
         try:
             up = http("/api/ping")[0] == 200

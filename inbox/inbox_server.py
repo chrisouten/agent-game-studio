@@ -26,6 +26,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.request
 import webbrowser
 from datetime import datetime, timezone
@@ -510,8 +511,36 @@ def repo_file(game_id, rel):
     return path
 
 
+def always_answered(handle):
+    """Wrap do_GET or do_POST so the request is answered when the handler
+    raises an error it did not expect. Such an error closed the connection
+    with no answer, and the page could only say the inbox was not answering.
+    A file on disk with a shape the gate never writes is enough to cause one.
+    So is an error raised while one of the handler's own refusals is being
+    sent. It is answered with a 500 that says what was raised and where."""
+    def answered(self):
+        try:
+            handle(self)
+        except Exception as e:
+            try:
+                if sys.stderr:
+                    traceback.print_exc()
+            except Exception:  # a log that can't be written must not cost the answer
+                pass
+            if self.answer_started:  # send has begun an answer, and a second one can't follow it
+                return
+            at = traceback.extract_tb(e.__traceback__)[-1]
+            message = (f"The inbox hit an error it did not expect ({type(e).__name__}: {str(e)[:300]}, at "
+                       f"{Path(at.filename).name} line {at.lineno}, in {at.name}). "
+                       "Either a file in a game's folder is damaged or this is a bug in the kit.")
+            # Plain json.dumps writes ASCII only, so this answer can always be encoded.
+            self.send(500, json.dumps({"ok": False, "message": message}), "application/json; charset=utf-8")
+    return answered
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "StudioInbox/1"
+    answer_started = False  # true once send has begun this request's answer
 
     def log_message(self, *args):
         pass
@@ -523,6 +552,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send(self, status, body, ctype, extra=None):
         body = body if isinstance(body, bytes) else body.encode("utf-8")
+        self.answer_started = True
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -536,6 +566,7 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, data, status=200):
         self.send(status, json.dumps(data, ensure_ascii=False), "application/json; charset=utf-8")
 
+    @always_answered
     def do_GET(self):
         try:
             self.local_only()
@@ -595,6 +626,7 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.connection.settimeout(None)
 
+    @always_answered
     def do_POST(self):
         try:
             raw = self.read_body()

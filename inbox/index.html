@@ -96,7 +96,8 @@ const $ = (tag, props, ...kids) => {
 const api = async (path, body) => {
   const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json", "X-Studio-Inbox": "1"}, body: JSON.stringify(body)} : {});
   const data = await r.json().catch(() => ({ok: false, message: "The inbox gave an unreadable reply."}));
-  if (!r.ok) throw new Error(data.message || "Request failed.");
+  // `answered` tells an error the inbox sent from one where it sent nothing at all.
+  if (!r.ok) throw Object.assign(new Error(data.message || "Request failed."), {answered: true});
   return data;
 };
 const when = iso => { try { return new Date(iso).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}); } catch { return ""; } };
@@ -342,11 +343,11 @@ async function load(force) {
     if (force || !data || (shape(next) !== shape(data) && !editing)) { data = next; render(); }
     else for (const g of data.games) { const n = next.games.find(x => x.id === g.id); if (n) { g.work = n.work; g.runs = n.runs; g.playtests = n.playtests; } }
     renderQueue();
-  } catch (e) { banner("The inbox isn't answering. Start it again with inbox.cmd in the kit's folder."); }
+  } catch (e) { banner(e.answered ? e.message : "The inbox isn't answering. Start it again with inbox.cmd in the kit's folder."); }
 }
 
 document.getElementById("quit").addEventListener("click", async () => {
-  try { await api("/api/quit", {}); } catch {}
+  try { await api("/api/quit", {}); } catch (e) { if (e.answered) { banner(e.message); return; } }
   banner("The inbox is stopped. Start it again with inbox.cmd in the kit's folder.");
 });
 // Check every 5 seconds while something is sent and not yet recorded, else every 30.
