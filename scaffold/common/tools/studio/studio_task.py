@@ -802,12 +802,30 @@ def update_index(slug, summary_line):
     idx.write_text(text + f"- **{slug}** ({stamp}) - {summary_line}\n", encoding="utf-8")
 
 
+def add_archived_verdicts():
+    """Stage every finished task's qa_verdict.json, whatever ignore rule matches it.
+
+    A game ignores QA_VERDICT.json, the name QA's verdict has at the worktree
+    root. In a repo where git ignores case, as one made on Windows does, that
+    rule matches the archived copy too, and a plain `git add` leaves it out.
+    Every finished task is covered, not only the one being archived: a record
+    that a merge which broke part way, or an earlier gate, left without its
+    verdict gets it with the next commit made here."""
+    if not any(COMPLETED.glob("*/qa_verdict.json")):
+        return
+    try:
+        git(["add", "--force", "--", ":(glob)tasks/completed/*/qa_verdict.json"])
+    except Exception as e:
+        log(f"WARN: could not add the archived QA verdicts: {e}")
+
+
 def commit_tasks_dir(message):
     """Commit tasks/ bookkeeping in the main checkout. Path-scoped."""
     try:
         if not git(["status", "--porcelain", "--", "tasks"], check=False):
             return
         git(["add", "--", "tasks"], check=False)
+        add_archived_verdicts()
         git(["commit", "-m", message, "--", "tasks"], check=False)
     except Exception as e:
         log(f"WARN: could not commit tasks/: {e}")
@@ -924,7 +942,7 @@ def merge_and_archive(cfg, state):
                 json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             questions = len(data["questions"])
     if (wt / VERDICT_NAME).exists():
-        shutil.copy(str(wt / VERDICT_NAME), dest / "qa_verdict.json")
+        shutil.copy(str(wt / VERDICT_NAME), dest / "qa_verdict.json")  # add_archived_verdicts gets it into the commit
     started = state.get("started")
     took = ""
     try:

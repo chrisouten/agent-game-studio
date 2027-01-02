@@ -217,6 +217,9 @@ def main():
         rec = g.repo / "tasks/completed/100-first"
         check((rec / "report.md").exists() and (rec / "qa_verdict.json").exists()
               and (rec / "100-first.md").exists() and (rec / "diff.txt").exists(), "the record is archived")
+        # The game ignores QA_VERDICT.json, and where git ignores case that rule matches the archived copy too.
+        check("tasks/completed/100-first/qa_verdict.json" in g.git(["ls-files", "--", "tasks/completed"]).stdout.split(),
+              "QA's verdict is committed with the record")
         check("100-first" in (g.repo / "tasks/completed/INDEX.md").read_text(encoding="utf-8"), "the index has the task")
         check(not wt.exists() and g.state() is None and not g.lock.exists(), "worktree, state and lock are gone")
         check(g.git(["status", "--porcelain"]).stdout.strip() == "", "main is clean after the merge")
@@ -233,6 +236,10 @@ def main():
         check(not pid_alive(holder), "the lock holder process exits once the lock is released")
 
         print("== questions, and the dependency is now met")
+        # A rule that matches the archived verdict on every system, as the game's own rule does on Windows and macOS.
+        with open(g.repo / ".gitignore", "a", encoding="utf-8", newline="\n") as f:
+            f.write("qa_verdict.json\n")
+        g.git(["add", ".gitignore"], gate=True); g.git(["commit", "-q", "-m", "ignore the archived verdict"], gate=True)
         out = g.gate("next"); check(out.get("slug") == "105-second", "105 is runnable now that 100 is done")
         out = g.gate("start"); wt = Path(out["worktree"])
         (wt / "second.txt").write_text("x\n", encoding="utf-8")
@@ -246,6 +253,14 @@ def main():
         q = json.loads((g.repo / "tasks/completed/105-second/questions.json").read_text(encoding="utf-8"))
         check(q["questions"][0]["id"] == "q1" and q["from"] == "Coder", "questions are archived, normalised")
         check("TASK_QUESTIONS.json" not in g.git(["ls-files"]).stdout, "the questions file never reaches main")
+        check("tasks/completed/105-second/qa_verdict.json" in g.git(["ls-files", "--", "tasks/completed"]).stdout.split(),
+              "QA's verdict is committed even when an ignore rule names it")
+        check(g.git(["status", "--porcelain", "--ignored", "--", "tasks/completed"]).stdout.strip() == "",
+              "nothing in the finished tasks' records is left out of git")
+        # A record as a gate before this one left it, or a merge that broke part way: the verdict on disk, not in git.
+        g.git(["rm", "-q", "--cached", "tasks/completed/100-first/qa_verdict.json"], gate=True)
+        g.git(["commit", "-q", "-m", "a verdict an earlier gate left out"], gate=True)
+        left_out = "tasks/completed/100-first/qa_verdict.json" not in g.git(["ls-files", "--", "tasks/completed"]).stdout.split()
 
         print("== abandoned task, fail, retry")
         g.gate("queue", g.brief("120-abandon.md"))
@@ -255,6 +270,9 @@ def main():
         out = g.gate("next")
         check(out.get("action") == "failed" and (g.repo / "tasks/failed/120-abandon/error.log").exists(),
               "the fourth run fails the abandoned task")
+        check(left_out and "tasks/completed/100-first/qa_verdict.json" in g.git(["ls-files", "--", "tasks/completed"]).stdout.split()
+              and g.git(["status", "--porcelain", "--ignored", "--", "tasks/completed"]).stdout.strip() == "",
+              "a verdict that was left out of git is committed the next time a task fails, merges or is sent back")
         check(wt.exists() and not g.lock.exists() and g.state() is None, "a failed task keeps its worktree and frees the lock")
         out = g.gate("retry", "120-abandon")
         check(out.get("action") == "requeued" and (g.repo / "tasks/new/120-abandon.md").exists() and not wt.exists(),
