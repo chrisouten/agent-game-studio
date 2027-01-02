@@ -982,6 +982,14 @@ merge. If anything fails, the files are put back, and the message says so or
 names what could not be. `--apply` also turns the hooks on in a checkout that
 has them off, such as a fresh clone of a game.
 
+**QA verdicts from earlier tasks.** In a repo where git ignores case, as one
+made on Windows does, an earlier gate left each finished task's
+`qa_verdict.json` on disk and out of git. The upgraded gate commits all of
+them the next time a task merges, fails or is sent back with `retry`, in
+that one commit. They reach the remote with the next push, so QA's notes on
+old tasks become as public as the game's remote is. A clone never had the
+files, so run the gate where it has always run.
+
 **Role files.** With the game's slug, the report also says which copies of a
 role's `AGENTS.md` differ from what the kit renders now:
 
