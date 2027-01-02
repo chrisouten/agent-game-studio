@@ -32,9 +32,13 @@ def render_run(path, rec):
     out = [f"## {path.stem}: {rec.get('outcome', '?')}{ended}", ""]
     calls = ai.get("calls", 0)
     fallbacks = ai.get("fallbacks", 0)
+    seconds = ai.get("seconds")
+    cost = ai.get("cost_usd")
+    duration = f"{seconds / 60:.0f} min" if seconds is not None else "time not known"
+    price = f"${cost:.2f}" if cost is not None else "cost not known"
     out.append(f"Model {ai.get('model_reported') or ai.get('model', '?')}, effort {ai.get('effort') or 'default'}, "
                f"{calls} calls, {fallbacks} fallbacks, "
-               f"{ai.get('seconds', 0) / 60:.0f} min, ${ai.get('cost_usd', 0):.2f}.")
+               f"{duration}, {price}.")
     out.append("")
     if calls and fallbacks / calls > 0.15:
         out += [f"**Discard this run:** the bot answered {fallbacks} of {calls} decisions, "

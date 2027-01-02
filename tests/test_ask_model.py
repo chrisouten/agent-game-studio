@@ -11,6 +11,7 @@ that a record it cannot write fails nothing. Needs git for that part.
 """
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -263,7 +264,24 @@ def the_record(folder, request):
     git(game, "worktree", "remove", "--force", str(play))  # so the temp folder can go
 
 
+def report_costs():
+    render = runpy.run_path(str(BRIDGE.with_name("fun_report.py")))["render_run"]
+
+    def summary(ai):
+        return render(Path("sample.json"), {"ai": ai})[2]
+
+    check(summary({"seconds": 120, "cost_usd": 1.25}).endswith("2 min, $1.25."),
+          "the report shows measured time and cost")
+    check(summary({}).endswith("time not known, cost not known."),
+          "a missing duration or cost is not reported as zero")
+    check(summary({"seconds": 0, "cost_usd": 0}).endswith("0 min, $0.00."),
+          "reported zeros stay visible")
+    check(summary({"seconds": 60}).endswith("1 min, cost not known."),
+          "a missing price keeps the measured time")
+
+
 def main():
+    report_costs()
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}/v1"
